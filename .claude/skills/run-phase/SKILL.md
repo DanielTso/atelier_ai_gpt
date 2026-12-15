@@ -41,7 +41,7 @@ The order:
 6. If code changed since the gate (or the gate failed), dispatch `gate-runner` again.
 7. Close-out: one docs implementer adds the phase to `CHANGELOG.md` under `## [Unreleased]` and updates the latest `docs/SESSION_HANDOFF_*.md`, then commits. Never the plan file: its progress is the owner's close-out after the run.
 
-Ledger every dispatch as `run: dispatched — <role> <task>, agent <id>, model <m>, base <sha of HEAD when sent>, report <report-file path>, <time>` and every result as `run: result — <role> <task>: <status or verdict>`. A dispatch with no result line is in flight.
+Ledger every dispatch, right after the `Agent` launch result gives its agent id, as `run: dispatched — <role> <task>, agent <id>, model <m>, base <sha of HEAD when sent>, report <report-file path>, <time>` and every result as `run: result — <role> <task>: <status or verdict>`. A dispatch with no result line is in flight.
 
 **Implementer dispatches** (`subagent_type: general-purpose`) carry that skill's template, the brief path, the report-file path, the ledger path, and these rules word for word:
 - Commit with Conventional Commits, staging named paths only. Never push, tag, deploy, migrate, run the dev server, read `.env.local` or run `prettier`.
@@ -55,10 +55,12 @@ Reviews use `subagent_type: task-reviewer` with the brief, the report file, the 
 
 End every turn, while anything is owed, with `ScheduleWakeup`: `delaySeconds` 1200–1800, `prompt` the same `/loop /run-phase <plan> <phase>` input verbatim, and a one-line `reason`. Never poll with short delays: a subagent's completion wakes the session on its own, so the timer is only a fallback. Never ask the owner whether to continue, and never post progress summaries.
 
-**A dispatch in flight is alive until proven lost**, because declaring it lost while it runs puts two implementers on one tree. The session-start line "A phase run is unfinished…" appears after a context compaction as well as after a restart, so it is not evidence that a subagent died. On a wake-up with a dispatch in flight:
-1. Read that dispatch's report file and `git log --oneline <dispatch base>..HEAD` (the base is on its `run: dispatched` line). A finished report with its commits is a result whose notification never arrived: ledger `run: result — …` and carry on with section 3.
-2. Otherwise ledger `run: waiting — <dispatch>; HEAD <sha>, tracked diff <the git status --porcelain --untracked-files=no output, or clean>, report <size or missing>` and reschedule. A waiting wake-up is not an idle wake-up.
-3. Declare it lost only after two consecutive waiting wake-ups observed the same HEAD, the same tracked diff and the same report as the line before them, or after it has been in flight for more than two hours. Ledger `run: lost — <dispatch>`, then dispatch the same step again, briefed to inspect `git diff` and the partial report file and continue from them, never to start over (section 10).
+**A dispatch in flight is alive until proven otherwise**, because a new dispatch beside a live one puts two implementers on one tree. The session-start line "A phase run is unfinished…" appears after a context compaction as well as after a restart, so it is not evidence that a subagent died. `ListAgents` and `SendMessage` may be deferred tools: load them with `ToolSearch` (`select:SendMessage,ListAgents`). On a wake-up with a dispatch in flight and no result yet, take the evidence in this order:
+1. **A result without its notification.** Read the dispatch's report file and `git log --oneline <dispatch base>..HEAD` (base, report path and agent id are on its `run: dispatched` line). A finished report with its commits is a result: ledger `run: result — …` and carry on with section 3.
+2. **Alive.** Call `ListAgents`. If the agent's row says `running`, ledger `run: waiting — <dispatch>; HEAD <sha>, tracked diff <the git status --porcelain --untracked-files=no output, or clean>, report <size or missing>` and reschedule. Never dispatch beside a running agent. A waiting wake-up is not an idle wake-up.
+3. **Interrupted.** If its row says it is not running and there is no finished report, or a notification said it "didn't finish before the previous session ended", resume it: `SendMessage` to its agent id saying the session restarted, to inspect `git status` and `git diff` for its own partial work, to continue the task, and to report as before. Ledger `run: resumed agent <id>`. Never dispatch a new implementer while a resume is possible.
+4. **Lost.** Only if the agent is not listed at all, or the resume fails: ledger `run: lost — <dispatch>: <why>` and dispatch the same step again, briefed to inspect `git diff` and the partial report file and continue from them, never to start over (section 10).
+5. **Fallback, only when `ListAgents` is unavailable or returns nothing usable:** keep writing the `run: waiting` line of step 2 and declare the dispatch lost only after two consecutive waiting wake-ups observed the same HEAD, tracked diff and report as the line before them, or after it has been in flight for more than two hours.
 
 Never run two implementers at once.
 
@@ -90,7 +92,7 @@ To stop, in this order: ledger `run: stop — <reason>`; run `node .claude/hooks
 
 ## 10. Restart
 
-If tracked files are dirty when a run resumes, they are the interrupted step's partial work: ledger `run: resumed with partial work in <files>` and brief the next implementer of that task to inspect `git diff` and its partial report file and continue from them. Never discard, stash, revert or commit them yourself.
+If tracked files are dirty when a run resumes, they are the interrupted step's partial work: ledger `run: resumed with partial work in <files>`; the interrupted agent, resumed under section 4, or else the next implementer of that task, inspects `git diff` and its partial report file and continues from them. Never discard, stash, revert or commit them yourself.
 
 ## 11. Finish
 
