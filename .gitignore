@@ -41,7 +41,12 @@ yarn-error.log*
 .vercel
 
 # claude code local agent state
-.claude/
+.claude/*
+!.claude/skills/
+.claude/skills/clerk*/
+!.claude/agents/
+!.claude/hooks/
+!.claude/settings.json
 .superpowers/
 
 # installed agent skills (machine-specific symlinks; reproducible via skills-lock.json)
