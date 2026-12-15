@@ -124,6 +124,9 @@ describe('run-phase skill', () => {
       'Fable is reserved',
       'ListAgents',
       'run: resumed agent',
+      'run: stalled',
+      'no agent of this run still running',
+      'Never run the stop or finish sequence while a dispatch is in flight',
     ]
     for (const s of required) expect(body, s).toContain(s)
   })

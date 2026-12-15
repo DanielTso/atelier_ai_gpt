@@ -82,7 +82,8 @@ describe('run marker CLI', () => {
   it('start-refuses-dirty-tracked-tree', () => {
     fs.writeFileSync(path.join(dir, 'untracked.txt'), 'x')
     expect(cli('start', PLAN, 'D').status).toBe(0)
-    cli('clear')
+    expect(cli('stop', 'x').status).toBe(0)
+    expect(cli('clear').status).toBe(0)
     fs.appendFileSync(path.join(dir, PLAN), 'more\n')
     const r = cli('start', PLAN, 'D')
     expect(r.status).toBe(1)
@@ -120,6 +121,7 @@ describe('run marker CLI', () => {
     expect(m.state === 'ok' && m.marker.status).toBe('done')
     expect(cli('stop', 'late').status).toBe(1)
 
+    expect(cli('clear').status).toBe(0)
     expect(cli('start', PLAN, 'D').status).toBe(0)
     expect(cli('stop', 'gate failed').status).toBe(0)
     m = readMarker(dir)
@@ -155,5 +157,62 @@ describe('run marker CLI', () => {
     expect(files).toEqual(['run-phase.json'])
     expect(() => JSON.parse(fs.readFileSync(markerPath(dir), 'utf8'))).not.toThrow()
     expect(isRunActive(dir)).toBe(true)
+  })
+
+  it('clear-refuses-a-running-marker', () => {
+    expect(cli('start', PLAN, 'D').status).toBe(0)
+    const r = cli('clear')
+    expect(r.status).toBe(1)
+    expect(r.stderr).toBe(
+      'run-marker: a run is active — end it first with: node .claude/hooks/run-marker.mjs stop "<reason>"\n',
+    )
+    const m = readMarker(dir)
+    expect(m.state === 'ok' && m.marker.status).toBe('running')
+  })
+
+  it('clear-removes-an-ended-or-corrupt-marker-and-is-a-no-op-without-one', () => {
+    expect(cli('clear').status).toBe(0)
+    expect(readMarker(dir).state).toBe('none')
+    for (const end of ['done', 'stop']) {
+      expect(cli('start', PLAN, 'D').status).toBe(0)
+      expect(cli(end, 'x').status).toBe(0)
+      const r = cli('clear')
+      expect(r.status, end).toBe(0)
+      expect(r.stderr).toBe('')
+      expect(readMarker(dir).state, end).toBe('none')
+    }
+  })
+
+  it('start-refuses-an-ended-same-run', () => {
+    for (const [end, status] of [
+      ['done', 'done'],
+      ['stop', 'stopped'],
+    ]) {
+      expect(cli('start', PLAN, 'D').status).toBe(0)
+      expect(cli(end, 'x').status).toBe(0)
+      const before = fs.readFileSync(markerPath(dir), 'utf8')
+      const r = cli('start', PLAN, 'D')
+      expect(r.status, end).toBe(1)
+      expect(r.stderr).toBe(
+        `run-marker: phase D of ${PLAN} already ended (${status}) — clear the marker to run it again: node .claude/hooks/run-marker.mjs clear\n`,
+      )
+      expect(fs.readFileSync(markerPath(dir), 'utf8')).toBe(before)
+      expect(cli('clear').status).toBe(0)
+    }
+  })
+
+  it('start-over-an-ended-different-run', () => {
+    expect(cli('start', PLAN, 'D').status).toBe(0)
+    expect(cli('done').status).toBe(0)
+    const r = cli('start', PLAN, 'E')
+    expect(r.status).toBe(0)
+    let m = readMarker(dir)
+    expect(m.state === 'ok' && `${m.marker.phase} ${m.marker.status}`).toBe('E running')
+
+    commitFile('docs/plans/q.md', '# Q\n\n## Phase E — z\n')
+    expect(cli('stop', 'x').status).toBe(0)
+    expect(cli('start', 'docs/plans/q.md', 'E').status).toBe(0)
+    m = readMarker(dir)
+    expect(m.state === 'ok' && `${m.marker.plan} ${m.marker.status}`).toBe('docs/plans/q.md running')
   })
 })

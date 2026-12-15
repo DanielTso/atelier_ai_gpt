@@ -37,6 +37,13 @@ function start(planArg, phase) {
     }
     fail(`a run is already running for plan ${m.plan} phase ${m.phase}`)
   }
+  // A scheduled wake-up can outlive its run: never restart an ended phase
+  // by accident. A different plan or phase starts and overwrites the marker.
+  if (existing.state === 'ok' && existing.marker.plan === plan && existing.marker.phase === phase) {
+    fail(
+      `phase ${phase} of ${plan} already ended (${existing.marker.status}) — clear the marker to run it again: node .claude/hooks/run-marker.mjs clear`,
+    )
+  }
 
   const planFile = path.resolve(projectDir, plan)
   let text
@@ -93,9 +100,16 @@ try {
       process.stdout.write((r.state === 'ok' ? JSON.stringify(r.marker) : r.state) + '\n')
       break
     }
-    case 'clear':
+    case 'clear': {
+      // Clearing a running marker would switch the guard off under a live
+      // run; a corrupt, done or stopped marker (or none) is cleared.
+      const r = readMarker(projectDir)
+      if (r.state === 'ok' && r.marker.status === 'running') {
+        fail('a run is active — end it first with: node .claude/hooks/run-marker.mjs stop "<reason>"')
+      }
       fs.rmSync(markerPath(projectDir), { force: true })
       break
+    }
     default:
       fail('usage: start <plan> <phase> | done | stop "<reason>" | status | clear')
   }

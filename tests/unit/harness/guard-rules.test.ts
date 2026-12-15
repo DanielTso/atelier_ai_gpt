@@ -748,6 +748,8 @@ describe('guard rules', () => {
     'cmd /c "npx vitest run --maxWorkers=4 > ""C:\\tmp\\gate\\gate-tests.txt"" 2>&1"',
     'cmd /c "npx vitest run --maxWorkers=4 > ""C:\\Users\\me\\AppData\\Local\\Temp\\claude\\abc\\scratchpad\\gate-tests.txt"" 2>&1"',
     'Get-Date | Out-File -Encoding utf8 C:\\tmp\\gate\\stamp.txt',
+    'New-Item -ItemType Directory -Force C:\\tmp\\gate',
+    'cmd /c "npx vitest run tests/hooks/page-message-actions.test.tsx --maxWorkers=2 > ""C:\\tmp\\gate\\flake.txt"" 2>&1"',
     'bash C:/Users/me/.claude/plugins/cache/superpowers/skills/subagent-driven-development/scripts/task-brief docs/plans/p.md D1',
     'bash C:/Users/me/.claude/plugins/cache/superpowers/skills/subagent-driven-development/scripts/review-package docs/plans/p.md abc1234 HEAD',
   ])('F1-F6: a command a run needs stays allowed: %s', (command) => {
