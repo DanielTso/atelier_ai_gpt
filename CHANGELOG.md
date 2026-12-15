@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- Phase loop harness: `/loop /run-phase <plan> <phase>` runs one plan phase unattended on this PC (subagent implementers, independent reviews, fix loops, the phase gate, docs close-out), committing locally and stopping before any push, production or ask-first action. Parts: the `run-phase` and `gate` skills, the `gate-runner` and `task-reviewer` agents, the run marker CLI (`.claude/hooks/run-marker.mjs`), a guard hook that blocks owner stop points only while a run is active, and a session-start hook that flags an unfinished run.
+
 ## [4.56.2] - 2026-12-14 — Phase loop harness design and plan
 
 Docs only; no application code changes.

@@ -10,6 +10,7 @@ _Authoritative current-state bootstrap. Read this first, then the project `CLAUD
 - **Released as v4.56.0 (2026-11-20, owner request)** — Phases A–C and R, pushed to `master` (auto-deploys). Migrations `0022`–`0024` were applied to production first (`drizzle.__drizzle_migrations` = 25 rows; `0022` found 0 duplicate chunks; `0024` dropped an empty `chat_topics` with no dependents). The Fable whole-branch review did **not** run before this release.
 - **v4.56.1 (2026-11-26):** docs-only follow-up — `CLAUDE.md` trimmed and the env template moved to `.env.example` (from a `/doctor` pass). No code change.
 - **v4.56.2 (2026-12-14):** docs-only — the phase loop harness design and plan. Its implementation (plan Tasks 1–6) is in progress on local `master` and unreleased.
+- **Phase loop harness (`docs/plans/2026-12-14-phase-loop-harness.md`): built (Tasks 1–5) on local `master`, unreleased; its acceptance runs (plan Task 6) are pending.** Start a run with `/loop /run-phase <plan> <phase>`.
 - **Next action:** finish the release's live checks below, then Phase D (`D1`–`D3`), Phase E and the Fable whole-branch review, as a later release.
 
 ## What Phase R changed

@@ -184,3 +184,9 @@ Workflow: `.github/workflows/ci.yml` (push to `master` and PRs; lint → typeche
 ## Chat Logs
 
 Session logs in `docs/chatlog-*.md`. Update before compacting context or ending long sessions.
+
+## Unattended phase runs
+
+`/loop /run-phase <plan> <phase>` (skill `.claude/skills/run-phase/`) carries one plan phase to completion unattended — implement, review, fix, gate, docs — committing locally and stopping before any push, production or ask-first action.
+A guard hook (`.claude/hooks/run-guard.mjs`) blocks push / tag / PR / deploy / migrate / dev server / `.env.local` and ask-first edits (`docs/MODEL_ROUTING.md`, `docs/specs/**`, other `SKILL.md` files, the plan) **only while a run is active**; normal sessions are unaffected.
+The run marker is `.superpowers/sdd/run-phase.json`; `node .claude/hooks/run-marker.mjs status|clear` inspects or clears it. Design: `docs/specs/2026-12-14-phase-loop-harness-design.md`.

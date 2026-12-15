@@ -91,3 +91,37 @@ describe('gate skill and subagent definitions', () => {
     expect(body).toContain('GATE: PASS | PASS (flake) | FAIL')
   })
 })
+
+describe('run-phase skill', () => {
+  const skillPath = '.claude/skills/run-phase/SKILL.md'
+
+  it('exists', () => {
+    expect(fs.existsSync(path.join(root, skillPath)), skillPath).toBe(true)
+  })
+
+  it('is model-invocable but refuses to start on its own initiative', () => {
+    const { frontmatter } = readClaudeFile(skillPath)
+    expect(frontmatter.name).toBe('run-phase')
+    expect(frontmatter.description).toContain('never start a run on your own initiative')
+    expect(frontmatter).not.toHaveProperty('disable-model-invocation')
+  })
+
+  it('carries the run controls, ledger forms, agents and owner steps', () => {
+    const { body } = readClaudeFile(skillPath)
+    const required = [
+      'run-marker.mjs start',
+      'run-marker.mjs stop',
+      'run-marker.mjs done',
+      'Parked:',
+      'Ruling:',
+      'Security: dismissed',
+      'ScheduleWakeup',
+      'PushNotification',
+      'task-reviewer',
+      'gate-runner',
+      'superpowers:subagent-driven-development',
+      '/claude-security scan my branch',
+    ]
+    for (const s of required) expect(body, s).toContain(s)
+  })
+})
