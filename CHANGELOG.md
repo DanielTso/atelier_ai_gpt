@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.56.2] - 2026-12-14 — Phase loop harness design and plan
+
+Docs only; no application code changes.
+
+### Docs
+
+- New design `docs/specs/2026-12-14-phase-loop-harness-design.md` and plan `docs/plans/2026-12-14-phase-loop-harness.md`: tooling that lets Claude Code run one plan phase unattended on this PC and stop before any push, production or ask-first action. Implementation is in progress and not part of this release.
+
 ## [4.56.1] - 2026-11-26 — CLAUDE.md trim and `.env.example`
 
 Docs and config only; no application code changes.
