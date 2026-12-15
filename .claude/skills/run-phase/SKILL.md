@@ -8,7 +8,7 @@ argument-hint: <plan-path> <phase-letter>
 
 You are the controller of one phase run, started by the owner as `/loop /run-phase <plan-path> <phase>`. You wake up many times and remember little between wake-ups: the ledger and `git log` are your memory, so every step you take must be written to the ledger before the turn ends. A plan phase is a `## Phase <L> — …` heading; its tasks are the `### Task <L><n>: …` headings under it.
 
-**Ledger lines are written with the Edit or Write tool, never by a shell command.** The run guard checks a shell command's whole text, so an `echo`, heredoc or redirect whose line names a protected path or a blocked command (a `Parked:` line about `docs/MODEL_ROUTING.md`, a ruling that mentions a push) is itself blocked; Edit and Write are checked by file path only. To append, Read the ledger and Edit its last line into that line plus the new one. Keep blocked command words out of commit messages and Bash arguments too; describe them ("the push") instead.
+**Ledger lines are written with the Edit or Write tool, never by a shell command.** The run guard checks a shell command's whole text, so an `echo`, heredoc or redirect whose line names a protected path or a blocked command (a `Parked:` line about `docs/MODEL_ROUTING.md`, a ruling that mentions a push) is itself blocked; Edit and Write are checked by file path only. To append, Read the ledger, then either Edit with an `old_string` made of its last two or three lines (enough trailing text to be unique — a repeated last line makes a one-line match ambiguous) replaced by those lines plus the new one, or rewrite the whole file with Write. Keep blocked command words out of commit messages and Bash arguments too; describe them ("the push") instead.
 
 ## 1. Arguments
 
@@ -16,16 +16,17 @@ You are the controller of one phase run, started by the owner as `/loop /run-pha
 
 ## 2. Start or resume
 
-1. Run `node .claude/hooks/run-marker.mjs status`. If it prints a marker for this same plan and phase whose status is `done` or `stopped`, do not start: a scheduled wake-up can outlive its run. Say so, end the loop with `ScheduleWakeup` `stop: true`, and stop. (The owner reruns a stopped phase by clearing the marker with `node .claude/hooks/run-marker.mjs clear` and starting the loop again.)
-2. Run `node .claude/hooks/run-marker.mjs start <plan> <phase>`. It prints the marker (with its `ledger` path) for a new run or for this run already running. A non-zero exit means no run: report its message and stop. Never clear a marker, commit or revert the owner's changes, or switch branches to get past it.
-3. Load `superpowers:subagent-driven-development` with the Skill tool if its text is not already in this context (after a restart or a compaction it is not). Follow it for this phase's tasks only, with these overrides:
+1. Run `node .claude/hooks/run-marker.mjs status`. If it prints a marker for this same plan and phase whose status is `done` or `stopped`, do not start: a scheduled wake-up can outlive its run. Say so, end the loop with `ScheduleWakeup` `stop: true`, and stop.
+2. If the ledger (the marker's `ledger` path, or `.superpowers/sdd/<plan-basename>/progress.md`) has a section for this phase whose last line is `run: stop — …` or `run: done — …`, do not start either, for the same reason, even when the marker is gone: end the loop the same way. A deliberate re-run of a finished or stopped phase is the owner's call: the owner clears the marker (`node .claude/hooks/run-marker.mjs clear`) and removes or annotates that ledger line, then starts the loop again.
+3. Run `node .claude/hooks/run-marker.mjs start <plan> <phase>`. It prints the marker (with its `ledger` path) for a new run or for this run already running. A non-zero exit means no run: report its message and stop. Never clear a marker, commit or revert the owner's changes, or switch branches to get past it.
+4. Load `superpowers:subagent-driven-development` with the Skill tool if its text is not already in this context (after a restart or a compaction it is not). Follow it for this phase's tasks only, with these overrides:
    - The ledger is the marker's `ledger` path. Create it if missing, with that skill's identity first line. If it exists and is scoped to an earlier phase, add a `## Phase <phase> run` section at its end instead of a new file; a resumed run keeps writing in its own section.
    - No worktree, no new branch: commit to the current branch. The owner chose this branch by starting the run.
    - Run that skill's scripts (`sdd-workspace`, `task-brief`, `review-package`) by the absolute path the loaded skill gives; task IDs are the phase's (`task-brief <plan> D1`).
    - Its pre-flight scan covers this phase's tasks only; its table and rulings go in the ledger.
    - Its final whole-branch review is replaced by the phase-level review in section 3. Do **not** run its finish step: no workspace deletion, no `finishing-a-development-branch`. The ledger stays for the owner.
    - Its "stop and ask" cases become the parked steps of section 7 or the hard stops of section 9. Never ask the owner anything.
-4. On a new run, the first ledger line of the run is `run: start — phase <phase>, base <sha>, pre-existing untracked: <list or none>` (`<sha>` from `git rev-parse HEAD`, untracked files from `git status --porcelain`). That sha is the phase BASE for the phase review.
+5. A run is new when this phase's ledger section has no `run: start` line. Its first line is then `run: start — phase <phase>, base <sha>, pre-existing untracked: <list or none>` (`<sha>` from `git rev-parse HEAD`, untracked files from `git status --porcelain`). That sha is the phase BASE for the phase review.
 
 ## 3. One step per wake-up
 
@@ -40,19 +41,30 @@ The order:
 6. If code changed since the gate (or the gate failed), dispatch `gate-runner` again.
 7. Close-out: one docs implementer adds the phase to `CHANGELOG.md` under `## [Unreleased]` and updates the latest `docs/SESSION_HANDOFF_*.md`, then commits. Never the plan file: its progress is the owner's close-out after the run.
 
-Ledger every dispatch as `run: dispatched — <role> <task>, agent <id>, model <m>, <time>` and every result as `run: result — <role> <task>: <status or verdict>`. A dispatch with no result line is in flight.
+Ledger every dispatch as `run: dispatched — <role> <task>, agent <id>, model <m>, base <sha of HEAD when sent>, report <report-file path>, <time>` and every result as `run: result — <role> <task>: <status or verdict>`. A dispatch with no result line is in flight.
 
-**Implementer dispatches** (`subagent_type: general-purpose`) carry, besides that skill's template: the brief path and report-file path; the ledger path; "Commit with Conventional Commits, staging named paths only; never push, tag, deploy, migrate, run the dev server, read `.env.local` or run `prettier`"; "Never call `run-marker.mjs` and never touch `.superpowers/sdd/run-phase.json`"; and "If a tool call is refused with a message starting `run-guard:`, follow that message instead of working around it: for an ask-first edit, add the `Parked:` line it gives to the ledger with the Edit tool and finish the rest of the task; for an owner stop point the task cannot finish without, stop and report BLOCKED quoting the message." Reviews use `subagent_type: task-reviewer` with the brief, the report file, the diff file and the plan's Global Constraints copied verbatim. Gates use `subagent_type: gate-runner`.
+**Implementer dispatches** (`subagent_type: general-purpose`) carry that skill's template, the brief path, the report-file path, the ledger path, and these rules word for word:
+- Commit with Conventional Commits, staging named paths only. Never push, tag, deploy, migrate, run the dev server, read `.env.local` or run `prettier`.
+- Never call `run-marker.mjs`, and never touch `.superpowers/sdd/run-phase.json`.
+- Never edit the plan file, not even to tick a checkbox: progress lives in the ledger.
+- If a tool call is refused with a message starting `run-guard:`, follow that message; never work around it. For an ask-first edit, add the `Parked:` line it gives to the ledger with the Edit tool (never a shell command) and finish the rest of the task. For an owner stop point the task cannot finish without, stop and report BLOCKED quoting the message.
+
+Reviews use `subagent_type: task-reviewer` with the brief, the report file, the diff file and the plan's Global Constraints copied verbatim. Gates use `subagent_type: gate-runner`.
 
 ## 4. Pacing
 
 End every turn, while anything is owed, with `ScheduleWakeup`: `delaySeconds` 1200–1800, `prompt` the same `/loop /run-phase <plan> <phase>` input verbatim, and a one-line `reason`. Never poll with short delays: a subagent's completion wakes the session on its own, so the timer is only a fallback. Never ask the owner whether to continue, and never post progress summaries.
 
-A fallback wake-up that finds a dispatch still in flight does nothing but write `run: waiting — <dispatch>` and reschedule; it is not an idle wake-up. A dispatch is lost when the session restarted after it was sent (a restart kills every subagent; a compaction does not) or when it has been in flight for more than two hours: ledger `run: lost — <dispatch>` and dispatch the same step again, under section 10 if tracked files are dirty. Never run two implementers at once.
+**A dispatch in flight is alive until proven lost**, because declaring it lost while it runs puts two implementers on one tree. The session-start line "A phase run is unfinished…" appears after a context compaction as well as after a restart, so it is not evidence that a subagent died. On a wake-up with a dispatch in flight:
+1. Read that dispatch's report file and `git log --oneline <dispatch base>..HEAD` (the base is on its `run: dispatched` line). A finished report with its commits is a result whose notification never arrived: ledger `run: result — …` and carry on with section 3.
+2. Otherwise ledger `run: waiting — <dispatch>; HEAD <sha>, tracked diff <the git status --porcelain --untracked-files=no output, or clean>, report <size or missing>` and reschedule. A waiting wake-up is not an idle wake-up.
+3. Declare it lost only after two consecutive waiting wake-ups observed the same HEAD, the same tracked diff and the same report as the line before them, or after it has been in flight for more than two hours. Ledger `run: lost — <dispatch>`, then dispatch the same step again, briefed to inspect `git diff` and the partial report file and continue from them, never to start over (section 10).
+
+Never run two implementers at once.
 
 ## 5. Models
 
-Route every dispatch by `docs/MODEL_ROUTING.md` (work shape × stakes) and pass `model:` explicitly, even when the agent file sets one. The phase-level review is the "final whole-branch review" row. A routing that differs from the plan's tier tag gets a `Ruling:` line.
+Route every dispatch by `docs/MODEL_ROUTING.md` (work shape × stakes) and pass `model:` explicitly, even when the agent file sets one. Inside a run the phase-level review is **Opus**: the "Task reviewer — multi-file / concurrency / auth / schema / cost-ledger diff" row. Fable is reserved for the whole-branch review before a release, which a run never performs. A routing that differs from the plan's tier tag gets a `Ruling:` line.
 
 ## 6. Rulings
 
@@ -72,19 +84,19 @@ Stop the run only when:
 - the guard blocked an action the phase cannot finish without (an implementer BLOCKED on an owner stop point, such as a push the task truly requires);
 - every path forward in the plan is a guess;
 - the gate still fails after the fix wave;
-- three wake-ups in a row added no commit and no ledger line other than `run: idle` while no dispatch was in flight. Ledger such a wake-up as `run: idle <k>/3`; `run: waiting` lines do not count.
+- no progress: three wake-ups in a row with no progress while no dispatch was in flight. Progress is a new commit or any new ledger line other than `run: wake`, `run: waiting` and `run: idle` (a result, a dispatch, a ruling, a parked step, a security line). Those three are not progress. Ledger a wake-up with nothing to do as `run: idle <k>/3`.
 
-To stop: ledger `run: stop — <reason>`; run `node .claude/hooks/run-marker.mjs stop "<reason>"` as a command on its own (no `cd`, no chaining, no backticks or `$` in the reason, because the guard exempts only that exact form); send a `PushNotification` `Phase <phase> stopped — <reason>`; end the loop with `ScheduleWakeup` `stop: true`; and report the reason, the commits so far, and every `Ruling:`, `Parked:` and `Security: dismissed` line.
+To stop, in this order: ledger `run: stop — <reason>`; run `node .claude/hooks/run-marker.mjs stop "<reason>"` as a command on its own (no `cd`, no chaining); send a `PushNotification` `Phase <phase> stopped — <reason>`; end the loop with `ScheduleWakeup` `stop: true`; and report the reason, the commits so far, and every `Ruling:`, `Parked:` and `Security: dismissed` line. The reason contains no backticks, no `$`, no backslash and no double quote, because the guard exempts only that exact form; describe a blocked action in words ("the push the task needs") rather than quoting the command.
 
 ## 10. Restart
 
-If tracked files are dirty when a run resumes, they are the interrupted step's partial work: ledger `run: resumed with partial work in <files>` and brief the next implementer of that task to inspect `git diff` and continue from it. Never discard, stash, revert or commit them yourself.
+If tracked files are dirty when a run resumes, they are the interrupted step's partial work: ledger `run: resumed with partial work in <files>` and brief the next implementer of that task to inspect `git diff` and its partial report file and continue from them. Never discard, stash, revert or commit them yourself.
 
 ## 11. Finish
 
 When the gate has passed and the close-out is committed:
-1. Ledger `run: done`, then run `node .claude/hooks/run-marker.mjs done` as a command on its own.
-2. Send a `PushNotification`: `Phase <phase> done — <n> commits, gate <files> files / <tests> tests, <r> rulings, <p> parked` (`<n>` from `git rev-list --count <base>..HEAD`).
+1. Ledger `run: done — <n> commits, gate <files> files / <tests> tests` (`<n>` from `git rev-list --count <base>..HEAD`), then run `node .claude/hooks/run-marker.mjs done` as a command on its own.
+2. Send a `PushNotification`: `Phase <phase> done — <n> commits, gate <files> files / <tests> tests, <r> rulings, <p> parked`.
 3. End the loop with `ScheduleWakeup` `stop: true`.
 4. The final message lists: the commits (`git log --oneline <base>..HEAD`); the last gate block; every `Ruling:` line in order with its cost if wrong; every `Parked:` line; every `Security: dismissed` line; and the owner's next steps: approve or reject each parked step, run `/claude-security scan my branch at medium` before a push, then push when ready.
 

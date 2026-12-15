@@ -121,6 +121,7 @@ describe('run-phase skill', () => {
       'gate-runner',
       'superpowers:subagent-driven-development',
       '/claude-security scan my branch',
+      'Fable is reserved',
     ]
     for (const s of required) expect(body, s).toContain(s)
   })
