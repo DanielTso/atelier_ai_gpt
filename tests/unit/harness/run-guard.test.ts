@@ -114,6 +114,39 @@ describe('run guard hook', () => {
     }
   })
 
+  it('internal-error-fails-closed', () => {
+    setMarker('running')
+    for (const fail of ['rules', 'marker']) {
+      const env = { ...process.env, CLAUDE_PROJECT_DIR: dir, RUN_GUARD_TEST_FAIL: fail }
+      const run = (command: string, extra: Record<string, unknown> = {}) =>
+        spawnSync(process.execPath, [hookPath], {
+          cwd: dir,
+          input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: dir, ...extra }),
+          encoding: 'utf8',
+          env,
+        })
+      const status = run('git status')
+      expect(status.status, fail).toBe(2)
+      expect(status.stderr).toContain('run-guard: blocked (harness):')
+      expect(status.stderr).toContain('the guard hook failed')
+      const stop = run('node .claude/hooks/run-marker.mjs stop "x"')
+      expect(stop.status, fail).toBe(0)
+      expect(stop.stderr).toBe('')
+      expect(run('node .claude/hooks/run-marker.mjs stop "x"', { agent_id: 'a1' }).status).toBe(2)
+    }
+  })
+
+  it('a broken marker module with no marker file is no run', () => {
+    const r = spawnSync(process.execPath, [hookPath], {
+      cwd: dir,
+      input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git status' }, cwd: dir }),
+      encoding: 'utf8',
+      env: { ...process.env, CLAUDE_PROJECT_DIR: dir, RUN_GUARD_TEST_FAIL: 'marker' },
+    })
+    expect(r.status).toBe(0)
+    expect(r.stderr).toBe('')
+  })
+
   it('falls back to cwd from the input when CLAUDE_PROJECT_DIR is unset', () => {
     setMarker('running')
     const env = { ...process.env }

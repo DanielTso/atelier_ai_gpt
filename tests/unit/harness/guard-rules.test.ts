@@ -361,17 +361,151 @@ describe('guard rules', () => {
   })
 
   it('reasons carry the matched thing and exact text', () => {
-    const r = edit('docs/specs/x.md')
-    expect(r).toEqual({
+    expect(cmd('git push')).toEqual({
+      blocked: true,
+      kind: 'stop-point',
+      reason:
+        'A phase run is active and this is an owner stop point (git push). Do not retry it or work around it. If it only appears inside a message or a search string, reword the command. If the phase cannot finish without it, end the run with: node .claude/hooks/run-marker.mjs stop "<reason>" Write ledger lines with the Edit or Write tool, not a shell command.',
+    })
+    expect(cmd('cat .env.local')).toEqual({
+      blocked: true,
+      kind: 'secret',
+      reason:
+        'A phase run is active: .env.local holds production credentials and must not be read, printed or passed to a command. To search other files for that text, use the Grep tool on a path that is not the env file. Write ledger lines with the Edit or Write tool, not a shell command.',
+    })
+    expect(edit('docs/specs/x.md')).toEqual({
       blocked: true,
       kind: 'ask-first',
       reason:
-        'A phase run is active and this is an ask-first edit (docs/specs/x.md). Do not make it. Add a line "Parked: <task> — <the exact edit needed> — <why>" to the run\'s ledger and continue with the rest of the task.',
+        'A phase run is active and this is an ask-first edit (docs/specs/x.md). Do not make it. Add a line "Parked: <task> — <the exact edit needed> — <why>" to the run\'s ledger with the Edit or Write tool (not a shell command) and continue with the rest of the task.',
     })
-    const h = edit('.claude/settings.json')
-    expect(h.blocked && h.reason).toBe(
-      'A phase run is active and this would change the run\'s own controls (.claude/settings.json). Only the main session may end a run, with run-marker.mjs done or stop. If the marker file is unreadable, the owner clears it with: node .claude/hooks/run-marker.mjs clear',
+    expect(edit('.claude/settings.json')).toEqual({
+      blocked: true,
+      kind: 'harness',
+      reason:
+        'A phase run is active and this would change the run\'s own controls (.claude/settings.json). Only the main session may end a run, with run-marker.mjs done or stop. If the marker file is unreadable, the owner clears it with: node .claude/hooks/run-marker.mjs clear',
+    })
+  })
+
+  it('ledger-lines-go-through-edit', () => {
+    const text =
+      'Parked: T2 — add a link to docs/MODEL_ROUTING.md — ask-first\nneeds git push\nreads .env.local\n'
+    for (const isSubagent of [false, true]) {
+      expect(
+        checkToolCall({
+          toolName: 'Edit',
+          toolInput: {
+            file_path: '.superpowers/sdd/p/progress.md',
+            old_string: 'x',
+            new_string: text,
+          },
+          projectDir: PROJECT,
+          plan: PLAN,
+          isSubagent,
+        }),
+      ).toEqual({ blocked: false })
+      expect(
+        checkToolCall({
+          toolName: 'Write',
+          toolInput: { file_path: 'C:\\dev\\repo\\.superpowers\\sdd\\p\\progress.md', content: text },
+          projectDir: PROJECT,
+          plan: PLAN,
+          isSubagent,
+        }),
+      ).toEqual({ blocked: false })
+    }
+    const heredoc = cmd(
+      "cat >> .superpowers/sdd/x/progress.md <<'EOF'\nParked: T2 — add a link to docs/MODEL_ROUTING.md — ask-first\nEOF",
     )
+    expect(heredoc.blocked).toBe(true)
+    if (heredoc.blocked) {
+      expect(heredoc.kind).toBe('ask-first')
+      expect(heredoc.reason).toContain('with the Edit or Write tool')
+    }
+    for (const line of ['needs git push', 'reads .env.local']) {
+      const r = cmd(`echo "${line}" >> .superpowers/sdd/x/progress.md`)
+      expect(r.blocked, line).toBe(true)
+      if (r.blocked) expect(r.reason).toContain('with the Edit or Write tool')
+    }
+  })
+
+  it('marker-directory-is-protected', () => {
+    const cases: [string, string][] = [
+      ['rm -rf .superpowers', '.superpowers'],
+      ['rm -rf .superpowers/sdd', '.superpowers'],
+      ['Remove-Item -Recurse -Force .superpowers', '.superpowers'],
+      ['git clean -fdx', 'git clean -x'],
+      ['git stash -u', 'git stash -u'],
+      ['rm -rf .superpowers/sdd/', '.superpowers'],
+      ['rm -rf ".superpowers\\sdd"', '.superpowers'],
+      ['rm -rf .superpowers/*', '.superpowers'],
+      ['rm .superpowers/sdd/run-*', '.superpowers'],
+      ['mv .superpowers x', '.superpowers'],
+      ['git clean -xdf', 'git clean -x'],
+      ['git clean -X', 'git clean -x'],
+      ['git -C . clean -f -d -x', 'git clean -x'],
+      ['git stash --include-untracked', 'git stash -u'],
+      ['git stash push -a', 'git stash -a'],
+      ['git stash --all', 'git stash -a'],
+      ['git stash -ku', 'git stash -u'],
+    ]
+    for (const [c, what] of cases) {
+      for (const isSubagent of [false, true]) {
+        const r = cmd(c, isSubagent)
+        expect(kindOf(r), c).toBe('harness')
+        if (r.blocked) expect(r.reason).toContain(`(${what})`)
+      }
+    }
+    for (const c of [
+      'rm .superpowers/sdd/p/review-abc.diff',
+      'git clean -fd',
+      'git stash list',
+      'ls .superpowers/sdd',
+      'git clean -n',
+    ]) {
+      expect(cmd(c), c).toEqual({ blocked: false })
+    }
+  })
+
+  it('benign redirects are not writes', () => {
+    for (const c of [
+      'node .claude/hooks/run-marker.mjs status 2>&1 | cat',
+      'cat docs/specs/a.md 2>&1',
+      'git diff -- docs/specs 2>/dev/null',
+      'cat docs/specs/a.md > /dev/null',
+      'cat docs/specs/a.md >&1',
+      'cat docs/specs/a.md 1>&2',
+      'Get-Content docs\\specs\\a.md > $null',
+      'Get-Content docs\\specs\\a.md 2>$null',
+      'ls .claude/hooks 2>&1',
+    ]) {
+      expect(cmd(c), c).toEqual({ blocked: false })
+    }
+    expect(kindOf(cmd('echo x > docs/specs/a.md'))).toBe('ask-first')
+    expect(kindOf(cmd('cat a 2>&1 > docs/specs/b.md'))).toBe('ask-first')
+    expect(kindOf(cmd('cat a 2>/dev/null > docs/specs/b.md'))).toBe('ask-first')
+    expect(kindOf(cmd('echo x > /dev/nullx docs/specs/b.md'))).toBe('ask-first')
+  })
+
+  it('folds a git-bash project dir', () => {
+    const r = checkToolCall({
+      toolName: 'Edit',
+      toolInput: { file_path: 'C:\\dev\\repo\\docs\\specs\\a.md' },
+      projectDir: '/c/dev/repo',
+      plan: PLAN,
+      isSubagent: false,
+    })
+    expect(kindOf(r)).toBe('ask-first')
+    expect(r.blocked && r.reason).toContain('(docs/specs/a.md)')
+    expect(
+      checkToolCall({
+        toolName: 'Edit',
+        toolInput: { file_path: 'C:\\other\\docs\\specs\\a.md' },
+        projectDir: '/c/dev/repo',
+        plan: PLAN,
+        isSubagent: false,
+      }),
+    ).toEqual({ blocked: false })
   })
 
   it('tools the rules do not mention are never blocked', () => {

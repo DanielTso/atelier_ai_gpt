@@ -5,13 +5,18 @@
 // stderr is shown to the model). No other exit code is ever used.
 //
 // Malformed INPUT (empty, not JSON, not a tool call) is ignored: exit 0.
-// An internal ERROR while a run is active fails closed: the call is blocked
-// (kind harness), except a main-session run-marker.mjs done/stop/status/clear,
-// so a bug in the rules can never strand a run that cannot be ended.
+// An internal ERROR while a run may be active fails closed: the call is
+// blocked (kind harness), except the main session's exact-form
+// run-marker.mjs done/stop/status/clear, so a bug can never strand a run.
+// Every project module is loaded with a dynamic import inside a try, because
+// a static import that fails exits 1, which Claude Code treats as an allow.
 import fs from 'node:fs'
-import { isRunActive, readMarker } from './lib/marker.mjs'
+import path from 'node:path'
 
 const GUARDED = ['bash', 'powershell', 'edit', 'write', 'read', 'grep', 'notebookedit', 'multiedit']
+// Kept in step with MARKER_REL in lib/marker.mjs; used only when that module
+// cannot be loaded, to tell "no run" apart from "cannot tell".
+const MARKER_REL_FALLBACK = '.superpowers/sdd/run-phase.json'
 
 /** @param {string} kind @param {string} reason */
 function deny(kind, reason) {
@@ -45,37 +50,28 @@ const projectDir =
   process.env.CLAUDE_PROJECT_DIR || (typeof input.cwd === 'string' ? input.cwd : '')
 if (!projectDir) allow()
 
-let active = false
-try {
-  active = isRunActive(projectDir)
-} catch {
-  active = true
-}
-if (!active) allow()
-
 const isSubagent = Boolean(input.agent_id)
 const command = typeof toolInput.command === 'string' ? toolInput.command : null
 const isCommandTool = ['bash', 'powershell'].includes(toolName.toLowerCase())
 
-let rules
+// TEST-ONLY fault injection: RUN_GUARD_TEST_FAIL=marker or =rules makes that
+// module's load throw, so the tests can drive the fail-closed path. It can
+// only make the guard stricter, never looser.
+const testFail = process.env.RUN_GUARD_TEST_FAIL || ''
+
+/** @type {(command: string) => string | null} */
+let markerCliVerb = () => null
 try {
-  rules = await import('./lib/guard-rules.mjs')
-} catch (err) {
-  internalError(err)
+  ;({ markerCliVerb } = await import('./lib/marker-cli-form.mjs'))
+} catch {
+  // without it there is no escape hatch; the calls below still fail closed
 }
+
+const mainSessionVerb = !isSubagent && isCommandTool && command !== null ? markerCliVerb(command) : null
 
 /** @param {unknown} err */
 function internalError(err) {
-  // Fail closed, but never strand the main session's own controls. The exact
-  // CLI forms are re-checked here without the rules module.
-  const markerCall =
-    !isSubagent &&
-    isCommandTool &&
-    command !== null &&
-    /^\s*node(?:\.exe)?\s+["']?[^\s"'`$;&|<>()]*run-marker\.mjs["']?\s+(?:done|stop|status|clear)(?:\s+(?:"[^"`$\\]*"|'[^']*'))?(?:\s+2>&1)?\s*$/i.test(
-      command,
-    )
-  if (markerCall) allow()
+  if (mainSessionVerb) allow()
   const msg = err instanceof Error ? err.message : String(err)
   deny(
     'harness',
@@ -83,11 +79,37 @@ function internalError(err) {
   )
 }
 
+let marker
 try {
-  const state = readMarker(projectDir)
+  if (testFail === 'marker') throw new Error('test: marker module failed to load')
+  marker = await import('./lib/marker.mjs')
+} catch (err) {
+  // Cannot read the marker properly: no marker file means no run; anything
+  // else is treated as an active run.
+  if (!fs.existsSync(path.join(projectDir, ...MARKER_REL_FALLBACK.split('/')))) allow()
+  internalError(err)
+}
+
+let active = false
+try {
+  active = marker.isRunActive(projectDir)
+} catch {
+  active = true
+}
+if (!active) allow()
+
+let rules
+try {
+  if (testFail === 'rules') throw new Error('test: rules module failed to load')
+  rules = await import('./lib/guard-rules.mjs')
+} catch (err) {
+  internalError(err)
+}
+
+try {
+  const state = marker.readMarker(projectDir)
   if (state.state === 'corrupt') {
-    const verb = !isSubagent && isCommandTool && command !== null ? rules.markerCliVerb(command) : null
-    if (verb === 'clear' || verb === 'status') allow()
+    if (mainSessionVerb === 'clear' || mainSessionVerb === 'status') allow()
     const v = rules.block('harness', 'the run marker is unreadable')
     deny(v.kind, v.reason)
   }

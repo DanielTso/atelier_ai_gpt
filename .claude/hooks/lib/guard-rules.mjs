@@ -1,5 +1,8 @@
 // Pure rules for the phase-run guard (run-guard.mjs). No file, process or
 // environment access: the caller passes everything in.
+import { markerCliVerb } from './marker-cli-form.mjs'
+
+export { markerCliVerb }
 //
 // Commands are matched on the raw string, case-insensitively, without parsing
 // shell syntax. When a phrasing is ambiguous the rules lean towards blocking:
@@ -16,11 +19,11 @@
 
 const REASONS = {
   'stop-point': (what) =>
-    `A phase run is active and this is an owner stop point (${what}). Do not retry it or work around it. If it only appears inside a message or a search string, reword the command. If the phase cannot finish without it, end the run with: node .claude/hooks/run-marker.mjs stop "<reason>"`,
+    `A phase run is active and this is an owner stop point (${what}). Do not retry it or work around it. If it only appears inside a message or a search string, reword the command. If the phase cannot finish without it, end the run with: node .claude/hooks/run-marker.mjs stop "<reason>" Write ledger lines with the Edit or Write tool, not a shell command.`,
   secret: () =>
-    'A phase run is active: .env.local holds production credentials and must not be read, printed or passed to a command. To search other files for that text, use the Grep tool on a path that is not the env file.',
+    'A phase run is active: .env.local holds production credentials and must not be read, printed or passed to a command. To search other files for that text, use the Grep tool on a path that is not the env file. Write ledger lines with the Edit or Write tool, not a shell command.',
   'ask-first': (what) =>
-    `A phase run is active and this is an ask-first edit (${what}). Do not make it. Add a line "Parked: <task> — <the exact edit needed> — <why>" to the run's ledger and continue with the rest of the task.`,
+    `A phase run is active and this is an ask-first edit (${what}). Do not make it. Add a line "Parked: <task> — <the exact edit needed> — <why>" to the run's ledger with the Edit or Write tool (not a shell command) and continue with the rest of the task.`,
   harness: (what) =>
     `A phase run is active and this would change the run's own controls (${what}). Only the main session may end a run, with run-marker.mjs done or stop. If the marker file is unreadable, the owner clears it with: node .claude/hooks/run-marker.mjs clear`,
 }
@@ -56,11 +59,12 @@ function slashes(p) {
  * @param {string} projectDir
  */
 function absolute(p, projectDir) {
-  const proj = slashes(projectDir)
+  // git-bash form /c/dev/x of a drive path, for the project dir itself too
+  const gitBash = /^\/([a-z])(\/|$)/i
+  const proj = slashes(projectDir).replace(gitBash, '$1:/')
   let s = slashes(p.trim())
   const driveProject = /^[a-z]:/i.test(proj)
-  // git-bash form /c/dev/x of a drive path
-  if (driveProject) s = s.replace(/^\/([a-z])(\/|$)/i, '$1:/')
+  if (driveProject) s = s.replace(gitBash, '$1:/')
   if (/^[a-z]:(?!\/)/i.test(s)) s = s.slice(2)
   const isAbs = /^[a-z]:\//i.test(s) || s.startsWith('/')
   const joined = isAbs ? s : `${proj}/${s}`
@@ -215,6 +219,7 @@ const SECRET_RES = [
 // Words that can change a file when they appear in the same command as a
 // protected path. Broader than the brief's list (PowerShell aliases, cmd
 // built-ins, interpreter file APIs) so the obvious synonyms are covered too.
+// Used by both the harness rules and the ask-first rule.
 const MUTATING_RES = [
   />/,
   new RegExp(
@@ -231,9 +236,14 @@ const MUTATING_RES = [
   /\b(?:writefile\w*|appendfile\w*|copyfile\w*|renamesync|rmsync|unlinksync|write_text|write_bytes|writealltext)\b/i,
 ]
 
+// Redirects that only merge streams or discard output: 2>&1, >&1, 1>&2,
+// > /dev/null, 2>/dev/null, > $null, 2>$null. They change no file.
+const BENIGN_REDIRECT_RES = [/\d?>&\d/g, /\d?>>?\s*(?:\/dev\/null|\$null)(?![\w/.-])/gi]
+
 /** @param {string} command */
 function mutates(command) {
-  return MUTATING_RES.some((re) => re.test(command))
+  const s = BENIGN_REDIRECT_RES.reduce((acc, re) => acc.replace(re, ' '), command)
+  return MUTATING_RES.some((re) => re.test(s))
 }
 
 /** @param {string} s */
@@ -270,19 +280,28 @@ function harnessCommandTarget(command) {
   return null
 }
 
-const MARKER_CLI_RE =
-  /^\s*node(?:\.exe)?\s+(["']?)[^\s"'`$;&|<>()]*run-marker\.mjs\1\s+(done|status|clear|stop)(?:\s+("[^"`$\\]*"|'[^']*'))?(?:\s+2>&1)?\s*$/i
+// A mutating command that names the marker's parent directories themselves
+// (or a glob directly inside them) can delete the marker and switch the guard
+// off. A deeper named path such as .superpowers/sdd/p/progress.md is not this.
+const MARKER_DIR_RE =
+  /\.superpowers(?:[\\/]+sdd)?(?:[\\/]+(?:[^\s"'`;&|()\\/]*[*?[][^\s"'`;&|()\\/]*)?)?[\\/]*(?=$|[\s"'`;&|)])/i
+const GIT_CLEAN_X_RE = new RegExp(
+  PRE + String.raw`git(?:\.exe)?\b${SEG}*?\bclean\b${SEG}*?\s-[a-z]*x[a-z]*(?=$|[\s;&|])`,
+  'i',
+)
+const GIT_STASH_UNTRACKED_RE = new RegExp(
+  PRE +
+    String.raw`git(?:\.exe)?\b${SEG}*?\bstash\b${SEG}*?\s(-[a-z]*[ua][a-z]*|--include-untracked|--all)(?=$|[\s;&|=])`,
+  'i',
+)
 
-/**
- * The verb when `command` is exactly one run-marker.mjs invocation with at
- * most one quoted argument that cannot expand (no `$`, backtick or backslash
- * inside double quotes) — nothing chained, nothing substituted. Otherwise null.
- * @param {string} command
- * @returns {string | null}
- */
-export function markerCliVerb(command) {
-  const m = MARKER_CLI_RE.exec(command)
-  return m ? m[2].toLowerCase() : null
+/** @param {string} command */
+function markerDirTarget(command) {
+  if (GIT_CLEAN_X_RE.test(command)) return 'git clean -x'
+  const stash = GIT_STASH_UNTRACKED_RE.exec(command)
+  if (stash) return /^(?:--all|-[a-z]*a)/i.test(stash[1]) ? 'git stash -a' : 'git stash -u'
+  if (MARKER_DIR_RE.test(command) && mutates(command)) return '.superpowers'
+  return null
 }
 
 /**
@@ -298,6 +317,8 @@ function checkCommand(command, call, planRel) {
 
   // harness
   if (/run-phase\.json/i.test(command)) return block('harness', 'run-phase.json')
+  const markerDir = markerDirTarget(command)
+  if (markerDir) return block('harness', markerDir)
   if (call.isSubagent && /run-marker/i.test(command)) {
     return block('harness', 'run-marker.mjs from a subagent')
   }
