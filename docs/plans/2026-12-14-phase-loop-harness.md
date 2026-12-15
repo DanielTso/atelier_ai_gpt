@@ -10,6 +10,8 @@
 
 **Spec:** `docs/specs/2026-12-14-phase-loop-harness-design.md` — including its "Amendments after the fact check" section, which wins where it conflicts with the text above it.
 
+**After the reviews (2026-12-14):** Tasks 1–5 are built and reviewed. Review rounds changed details of Tasks 4 and 5 after their text below was written (the gate's output capture on Windows PowerShell 5.1; the run-phase skill's start, liveness, stalled-notice and stop/finish rules). For those two tasks the committed files and the spec's amendments 9–16 are authoritative; Tasks 1–3 and 6 below were updated in place.
+
 ## Global Constraints
 
 - Work on local `master`; one commit per task; Conventional Commits 1.0 (imperative lowercase, no trailing period); stage named paths only; **never push**.
@@ -50,10 +52,10 @@ Model: implementer **Sonnet**; review Sonnet.
   - `export function writeMarker(projectDir: string, marker: Marker): void` — writes a temp file in the same directory, then renames it over the target; creates the directory if needed.
   - `export function isRunActive(projectDir: string): boolean` — `true` for `ok` + `running` **and** for `corrupt`.
 - Produces (`run-marker.mjs`, CLI; project dir = `process.env.CLAUDE_PROJECT_DIR || process.cwd()`):
-  - `start <plan> <phase>` — exit 0 and print the marker JSON. Exit 1 with a one-line reason on stderr when: the plan file does not exist; the plan has no line matching `^## Phase <phase>\b`; a marker is `running` for a different plan or phase (same plan + phase is a resume: exit 0, marker unchanged); tracked files have uncommitted changes (`git status --porcelain --untracked-files=no` prints anything) **and** no marker is `running`; the marker is `corrupt`. `ledger` is `.superpowers/sdd/<plan basename without .md>/progress.md`; `startedAt` is an ISO timestamp.
+  - `start <plan> <phase>` — exit 0 and print the marker JSON. Exit 1 with a one-line reason on stderr when: the plan file does not exist; the plan has no line matching `^## Phase <phase>\b`; a marker is `running` for a different plan or phase (same plan + phase is a resume: exit 0, marker unchanged); the marker is `done` or `stopped` for the SAME plan and phase (an ended phase is not restarted — clear the marker first; a different plan or phase starts and overwrites it; added in the fix wave); tracked files have uncommitted changes (`git status --porcelain --untracked-files=no` prints anything) **and** no marker is `running`; the marker is `corrupt`. `ledger` is `.superpowers/sdd/<plan basename without .md>/progress.md`; `startedAt` is an ISO timestamp.
   - `done` — sets `status: 'done'`. `stop "<reason>"` — sets `status: 'stopped'` and `stopReason`. Both exit 1 when no marker is `running`.
   - `status` — prints `none`, `corrupt`, or the marker JSON; always exit 0.
-  - `clear` — deletes the marker file (the documented fix for a corrupt marker); exit 0.
+  - `clear` — deletes the marker file (the documented fix for a corrupt marker); exit 0. Exit 1 when the marker is `running` (end the run with `stop` first; added in the fix wave).
 
 - [ ] **Step 1: Narrow the ignore rules.** In `.gitignore` replace the line `.claude/` with:
 
