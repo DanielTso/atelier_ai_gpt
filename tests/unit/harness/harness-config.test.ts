@@ -24,7 +24,7 @@ describe('.claude/settings.json hook registration', () => {
 
   it('uses the exact matchers', () => {
     expect(pre).toHaveLength(1)
-    expect(pre[0].matcher).toBe('Bash|PowerShell|Edit|Write|Read|Grep|NotebookEdit')
+    expect(pre[0].matcher).toBe('Bash|PowerShell|Edit|Write|MultiEdit|Read|Grep|NotebookEdit')
     expect(start).toHaveLength(1)
     expect(start[0].matcher).toBe('startup|resume|compact')
   })

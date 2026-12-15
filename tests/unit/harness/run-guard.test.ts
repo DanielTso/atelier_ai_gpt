@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { markerPath, writeMarker } from '../../../.claude/hooks/lib/marker.mjs'
+import { MARKER_REL, markerPath, writeMarker } from '../../../.claude/hooks/lib/marker.mjs'
 
 const hookPath = path.resolve(__dirname, '../../../.claude/hooks/run-guard.mjs')
 
@@ -158,5 +158,78 @@ describe('run guard hook', () => {
       env,
     })
     expect(r.status).toBe(2)
+  })
+
+  it('the fallback marker path is the real one', () => {
+    const src = fs.readFileSync(hookPath, 'utf8')
+    const m = /const MARKER_REL_FALLBACK = '([^']*)'/.exec(src)
+    expect(m).not.toBeNull()
+    expect(m && m[1]).toBe(MARKER_REL)
+  })
+
+  function withFault(fault: string, command: string, extra: Record<string, unknown> = {}) {
+    return spawnSync(process.execPath, [hookPath], {
+      cwd: dir,
+      input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: dir, ...extra }),
+      encoding: 'utf8',
+      env: { ...process.env, CLAUDE_PROJECT_DIR: dir, RUN_GUARD_TEST_FAIL: fault },
+    })
+  }
+
+  it('a broken marker module reads the marker file itself', () => {
+    for (const status of ['done', 'stopped'] as const) {
+      setMarker(status)
+      const r = withFault('marker', 'git push')
+      expect(r.status, status).toBe(0)
+      expect(r.stderr).toBe('')
+    }
+    setMarker('running')
+    const running = withFault('marker', 'git push')
+    expect(running.status).toBe(2)
+    expect(running.stderr).toContain('run-guard: blocked (harness):')
+    expect(withFault('marker', 'node .claude/hooks/run-marker.mjs stop "x"').status).toBe(0)
+
+    const p = markerPath(dir)
+    for (const content of ['{"plan":', '{}', '{"status":"paused"}', 'null']) {
+      fs.writeFileSync(p, content)
+      expect(withFault('marker', 'git status').status, content).toBe(2)
+    }
+    // a marker path that exists but cannot be read as a file
+    fs.rmSync(p)
+    fs.mkdirSync(p)
+    expect(withFault('marker', 'git status').status).toBe(2)
+  })
+
+  it('a broken marker-cli-form module never exits 1', () => {
+    setMarker('running')
+    const status = withFault('cli-form', 'git status')
+    expect(status.status).toBe(0)
+    const push = withFault('cli-form', 'git push')
+    expect(push.status).toBe(2)
+    expect(push.stderr).toContain('run-guard: blocked (stop-point):')
+    // every module broken: no escape hatch, but still a block, never exit 1
+    for (const fault of ['cli-form,rules', 'cli-form,marker']) {
+      const stop = withFault(fault, 'node .claude/hooks/run-marker.mjs stop "x"')
+      expect(stop.status, fault).toBe(2)
+      expect(stop.stderr).toContain('the guard hook failed')
+    }
+  })
+
+  it('guards MultiEdit and the own skills and agents of a run', () => {
+    setMarker('running')
+    for (const rel of ['.claude/agents/task-reviewer.md', '.claude/skills/run-phase/SKILL.md']) {
+      for (const tool of ['MultiEdit', 'Edit', 'Write']) {
+        const r = hook({ tool_name: tool, tool_input: { file_path: path.join(dir, rel) }, cwd: dir })
+        expect(r.status, `${tool} ${rel}`).toBe(2)
+        expect(r.stderr).toContain('run-guard: blocked (harness):')
+      }
+    }
+    const spec = hook({
+      tool_name: 'MultiEdit',
+      tool_input: { file_path: path.join(dir, 'docs', 'specs', 'a.md'), edits: [] },
+      cwd: dir,
+    })
+    expect(spec.status).toBe(2)
+    expect(spec.stderr).toContain('run-guard: blocked (ask-first):')
   })
 })

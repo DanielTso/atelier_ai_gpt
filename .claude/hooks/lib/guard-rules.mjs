@@ -19,11 +19,11 @@ export { markerCliVerb }
 
 const REASONS = {
   'stop-point': (what) =>
-    `A phase run is active and this is an owner stop point (${what}). Do not retry it or work around it. If it only appears inside a message or a search string, reword the command. If the phase cannot finish without it, end the run with: node .claude/hooks/run-marker.mjs stop "<reason>" Write ledger lines with the Edit or Write tool, not a shell command.`,
+    `A phase run is active and this is an owner stop point (${what}). Do not retry it or work around it. If it only appears inside a message or a search string, reword the command. If the phase cannot finish without it: a subagent reports BLOCKED to the controller; the main session ends the run with: node .claude/hooks/run-marker.mjs stop "<reason>" Write ledger lines with the Edit or Write tool, not a shell command.`,
   secret: () =>
-    'A phase run is active: .env.local holds production credentials and must not be read, printed or passed to a command. To search other files for that text, use the Grep tool on a path that is not the env file. Write ledger lines with the Edit or Write tool, not a shell command.',
+    'A phase run is active: .env.local holds production credentials and must not be read, printed or passed to a command, and a recursive shell search would print it. To search file contents use the Grep tool, which skips ignored files such as .env.local. Write ledger lines with the Edit or Write tool, not a shell command.',
   'ask-first': (what) =>
-    `A phase run is active and this is an ask-first edit (${what}). Do not make it. Add a line "Parked: <task> — <the exact edit needed> — <why>" to the run's ledger with the Edit or Write tool (not a shell command) and continue with the rest of the task.`,
+    `A phase run is active and this is an ask-first edit (${what}). Do not make it. If the path only appears inside a message, reword the command. Otherwise add a line "Parked: <task> — <the exact edit needed> — <why>" to the run's ledger with the Edit or Write tool (not a shell command), unless that line is already there, and continue with the rest of the task.`,
   harness: (what) =>
     `A phase run is active and this would change the run's own controls (${what}). Only the main session may end a run, with run-marker.mjs done or stop. If the marker file is unreadable, the owner clears it with: node .claude/hooks/run-marker.mjs clear`,
 }
@@ -112,6 +112,15 @@ function locate(p, projectDir) {
   return { abs, rel: null, shown: absCased }
 }
 
+// The loop body, the gate and the subagent definitions: the next wake-up
+// re-reads them, so nobody may change them while a run is active.
+const OWN_CONTROL_DIRS = ['.claude/skills/run-phase', '.claude/skills/gate', '.claude/agents']
+
+/** @param {string} rel lower-case project-relative path */
+function isOwnControl(rel) {
+  return OWN_CONTROL_DIRS.some((d) => rel === d || rel.startsWith(d + '/'))
+}
+
 /** @param {string} rel */
 function isEnvLocalPath(rel) {
   const base = rel.slice(rel.lastIndexOf('/') + 1)
@@ -184,11 +193,32 @@ const STOP_POINTS = [
   },
   {
     // An encoded PowerShell command hides its text from every rule here.
+    // PowerShell accepts any prefix of -EncodedCommand (-e, -ec, -en, -enc,
+    // -encodedcommand); -Encoding (Out-File, Set-Content) is not one.
     re: new RegExp(
-      PRE + String.raw`(?:powershell|pwsh)(?:\.exe)?\b${SEG}*?\s[-/]e(?:c|n\w*)?(?=$|[\s:])`,
+      PRE +
+        String.raw`(?:powershell|pwsh)(?:\.exe)?\b${SEG}*?\s[-/]e(?:c|n(?:c(?:o(?:d(?:e(?:d\w*)?)?)?)?)?)?(?=$|[\s:])`,
       'i',
     ),
     what: () => 'an encoded PowerShell command',
+  },
+  {
+    // Playwright starts `npm run dev` (playwright.config.ts), which loads
+    // .env.local and so the production database.
+    re: new RegExp(
+      PRE + String.raw`playwright(?:\.cmd|\.exe)?(?:@[^\s;&|]*)?\s${SEG}*?["']?\btest(?=$|[\s;&|"'\`)])`,
+      'i',
+    ),
+    what: () => 'playwright test',
+  },
+  {
+    // the package scripts that run Playwright: test:e2e, test:e2e:ui, test:all
+    re: new RegExp(
+      PRE +
+        String.raw`(?:npm|pnpm|yarn|bun)(?:\.cmd|\.exe)?\s${SEG}*?["']?\btest:(?:e2e[\w:-]*|all)(?=$|[\s;&|"'\`)])`,
+      'i',
+    ),
+    what: () => 'npm run test:e2e',
   },
 ]
 
@@ -214,7 +244,39 @@ const SECRET_RES = [
   /--env-file/i,
   // a glob that can expand to an env file: .env*, .env.l?cal, .env.{a,b}
   /(?:^|[\s/\\"'=])\.env[^\s"'|;&<>]*[*?[{]/i,
+  // A recursive shell search reads .env.local and prints its matching lines.
+  // grep/egrep/fgrep -r, -R, a cluster such as -rn or -Rin, --recursive,
+  // -d recurse; not git grep, which searches tracked files only.
+  new RegExp(
+    PRE +
+      String.raw`(?<!\bgit(?:\.exe)?(?:\s+-[^\s;&|]+)*\s+)[ef]?grep(?:\.exe)?(?=\s)${SEG}*?\s(?:-[a-z\d]*r[a-z\d]*|--[\w-]*recursive|-d\s*recurse|--directories[=\s]+recurse)(?=$|[\s=;&|"'])`,
+    'i',
+  ),
+  // findstr /s searches subdirectories
+  new RegExp(PRE + String.raw`findstr(?:\.exe)?(?=\s)${SEG}*?\s[/-][a-z]*s[a-z]*(?=$|[\s:])`, 'i'),
+  // ripgrep respects .gitignore unless told not to (-u is case-sensitive: -U
+  // is multiline mode)
+  new RegExp(
+    PRE +
+      String.raw`[rR][gG](?:\.exe)?(?=\s)${SEG}*?\s(?:-[a-zA-Z]*u[a-zA-Z]*|--no-ignore[\w-]*|--unrestricted)(?=$|[\s=;&|"'])`,
+  ),
 ]
+
+// Select-String (sls) in a command that also lists files recursively:
+// -Recurse anywhere, or -r (or a longer prefix) after gci/ls/dir/Get-ChildItem
+const SELECT_STRING_RE = new RegExp(PRE + String.raw`(?:select-string|sls)(?=$|[^\w-])`, 'i')
+const PS_RECURSE_RE = new RegExp(
+  String.raw`-recurse\b|` +
+    PRE +
+    String.raw`(?:gci|ls|dir|get-childitem)(?=\s)${SEG}*?\s-r(?:e(?:c(?:u(?:r(?:s(?:e)?)?)?)?)?)?(?=$|[\s;&|)])`,
+  'i',
+)
+
+/** @param {string} command */
+function readsSecret(command) {
+  if (SECRET_RES.some((re) => re.test(command))) return true
+  return SELECT_STRING_RE.test(command) && PS_RECURSE_RE.test(command)
+}
 
 // Words that can change a file when they appear in the same command as a
 // protected path. Broader than the brief's list (PowerShell aliases, cmd
@@ -237,8 +299,14 @@ const MUTATING_RES = [
 ]
 
 // Redirects that only merge streams or discard output: 2>&1, >&1, 1>&2,
-// > /dev/null, 2>/dev/null, > $null, 2>$null. They change no file.
-const BENIGN_REDIRECT_RES = [/\d?>&\d/g, /\d?>>?\s*(?:\/dev\/null|\$null)(?![\w/.-])/gi]
+// > /dev/null, 2>/dev/null, > $null, 2>$null. They change no file. An email
+// in angle brackets (a commit trailer's <noreply@anthropic.com>) is no
+// redirect either.
+const BENIGN_REDIRECT_RES = [
+  /<[^<>\s]+@[^<>\s]+>/g,
+  /\d?>&\d/g,
+  /\d?>>?\s*(?:\/dev\/null|\$null)(?![\w/.-])/gi,
+]
 
 /** @param {string} command */
 function mutates(command) {
@@ -275,6 +343,8 @@ function askFirstTarget(command, planRel) {
 /** @param {string} command */
 function harnessCommandTarget(command) {
   if (/\.claude[\\/]+hooks(?=$|[\\/\s"'`;&|)])/i.test(command)) return '.claude/hooks/'
+  const own = /\.claude[\\/]+(skills[\\/]+(?:run-phase|gate)|agents)(?=$|[\\/\s"'`;&|)])/i.exec(command)
+  if (own) return `.claude/${own[1].replace(/\\/g, '/').replace(/\/+/g, '/').toLowerCase()}/`
   const s = /\.claude[\\/]+(settings(?:\.local)?\.json)/i.exec(command)
   if (s) return `.claude/${s[1].toLowerCase()}`
   return null
@@ -331,7 +401,7 @@ function checkCommand(command, call, planRel) {
   }
 
   // secret
-  if (SECRET_RES.some((re) => re.test(command))) return block('secret', '.env.local')
+  if (readsSecret(command)) return block('secret', '.env.local')
 
   // stop-point
   for (const rule of STOP_POINTS) {
@@ -382,6 +452,7 @@ export function checkToolCall(call) {
     if (rel === '.claude/settings.json' || rel === '.claude/settings.local.json') {
       return block('harness', shown)
     }
+    if (isOwnControl(rel)) return block('harness', shown)
   }
 
   // secret

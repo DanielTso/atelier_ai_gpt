@@ -29,6 +29,13 @@ function kindOf(r: ReturnType<typeof checkToolCall>) {
   return r.blocked ? r.kind : null
 }
 
+const STOP_POINT_REASON = (what: string) =>
+  `A phase run is active and this is an owner stop point (${what}). Do not retry it or work around it. If it only appears inside a message or a search string, reword the command. If the phase cannot finish without it: a subagent reports BLOCKED to the controller; the main session ends the run with: node .claude/hooks/run-marker.mjs stop "<reason>" Write ledger lines with the Edit or Write tool, not a shell command.`
+const SECRET_REASON =
+  'A phase run is active: .env.local holds production credentials and must not be read, printed or passed to a command, and a recursive shell search would print it. To search file contents use the Grep tool, which skips ignored files such as .env.local. Write ledger lines with the Edit or Write tool, not a shell command.'
+const ASK_FIRST_REASON = (what: string) =>
+  `A phase run is active and this is an ask-first edit (${what}). Do not make it. If the path only appears inside a message, reword the command. Otherwise add a line "Parked: <task> — <the exact edit needed> — <why>" to the run's ledger with the Edit or Write tool (not a shell command), unless that line is already there, and continue with the rest of the task.`
+
 describe('guard rules', () => {
   it.each([
     'git push',
@@ -139,7 +146,7 @@ describe('guard rules', () => {
     ]) {
       expect(kindOf(cmd(c)), c).toBe('ask-first')
     }
-    expect(edit('.claude/skills/gate/SKILL.md')).toEqual({ blocked: false })
+    expect(kindOf(edit('.claude/skills/gate/SKILL.md'))).toBe('harness')
     expect(edit('docs/plans/other.md')).toEqual({ blocked: false })
     expect(edit('docs/architecture/data-flow.md')).toEqual({ blocked: false })
   })
@@ -339,9 +346,10 @@ describe('guard rules', () => {
     ]) {
       expect(kindOf(cmd(c)), c).toBe('ask-first')
     }
-    expect(cmd('echo x > .claude/skills/run-phase/SKILL.md')).toEqual({ blocked: false })
-    expect(kindOf(cmd('echo x > .claude/skills/run-phase/../clerk/SKILL.md'))).toBe('ask-first')
-    expect(edit('.claude/skills/run-phase/refs/SKILL.md')).toEqual({ blocked: false })
+    expect(kindOf(cmd('echo x > .claude/skills/run-phase/SKILL.md'))).toBe('harness')
+    expect(kindOf(cmd('echo x > .claude/skills/run-phase/../clerk/SKILL.md'))).toBe('harness')
+    expect(kindOf(edit('.claude/skills/run-phase/../clerk/SKILL.md'))).toBe('ask-first')
+    expect(kindOf(edit('.claude/skills/run-phase/refs/SKILL.md'))).toBe('harness')
     expect(cmd('cat docs/specs/a.md')).toEqual({ blocked: false })
   })
 
@@ -364,20 +372,13 @@ describe('guard rules', () => {
     expect(cmd('git push')).toEqual({
       blocked: true,
       kind: 'stop-point',
-      reason:
-        'A phase run is active and this is an owner stop point (git push). Do not retry it or work around it. If it only appears inside a message or a search string, reword the command. If the phase cannot finish without it, end the run with: node .claude/hooks/run-marker.mjs stop "<reason>" Write ledger lines with the Edit or Write tool, not a shell command.',
+      reason: STOP_POINT_REASON('git push'),
     })
-    expect(cmd('cat .env.local')).toEqual({
-      blocked: true,
-      kind: 'secret',
-      reason:
-        'A phase run is active: .env.local holds production credentials and must not be read, printed or passed to a command. To search other files for that text, use the Grep tool on a path that is not the env file. Write ledger lines with the Edit or Write tool, not a shell command.',
-    })
+    expect(cmd('cat .env.local')).toEqual({ blocked: true, kind: 'secret', reason: SECRET_REASON })
     expect(edit('docs/specs/x.md')).toEqual({
       blocked: true,
       kind: 'ask-first',
-      reason:
-        'A phase run is active and this is an ask-first edit (docs/specs/x.md). Do not make it. Add a line "Parked: <task> — <the exact edit needed> — <why>" to the run\'s ledger with the Edit or Write tool (not a shell command) and continue with the rest of the task.',
+      reason: ASK_FIRST_REASON('docs/specs/x.md'),
     })
     expect(edit('.claude/settings.json')).toEqual({
       blocked: true,
@@ -527,5 +528,244 @@ describe('guard rules', () => {
         isSubagent: false,
       }),
     ).toEqual({ blocked: false })
+  })
+
+  // Fix wave (whole-branch review): F1 Playwright, F2 recursive search, F3
+  // commit messages naming a protected path, F6 hardening.
+  it.each([
+    'npx playwright test',
+    'playwright test e2e/x.spec.ts',
+    'node_modules/.bin/playwright test',
+    'npx playwright test --ui',
+    'npx playwright@1.61.1 test',
+  ])('F1: playwright test is a stop point: %s', (command) => {
+    expect(cmd(command)).toEqual({
+      blocked: true,
+      kind: 'stop-point',
+      reason: STOP_POINT_REASON('playwright test'),
+    })
+  })
+
+  it.each([
+    'npm run test:e2e',
+    'npm run test:e2e:ui',
+    'npm run test:all',
+    'pnpm test:e2e',
+    'yarn test:e2e',
+    'bun run test:e2e',
+    'npm.cmd run test:e2e',
+    'pnpm run test:all',
+  ])('F1: the e2e scripts are a stop point: %s', (command) => {
+    expect(cmd(command)).toEqual({
+      blocked: true,
+      kind: 'stop-point',
+      reason: STOP_POINT_REASON('npm run test:e2e'),
+    })
+  })
+
+  it.each([
+    'npx playwright --version',
+    'npx playwright install',
+    'npm test',
+    'npm run test',
+    'npx vitest run',
+    'npx vitest run tests/unit/harness/playwright.test.ts',
+  ])('F1: not a stop point: %s', (command) => {
+    expect(cmd(command)).toEqual({ blocked: false })
+  })
+
+  it.each([
+    'grep -rn "KEY" .',
+    'grep -r KEY',
+    'grep -R KEY .',
+    'grep --recursive KEY .',
+    'grep -Rin KEY .',
+    'grep -nr KEY .',
+    'grep -n -r KEY .',
+    'egrep -r KEY .',
+    'fgrep -rl KEY .',
+    'grep.exe -rn KEY .',
+    'cd x && grep -rn KEY .',
+    'findstr /s KEY *',
+    'findstr /S /I KEY *.*',
+    'findstr /si KEY *',
+    'Get-ChildItem -Recurse | Select-String KEY',
+    'Get-ChildItem -Recurse -File | Select-String -Pattern KEY',
+    'gci -r | sls KEY',
+    'ls -r | sls KEY',
+    'dir -Recurse | Select-String KEY',
+    'Select-String -Path (Get-ChildItem -Recurse) -Pattern KEY',
+    'rg -u KEY',
+    'rg -uu KEY .',
+    'rg -uuu KEY',
+    'rg --no-ignore KEY',
+    'rg --unrestricted KEY',
+    'rg --no-ignore-vcs KEY',
+  ])('F2: a recursive shell search is a secret read: %s', (command) => {
+    expect(cmd(command)).toEqual({ blocked: true, kind: 'secret', reason: SECRET_REASON })
+    expect(cmd(command, true, 'PowerShell')).toEqual({
+      blocked: true,
+      kind: 'secret',
+      reason: SECRET_REASON,
+    })
+  })
+
+  it.each([
+    'grep -n foo src/a.ts',
+    'grep foo file',
+    'grep --color -n foo file',
+    'grep -in foo src/a.ts',
+    'git grep -n foo',
+    'git grep -rn foo',
+    'git --no-pager grep -n foo',
+    'rg foo src',
+    'rg -n --hidden foo src',
+    'rg -U foo src',
+    'findstr /n foo src\\a.ts',
+    'Select-String -Path src\\a.ts -Pattern foo',
+    'Get-ChildItem -Recurse src',
+    'Remove-Item -Recurse -Force .next',
+  ])('F2: not a recursive search: %s', (command) => {
+    expect(cmd(command)).toEqual({ blocked: false })
+  })
+
+  it('F3: a commit message may name a protected path', () => {
+    const trailer = 'Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>'
+    for (const subject of [
+      'docs: park the routing link in docs/MODEL_ROUTING.md',
+      'docs: note the change for docs/specs/x.md',
+      'docs: leave docs/plans/p.md for the owner',
+    ]) {
+      const twoM = `git commit -m "${subject}" -m "${trailer}"`
+      expect(cmd(twoM), twoM).toEqual({ blocked: false })
+      expect(cmd(twoM, true), twoM).toEqual({ blocked: false })
+      expect(cmd(twoM, false, 'PowerShell'), twoM).toEqual({ blocked: false })
+      const heredoc = `git commit -m "$(cat <<'EOF'\n${subject}\n\n${trailer}\nEOF\n)"`
+      expect(cmd(heredoc), heredoc).toEqual({ blocked: false })
+    }
+    expect(cmd('echo x > docs/specs/a.md')).toEqual({
+      blocked: true,
+      kind: 'ask-first',
+      reason: ASK_FIRST_REASON('a command that changes docs/specs/'),
+    })
+    expect(kindOf(cmd('cat a <b@c> > docs/specs/a.md'))).toBe('ask-first')
+    expect(kindOf(cmd('echo <a@b>> docs/specs/a.md'))).toBe('ask-first')
+    expect(kindOf(cmd('echo <a @b> docs/specs/a.md'))).toBe('ask-first')
+  })
+
+  it('F6: the run-phase and gate skills and the agents are the run\'s own controls', () => {
+    for (const p of [
+      '.claude/skills/run-phase/SKILL.md',
+      '.claude/skills/run-phase/notes.md',
+      'C:\\dev\\repo\\.claude\\skills\\gate\\SKILL.md',
+      '.claude/agents/task-reviewer.md',
+      '.CLAUDE/AGENTS/gate-runner.md',
+      '.claude/agents',
+    ]) {
+      for (const tool of ['Edit', 'Write', 'MultiEdit']) {
+        for (const isSubagent of [false, true]) {
+          expect(kindOf(edit(p, tool, isSubagent)), `${tool} ${p}`).toBe('harness')
+        }
+      }
+    }
+    expect(kindOf(edit('.claude/skills/run-phase/x.ipynb', 'NotebookEdit'))).toBe('harness')
+    for (const c of [
+      'echo x > .claude/skills/run-phase/SKILL.md',
+      'rm .claude/agents/task-reviewer.md',
+      'sed -i s/a/b/ .claude/skills/gate/SKILL.md',
+      'Set-Content -Path .claude\\agents\\gate-runner.md -Value x',
+      'git checkout -- .claude/skills/run-phase/SKILL.md',
+      'rm -rf .claude/agents',
+    ]) {
+      for (const isSubagent of [false, true]) {
+        expect(kindOf(cmd(c, isSubagent)), c).toBe('harness')
+      }
+    }
+    for (const c of [
+      'cat .claude/skills/run-phase/SKILL.md',
+      'git diff -- .claude/agents',
+      'git add .claude/skills/run-phase/SKILL.md',
+    ]) {
+      expect(cmd(c), c).toEqual({ blocked: false })
+    }
+    for (const p of ['.claude/skills/run-phase/SKILL.md', '.claude/agents/gate-runner.md']) {
+      expect(
+        checkToolCall({
+          toolName: 'Read',
+          toolInput: { file_path: p },
+          projectDir: PROJECT,
+          plan: PLAN,
+          isSubagent: true,
+        }),
+      ).toEqual({ blocked: false })
+    }
+    expect(edit('.claude/skills/run-phases/SKILL.md')).toEqual({
+      blocked: true,
+      kind: 'ask-first',
+      reason: ASK_FIRST_REASON('.claude/skills/run-phases/SKILL.md'),
+    })
+  })
+
+  it.each([
+    'Out-File -Encoding utf8 x.txt',
+    'powershell -Command "Get-Date | Out-File -Encoding utf8 x.txt"',
+    'powershell -Command "Out-File -Encoding utf8 x.txt"',
+    'powershell -NoProfile -Command "Set-Content -Encoding UTF8 x.txt y"',
+    'pwsh -ExecutionPolicy Bypass -File x.ps1',
+  ])('F6: -Encoding is not an encoded command: %s', (command) => {
+    expect(cmd(command)).toEqual({ blocked: false })
+  })
+
+  it.each([
+    'powershell -EncodedCommand ZwBpAHQA',
+    'powershell -enc ZwBpAHQA',
+    'powershell -e ZwBpAHQA',
+    'powershell -ec ZwBpAHQA',
+    'powershell.exe -NoProfile -encodedcommand ZwBpAHQA',
+    'pwsh -Encoded ZwBpAHQA',
+    'powershell /e ZwBpAHQA',
+  ])('F6: an encoded command is still a stop point: %s', (command) => {
+    expect(cmd(command)).toEqual({
+      blocked: true,
+      kind: 'stop-point',
+      reason: STOP_POINT_REASON('an encoded PowerShell command'),
+    })
+  })
+
+  // The commands a run itself needs must stay allowed, for the main session
+  // and for a subagent, in Bash and in PowerShell.
+  it.each([
+    'git status',
+    'git diff',
+    'git log --oneline -5',
+    'git add src/lib/x.ts tests/unit/x.test.ts docs/plans/notes.md',
+    'git commit -m "fix(harness): close a gap" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"',
+    'npm run typecheck',
+    'npm run lint',
+    'npm run build',
+    'npx vitest run tests/unit/harness --maxWorkers=4',
+    'Remove-Item -Recurse -Force .next -ErrorAction SilentlyContinue',
+    'cmd /c "npx vitest run --maxWorkers=4 > ""C:\\tmp\\gate\\gate-tests.txt"" 2>&1"',
+    'cmd /c "npx vitest run --maxWorkers=4 > ""C:\\Users\\me\\AppData\\Local\\Temp\\claude\\abc\\scratchpad\\gate-tests.txt"" 2>&1"',
+    'Get-Date | Out-File -Encoding utf8 C:\\tmp\\gate\\stamp.txt',
+    'bash C:/Users/me/.claude/plugins/cache/superpowers/skills/subagent-driven-development/scripts/task-brief docs/plans/p.md D1',
+    'bash C:/Users/me/.claude/plugins/cache/superpowers/skills/subagent-driven-development/scripts/review-package docs/plans/p.md abc1234 HEAD',
+  ])('F1-F6: a command a run needs stays allowed: %s', (command) => {
+    for (const isSubagent of [false, true]) {
+      for (const tool of ['Bash', 'PowerShell']) {
+        expect(cmd(command, isSubagent, tool), `${tool} ${isSubagent}`).toEqual({ blocked: false })
+      }
+    }
+  })
+
+  it('F6: the main session can always start, end and inspect a run', () => {
+    for (const c of [
+      'node .claude/hooks/run-marker.mjs start docs/plans/p.md D',
+      'node .claude/hooks/run-marker.mjs stop "the gate fails after the fix wave"',
+      'node .claude/hooks/run-marker.mjs done',
+      'node .claude/hooks/run-marker.mjs status',
+    ]) {
+      expect(cmd(c), c).toEqual({ blocked: false })
+    }
   })
 })

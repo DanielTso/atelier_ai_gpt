@@ -2,7 +2,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell|Edit|Write|Read|Grep|NotebookEdit",
+        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|Read|Grep|NotebookEdit",
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/run-guard.mjs"], "timeout": 10 }
         ]
