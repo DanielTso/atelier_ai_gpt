@@ -8,7 +8,8 @@ Audit remediation, Phase D (docs and dead-code cleanup, tasks D1-D3); no change 
 
 ### Removed
 
-- Dead code: `src/components/chat/LoadingSkeletons.tsx`, `scripts/smoke-c2-render.mjs`, `scripts/spike-vision-extract.mjs`, five unused `public/*.svg` files (`logo.svg` kept), the unused `--color-ink` and `--surface-sunken` CSS variables, the "No Chat Selected" branch of `MessagesList`, and the dead `activeChatId` prop of `MessagesList`.
+- Dead code: the two unused skeleton components `ChatListSkeleton` and `ProjectListSkeleton` from `src/components/chat/LoadingSkeletons.tsx` (the file stays); the unused `--color-ink` and `--surface-sunken` CSS variables, the "No Chat Selected" branch of `MessagesList`, and the dead `activeChatId` prop of `MessagesList`.
+- Deleted files: `scripts/smoke-c2-render.mjs`, `scripts/spike-vision-extract.mjs`, the five unused `public/*.svg` files (`logo.svg` kept), `tests/global-setup.ts` and `tests/helpers/mock-ai.ts`.
 - Unused exports un-exported or deleted across `src/` (D25), and stale comments reworded (`motion.ts`, `ArtifactPreview`, the image tool descriptor and others).
 - `sqlite.db` is untracked (still ignored on disk), and one HTML copy of the 2026-09-01 audit is gone.
 
