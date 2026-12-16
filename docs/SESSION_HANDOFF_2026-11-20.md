@@ -9,8 +9,17 @@ _Authoritative current-state bootstrap. Read this first, then the project `CLAUD
 - **Phase R gate on `c975623`:** typecheck 0, lint 0 errors / 23 warnings, cold build OK, **174 files / 1567 tests** (two consecutive clean runs; see "Flaky test" below).
 - **Released as v4.56.0 (2026-11-20, owner request)** — Phases A–C and R, pushed to `master` (auto-deploys). Migrations `0022`–`0024` were applied to production first (`drizzle.__drizzle_migrations` = 25 rows; `0022` found 0 duplicate chunks; `0024` dropped an empty `chat_topics` with no dependents). The Fable whole-branch review did **not** run before this release.
 - **v4.56.1 (2026-11-26):** docs-only follow-up — `CLAUDE.md` trimmed and the env template moved to `.env.example` (from a `/doctor` pass). No code change.
-- **v4.56.2 (2026-12-14):** docs-only — the phase loop harness design and plan. Its implementation is built (plan Tasks 1–5, plus a fix wave after the whole-branch review) on local `master` and unreleased; the acceptance runs (plan Task 6) are pending — see the next bullet.
-- **Phase loop harness (`docs/plans/2026-12-14-phase-loop-harness.md`): built (Tasks 1–5) on local `master`, unreleased; its acceptance runs (plan Task 6) are pending.** Start a run with `/loop /run-phase <plan> <phase>`.
+- **v4.56.2 (2026-12-14):** docs-only — the phase loop harness design and plan.
+- **Phase loop harness (`docs/plans/2026-12-14-phase-loop-harness.md`): built, reviewed and accepted on local `master`; unreleased.** Start a run with `/loop /run-phase <plan> <phase>`. Acceptance (2026-12-14, on a scratch branch since deleted):
+  - The guard refused a push from Bash and from PowerShell, an edit of `docs/MODEL_ROUTING.md`, and a subagent's call to the marker tool; the main session could still stop and clear a run.
+  - Run T (two tasks) finished unattended in about 12 minutes: both tasks implemented and reviewed, gate `PASS (flake)` through `gate-runner` with the guard on, phase review clean, one step parked, marker `done`.
+  - Run U (a task that needs a push) stopped cleanly with its reason recorded; nothing reached GitHub.
+  - A scheduled wake-up for the already-stopped phase re-entered the skill and ended without restarting it.
+  - **Not tested:** a session restart in the middle of a run (the owner skipped it). The first real run is its test: if the session restarts, the start line should say "A phase run is unfinished…"; type `resume`.
+  - **Not confirmed:** whether desktop notifications appear (the tool only reported that no phone push was sent, Remote Control being off). No implementer was refused by the guard inside a run — the written rules stopped them first.
+  - Known limits are in the spec ("Known limits, accepted"): the guard matches command text and does not stop deliberate evasion.
+  - First real use: `/loop /run-phase docs/plans/2026-11-12-audit-remediation.md D`, expected to finish with D3's routing-document links and spec moves parked.
+  - For D1: the flaky `tests/hooks/page-message-actions.test.tsx` fails with `Unable to find role="button" and name "Project options for Tower"` and `Timed out in waitFor` under full-suite load (a 1 s lookup timing out); it passes 20/20 alone.
 - **Next action:** finish the release's live checks below, then Phase D (`D1`–`D3`), Phase E and the Fable whole-branch review, as a later release.
 
 ## What Phase R changed
