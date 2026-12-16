@@ -4,7 +4,7 @@ _Authoritative current-state bootstrap. Read this first, then the project `CLAUD
 
 ## TL;DR — where the project is
 
-- **Audit remediation (`docs/plans/2026-11-12-audit-remediation.md`): Phases A, B, C and R are done; D, E, the Final gate and the release are not.**
+- **Audit remediation (`docs/plans/2026-11-12-audit-remediation.md`): Phases A, B, C, R and D are done (D is committed locally and not yet released); E, the Final gate and the Fable whole-branch review remain.**
 - **Phase R (this session)** fixed the seven findings of a `/code-review` of Phases A–C. Four were gaps in B1's server-side turn persistence. Five tasks (R1–R5) plus one fix wave, each independently reviewed.
 - **Phase R gate on `c975623`:** typecheck 0, lint 0 errors / 23 warnings, cold build OK, **174 files / 1567 tests** (two consecutive clean runs; see "Flaky test" below).
 - **Released as v4.56.0 (2026-11-20, owner request)** — Phases A–C and R, pushed to `master` (auto-deploys). Migrations `0022`–`0024` were applied to production first (`drizzle.__drizzle_migrations` = 25 rows; `0022` found 0 duplicate chunks; `0024` dropped an empty `chat_topics` with no dependents). The Fable whole-branch review did **not** run before this release.
@@ -18,9 +18,18 @@ _Authoritative current-state bootstrap. Read this first, then the project `CLAUD
   - **Not tested:** a session restart in the middle of a run (the owner skipped it). The first real run is its test: if the session restarts, the start line should say "A phase run is unfinished…"; type `resume`.
   - **Not confirmed:** whether desktop notifications appear (the tool only reported that no phone push was sent, Remote Control being off). No implementer was refused by the guard inside a run — the written rules stopped them first.
   - Known limits are in the spec ("Known limits, accepted"): the guard matches command text and does not stop deliberate evasion.
-  - First real use: `/loop /run-phase docs/plans/2026-11-12-audit-remediation.md D`, expected to finish with D3's routing-document links and spec moves parked.
+  - First real use: `/loop /run-phase docs/plans/2026-11-12-audit-remediation.md D` ran on 2026-12-16; see the Phase D bullet below.
   - For D1: the flaky `tests/hooks/page-message-actions.test.tsx` fails with `Unable to find role="button" and name "Project options for Tower"` and `Timed out in waitFor` under full-suite load (a 1 s lookup timing out); it passes 20/20 alone.
-- **Next action:** finish the release's live checks below, then Phase D (`D1`–`D3`), Phase E and the Fable whole-branch review, as a later release.
+- **Phase D (2026-12-16, unattended run, not yet released):** docs and dead-code cleanup, six local commits on `master` after v4.57.0 (`7d8da90`), no application behaviour change. Its CHANGELOG entry is under `[Unreleased]`.
+  - `b82b07d` D1: dead files, exports, CSS variables and stale comments removed; `@vitest/coverage-v8` added; two packages moved to devDependencies; `packageManager` and `.nvmrc` set; `tests/audit-tmp/` excluded from git, vitest, tsconfig and eslint; `sqlite.db` untracked; two end-to-end locators made role-based.
+  - `b309896` D2: `README.md` rewritten; `CLAUDE.md` and `docs/architecture/*.md` corrected against the code (K1–K31); new `docs/architecture/overview.md` with a Mermaid diagram; `.env.example` lists every variable the code reads.
+  - `84b53d9` D3: 69 files moved with `git mv` (four live handoffs to `docs/handoffs/`, the rest to `docs/archive/`, mapped in `docs/archive/README.md`); `docs/SESSION_HANDOFF.md` is now a pointer.
+  - `9f9681b`, `e8144ad`, `32d887e` fix wave: fifteen small corrections from the reviews (one Important: `CLAUDE.md` still offered the removed `text-ink` utility), an eslint ignore for `coverage/` and `.claude/skills/`, a dead prop removed, and a file-wide 5 s async lookup timeout for the flaky `tests/hooks/page-message-actions.test.tsx`.
+  - **Final gate on `32d887e`: PASS** — typecheck 0 errors, lint 0 errors / 15 warnings (23 at the start of the phase), cold build OK, **179 files / 1819 tests**, 0 failed. The first phase gate on `84b53d9` passed under the flake rule (2 failures in that one file, 20/20 alone).
+  - Four steps were parked because they touch owner-approval files; the owner approved all four at 12:56 MST during the run. They are not made yet: the session applies them after the run, before the release. Until then those files carry stale paths. (1) the stale link at `docs/MODEL_ROUTING.md:42`; (2) moving the specs no live doc cites into `docs/archive/specs/`; (3) stale links inside spec files and the plan file; (4) the handoff-path wording at `.claude/skills/run-phase/SKILL.md:42`. Exact lines: `.superpowers/sdd/2026-11-12-audit-remediation/task-D3-report.md`.
+  - Not verified: the two end-to-end locators (typecheck and reading only; CI runs them at the next push); the Mermaid diagram (read as valid by two reviewers, not rendered; look at it on GitHub after the push); the flaky-test fix has two clean full runs behind it, which is consistent with the fix but not proof.
+  - Harness first-run observations: the session's context was compacted once mid-run and the run resumed from the ledger; a true session restart mid-run still has not happened. The guard refused several commands whose text named protected paths (an implementer's commit messages, one of the controller's chained commands); each was reworded, none was worked around.
+- **Next action:** apply the four approved steps, run the gate, release Phase D, then Phase E, the Final gate and the Fable whole-branch review. (The release's live checks below still apply to v4.56.0.)
 
 ## What Phase R changed
 
@@ -61,6 +70,8 @@ Still open (owner):
 - An abandoned extraction upload in a chat that is never uploaded to again and never deleted stays in Storage.
 
 ## Flaky test (take into Phase D1's test-hygiene sweep)
+
+Phase D's fix wave addressed this (a file-wide 5 s async lookup timeout, commit `32d887e`); the paragraph below is kept as history.
 
 `tests/hooks/page-message-actions.test.tsx` fails 1–3 tests in some full-suite runs (3 of 5 runs today) and passes alone and in `tests/hooks` alone. The failures are in "Project settings (D1)" (opening the dialog from a menu) and once in "Delete on a message sent this session"; they fail after 2–4 s, well under the 15 s test timeout, and only in slow runs (219–296 s; the two clean runs took 142 s and 154 s). An implementer reproduced the same failures on the pre-Phase-R baseline. The error message was not captured. Likely cause, unconfirmed: Testing Library's 1 s `findBy`/`waitFor` default under CPU contention from the PGlite files.
 

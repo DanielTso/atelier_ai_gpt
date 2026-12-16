@@ -2,6 +2,35 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+Audit remediation, Phase D (docs and dead-code cleanup, tasks D1-D3); no change to application behaviour. Plan: `docs/plans/2026-11-12-audit-remediation.md`.
+
+### Removed
+
+- Dead code: `src/components/chat/LoadingSkeletons.tsx`, `scripts/smoke-c2-render.mjs`, `scripts/spike-vision-extract.mjs`, five unused `public/*.svg` files (`logo.svg` kept), the unused `--color-ink` and `--surface-sunken` CSS variables, the "No Chat Selected" branch of `MessagesList`, and the dead `activeChatId` prop of `MessagesList`.
+- Unused exports un-exported or deleted across `src/` (D25), and stale comments reworded (`motion.ts`, `ArtifactPreview`, the image tool descriptor and others).
+- `sqlite.db` is untracked (still ignored on disk), and one HTML copy of the 2026-09-01 audit is gone.
+
+### Changed
+
+- `@vitest/coverage-v8` is added, so `npm run test:coverage` works; `tailwindcss-animate` and `@tailwindcss/typography` move to devDependencies; `packageManager` (`npm@11.11.0`) and `.nvmrc` (22) are set.
+- `tests/audit-tmp/` is excluded from git, vitest, `tsconfig.json` and ESLint; `coverage/` and `.claude/skills/` are ignored by ESLint. Lint warnings go from 23 to 15.
+- 69 files moved with `git mv`: four live handoffs to `docs/handoffs/`; eighteen older handoffs, thirteen chat logs, thirty shipped plans and `PLAN.md`, `REQUIREMENTS_QUESTIONS.md`, `ATELIER_BRAND_SKILL_V2.md` and `TECH_STACKS.md` to `docs/archive/`. `docs/archive/README.md` maps old locations to new; `docs/SESSION_HANDOFF.md` is now a pointer to the current handoff.
+
+### Docs
+
+- `README.md` is rewritten for the current app, with the still-true parts of `TECH_STACKS.md` folded in.
+- `CLAUDE.md` and `docs/architecture/*.md` are corrected against the code (audit items K1-K31); the `text-ink` utility is no longer offered.
+- New `docs/architecture/overview.md` with a Mermaid architecture diagram (syntax read as valid by two reviewers; not yet rendered, so check it on GitHub after the push).
+- `.env.example` now lists every environment variable the code reads (`NODE_ENV` stays a commented line).
+
+### Tests
+
+- Two end-to-end locators (`e2e/chat-flow.spec.ts`, `e2e/project-management.spec.ts`) are now role-based; they were checked by typecheck and reading only, and CI runs them at the next push.
+- `tests/hooks/page-message-actions.test.tsx` gets a file-wide 5 s async lookup timeout to stop its load-dependent flake (two clean full runs so far).
+- Phase gate on `32d887e`: typecheck 0 errors, lint 0 errors / 15 warnings, cold build passes, 179 test files / 1819 tests, 0 failed.
+
 ## [4.57.0] - 2026-12-16 — Phase loop harness
 
 Tooling, tests and docs only; no application code changes. Design: `docs/specs/2026-12-14-phase-loop-harness-design.md`. Plan: `docs/plans/2026-12-14-phase-loop-harness.md`. Accepted on a scratch branch: a two-task phase ran unattended to completion with one step parked, a phase that needed a push stopped cleanly, and the guard refused every stop point tried. A session restart in the middle of a run was not tested.
