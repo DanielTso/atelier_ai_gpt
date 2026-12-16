@@ -2,7 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [4.57.0] - 2026-12-16 — Phase loop harness
+
+Tooling, tests and docs only; no application code changes. Design: `docs/specs/2026-12-14-phase-loop-harness-design.md`. Plan: `docs/plans/2026-12-14-phase-loop-harness.md`. Accepted on a scratch branch: a two-task phase ran unattended to completion with one step parked, a phase that needed a push stopped cleanly, and the guard refused every stop point tried. A session restart in the middle of a run was not tested.
 
 ### Added
 

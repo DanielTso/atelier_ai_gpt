@@ -10,7 +10,7 @@ _Authoritative current-state bootstrap. Read this first, then the project `CLAUD
 - **Released as v4.56.0 (2026-11-20, owner request)** — Phases A–C and R, pushed to `master` (auto-deploys). Migrations `0022`–`0024` were applied to production first (`drizzle.__drizzle_migrations` = 25 rows; `0022` found 0 duplicate chunks; `0024` dropped an empty `chat_topics` with no dependents). The Fable whole-branch review did **not** run before this release.
 - **v4.56.1 (2026-11-26):** docs-only follow-up — `CLAUDE.md` trimmed and the env template moved to `.env.example` (from a `/doctor` pass). No code change.
 - **v4.56.2 (2026-12-14):** docs-only — the phase loop harness design and plan.
-- **Phase loop harness (`docs/plans/2026-12-14-phase-loop-harness.md`): built, reviewed and accepted on local `master`; unreleased.** Start a run with `/loop /run-phase <plan> <phase>`. Acceptance (2026-12-14, on a scratch branch since deleted):
+- **Phase loop harness (`docs/plans/2026-12-14-phase-loop-harness.md`): built, reviewed, accepted and released as v4.57.0 (2026-12-16).** Start a run with `/loop /run-phase <plan> <phase>`. Acceptance (2026-12-14, on a scratch branch since deleted):
   - The guard refused a push from Bash and from PowerShell, an edit of `docs/MODEL_ROUTING.md`, and a subagent's call to the marker tool; the main session could still stop and clear a run.
   - Run T (two tasks) finished unattended in about 12 minutes: both tasks implemented and reviewed, gate `PASS (flake)` through `gate-runner` with the guard on, phase review clean, one step parked, marker `done`.
   - Run U (a task that needs a push) stopped cleanly with its reason recorded; nothing reached GitHub.
