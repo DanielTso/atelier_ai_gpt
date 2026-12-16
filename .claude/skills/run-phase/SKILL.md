@@ -30,10 +30,10 @@ You are the controller of one phase run, started by the owner as `/loop /run-pha
 
 ## 3. One step per wake-up
 
-Each wake-up: run section 2, read the ledger section of this run and `git log --oneline <base>..HEAD`, decide the single next step, do it, and ledger it as `run: wake — <step>` with the time. Then pace (section 4). One step is: ledger the result that woke you and send the one dispatch it leads to (an implementer's DONE leads to its review package and review); or, with no new result, send the next dispatch the ledger shows is owed.
+Each wake-up: run section 2, read the ledger section of this run and `git log --oneline <base>..HEAD`, decide the single next step, do it, and ledger it as `run: wake — <step>` with the time. Then pace (section 4). One step is: ledger the result that woke you and send the one dispatch it leads to (an implementer's DONE leads to its review package and review); or, with no new result, send the next dispatch the ledger shows is owed. A wake-up never ends with nothing in flight unless the run is stopping or finishing: after a step that dispatches nothing (the pre-flight scan, a ruling, a result that needs no dispatch of its own), go straight on to the next dispatch in the same wake-up, because with no subagent running only the fallback timer would wake the run. Take every time you write to the ledger from the clock (for example `date '+%H:%M %Z'`), never from memory.
 
 The order:
-1. Pre-flight scan (once).
+1. Pre-flight scan (once), followed in the same wake-up by the first task's implementer dispatch. A step the scan shows is an ask-first edit is parked there (section 7) and named in that task's dispatch.
 2. For each task, in plan order: implementer → its review by `task-reviewer` → fix rounds under that skill's fix-loop rules (read its `references/fix-loop.md` before every round; 5-round cap; rounds 1–3 resume the same implementer, so ledger every agent id) → the task's completion line. Never start a task while the previous one has open Critical or Important findings that are neither fixed nor parked with a ruling.
 3. Phase gate: dispatch `gate-runner` and ledger its summary block. `GATE: PASS (flake)` counts as passed.
 4. Phase-level review: one `review-package <plan> <base> HEAD` over the whole phase, reviewed by `task-reviewer`, briefed on the cross-task seams (what one task produces and another consumes) and pointed at the ledger's deferred minors and parked lines.

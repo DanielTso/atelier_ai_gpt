@@ -129,6 +129,8 @@ describe('run-phase skill', () => {
       'Never run the stop or finish sequence while a dispatch is in flight',
       'issue the command only when it shows THIS plan and phase `running`',
       'a stopped agent is never resumed',
+      'never ends with nothing in flight',
+      'from the clock',
     ]
     for (const s of required) expect(body, s).toContain(s)
   })
