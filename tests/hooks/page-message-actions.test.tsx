@@ -8,7 +8,10 @@
 // - Regenerate on the last reply posts `regenerate: true` + `replaceMessageDbId`.
 // - A new chat with no persona or custom prompt gets the default system prompt.
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from 'vitest'
-import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act, cleanup, configure } from '@testing-library/react'
+
+// The whole <Home /> page renders in these tests; under a full parallel run the default 1000 ms findBy/waitFor timeout can expire.
+configure({ asyncUtilTimeout: 5000 })
 
 // ---- server actions -------------------------------------------------------
 const actionMocks: Record<string, ReturnType<typeof vi.fn>> = {}
