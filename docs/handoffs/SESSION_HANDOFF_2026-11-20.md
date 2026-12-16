@@ -1,6 +1,6 @@
 # Session Handoff — 2026-11-20
 
-_Authoritative current-state bootstrap. Read this first, then the project `CLAUDE.md` for how the code works. Supersedes `docs/SESSION_HANDOFF_2026-11-18.md` for project state; that file's "After the laptop reset" checklist, "Gotchas", Phase A–C table and "Owner to-dos" still apply unchanged._
+_Authoritative current-state bootstrap. Read this first, then the project `CLAUDE.md` for how the code works. Supersedes `docs/handoffs/SESSION_HANDOFF_2026-11-18.md` for project state; that file's "After the laptop reset" checklist, "Gotchas", Phase A–C table and "Owner to-dos" still apply unchanged._
 
 ## TL;DR — where the project is
 
@@ -67,4 +67,4 @@ Still open (owner):
 ## Quick links
 
 - Plan: `docs/plans/2026-11-12-audit-remediation.md` (Phase R section, Release steps) · Audit: `docs/audits/2026-11-12-full-audit/`
-- Routing: `docs/MODEL_ROUTING.md` · Prior handoff: `docs/SESSION_HANDOFF_2026-11-18.md`
+- Routing: `docs/MODEL_ROUTING.md` · Prior handoff: `docs/handoffs/SESSION_HANDOFF_2026-11-18.md`

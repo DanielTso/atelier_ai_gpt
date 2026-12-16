@@ -1,10 +1,10 @@
 # Session Handoff — 2026-09-11
 
-_Authoritative current-state bootstrap for a new session. Read this first, then the project `CLAUDE.md` for how the code works. Supersedes `docs/SESSION_HANDOFF_2026-09-01.md` (kept as the Dynamic Model Registry point-in-time record)._
+_Authoritative current-state bootstrap for a new session. Read this first, then the project `CLAUDE.md` for how the code works. Supersedes `docs/archive/handoffs/SESSION_HANDOFF_2026-09-01.md` (kept as the Dynamic Model Registry point-in-time record)._
 
 ## TL;DR — where the project is
 
-- **Audit remediation, Phases 1–2, is COMPLETE and RELEASED — Tasks 1–9 done, gate green, pushed and released as `v4.55.0` on 2026-09-13.** Built from `docs/audits/2026-09-01-codebase-audit.md` (the seven-lane audit run at session start on `d278fda`) via `docs/plans/2026-09-11-audit-remediation.md`, subagent-driven with a per-task ledger at `.superpowers/sdd/2026-09-11-audit-remediation/progress.md` (local-only, gitignored).
+- **Audit remediation, Phases 1–2, is COMPLETE and RELEASED — Tasks 1–9 done, gate green, pushed and released as `v4.55.0` on 2026-09-13.** Built from `docs/audits/2026-09-01-codebase-audit.md` (the seven-lane audit run at session start on `d278fda`) via `docs/archive/plans/2026-09-11-audit-remediation.md`, subagent-driven with a per-task ledger at `.superpowers/sdd/2026-09-11-audit-remediation/progress.md` (local-only, gitignored).
 - **Migrations `0018`–`0021` are APPLIED to production Supabase** (user-approved Task 4, executed mid-session). Verified read-only: `drizzle.__drizzle_migrations` = 22 rows; `usage_events` present with indexes `idx_usage_events_{chat_id,created_at,model_created,project_id}` + pkey and CHECKs `usage_events_purpose_chk` / `usage_events_tokens_nonneg_chk`; row-level security enabled on all 16 public tables (`rls off on: []`); `anon`/`authenticated` table grants = 0; default ACL now `postgres` + `service_role` only.
 - **The cold gate is green**: typecheck 0 errors, lint 0 errors / 24 warnings, build clean (24 routes, no warnings), **143 test files / 999 tests passing, 0 failed**. See "Gate numbers" below for the exact commands and the reconciliation against the plan's projected 995.
 - **Everything is PUSHED as of 2026-09-13** — `af5b4f8..ccc047f`, **26 commits** (the 24 this doc originally projected, plus `e5e5df3`'s step-usage fix and `ccc047f`'s rulings/RLS-count docs), followed by this release's **2**: `6504189` (the lockfile npm 10 fix) and the version/CHANGELOG stamp. **Vercel production deployed `ccc047f` successfully (READY).** The CI run for `ccc047f` failed at `npm ci`; fixed by `6504189` — CI green after the lockfile fix.
@@ -13,13 +13,13 @@ _Authoritative current-state bootstrap for a new session. Read this first, then 
 
 ## What shipped this session
 
-Audit: `docs/audits/2026-09-01-codebase-audit.md` (commit `6d1449a`, "docs: add 2026-09-01 codebase audit"). Plan: `docs/plans/2026-09-11-audit-remediation.md`. Ledger (every commit, every review verdict, every ruling): `.superpowers/sdd/2026-09-11-audit-remediation/progress.md` (local-only, gitignored).
+Audit: `docs/audits/2026-09-01-codebase-audit.md` (commit `6d1449a`, "docs: add 2026-09-01 codebase audit"). Plan: `docs/archive/plans/2026-09-11-audit-remediation.md`. Ledger (every commit, every review verdict, every ruling): `.superpowers/sdd/2026-09-11-audit-remediation/progress.md` (local-only, gitignored).
 
 Run order was T1 → T2 → T3 → T5 → T6 → T7 → T8, then a single stop for the user-gated Task 4 (production migrate), then T9 → T10 — batching the one irreversible step to one checkpoint instead of two.
 
 | Task | Commit(s) | What | Audit finding(s) |
 |---|---|---|---|
-| Plan | `c6a1ea5` | Authored `docs/plans/2026-09-11-audit-remediation.md` | — |
+| Plan | `c6a1ea5` | Authored `docs/archive/plans/2026-09-11-audit-remediation.md` | — |
 | 1 | `3424504`, `d8ddb7e` | Sonnet 5 pricing: expired $2/$10 intro rate → standing $3/$15; reprice test re-armed to discriminate via a pricing override (a plan-mandated fix-round finding) | C2 |
 | 2 | `b1cf71a` | Migration `0019`: `usage_events` indexes on `created_at`/`project_id`; `purpose` and non-negative-token CHECKs | D3, D4 |
 | 3 | `df259e5`, `138c4b8` | Migrations `0020`/`0021`: `.enableRLS()` declared in `schema.ts` for the 13 tables whose RLS previously lived only in the Supabase dashboard; `anon`/`authenticated` table grants revoked (guarded no-op where the roles don't exist) | S3 |
@@ -118,7 +118,7 @@ Decisions taken on the user's behalf during execution, copied verbatim from the 
 
 ## Quick links
 
-- Audit: `docs/audits/2026-09-01-codebase-audit.md` (+ `.html`) · Plan: `docs/plans/2026-09-11-audit-remediation.md` · Ledger: `.superpowers/sdd/2026-09-11-audit-remediation/progress.md` (local-only, gitignored)
+- Audit: `docs/audits/2026-09-01-codebase-audit.md` (+ `.html`) · Plan: `docs/archive/plans/2026-09-11-audit-remediation.md` · Ledger: `.superpowers/sdd/2026-09-11-audit-remediation/progress.md` (local-only, gitignored)
 - Model routing (new this session, standing doc): `docs/MODEL_ROUTING.md`, referenced from `CLAUDE.md`'s second paragraph
 - Cost ledger: `src/lib/usage.ts` (`recordUsage`, `sumUsage`, `usageTokens`), `src/app/api/chat/route.ts` (abort/`after()` wiring), `src/lib/models/pricing.ts`
 - Migrations: `drizzle/0018_dapper_morg.sql` (usage_events), `drizzle/0019_usage_events_indexes_checks.sql`, `drizzle/0020_enable_rls_all_tables.sql`, `drizzle/0021_revoke_anon_grants.sql`

@@ -1,6 +1,6 @@
 # Session Handoff — 2026-11-12
 
-_Authoritative current-state bootstrap for a new session. Read this first, then the project `CLAUDE.md` for how the code works. Supersedes `docs/SESSION_HANDOFF_2026-09-11.md` (kept as the audit-remediation point-in-time record — its "Rulings", "Follow-ups deliberately deferred" and "Carried items" sections are still the reference for those items)._
+_Authoritative current-state bootstrap for a new session. Read this first, then the project `CLAUDE.md` for how the code works. Supersedes `docs/handoffs/SESSION_HANDOFF_2026-09-11.md` (kept as the audit-remediation point-in-time record — its "Rulings", "Follow-ups deliberately deferred" and "Carried items" sections are still the reference for those items)._
 
 ## TL;DR — where the project is
 
@@ -38,4 +38,4 @@ _Authoritative current-state bootstrap for a new session. Read this first, then 
 ## Quick links
 
 - Plan: `docs/plans/2026-11-12-sidebar-review-fixes.md` · Findings: `docs/audits/2026-11-12-sidebar-code-review.md`
-- Prior: `docs/SESSION_HANDOFF_2026-09-11.md`, `docs/audits/2026-09-01-codebase-audit.md`, `docs/MODEL_ROUTING.md`
+- Prior: `docs/handoffs/SESSION_HANDOFF_2026-09-11.md`, `docs/audits/2026-09-01-codebase-audit.md`, `docs/MODEL_ROUTING.md`

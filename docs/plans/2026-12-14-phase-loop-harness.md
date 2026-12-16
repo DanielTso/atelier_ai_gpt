@@ -224,7 +224,7 @@ Model: implementer **Opus**; review Opus.
 
 **Files:**
 - Create: `.claude/skills/run-phase/SKILL.md`
-- Modify: `CLAUDE.md` (one short section), `CHANGELOG.md` (an `## [Unreleased]` entry), `docs/SESSION_HANDOFF_2026-11-20.md` (TL;DR line)
+- Modify: `CLAUDE.md` (one short section), `CHANGELOG.md` (an `## [Unreleased]` entry), `docs/handoffs/SESSION_HANDOFF_2026-11-20.md` (TL;DR line)
 - Modify (test): `tests/unit/harness/harness-config.test.ts`
 
 **Interfaces:**
@@ -257,7 +257,7 @@ Model: implementer **Opus**; review Opus.
 
 ### Task 6: Acceptance runs (controller and owner; no subagent implementer)
 
-**Result (2026-12-14 to 2026-12-16):** Steps 1, 2, 3 and 5 passed, run by the controller in the building session on the owner's instruction; a scheduled wake-up for an already-stopped phase was also checked and ended without restarting it. **Step 4 (restart mid-run) was skipped by the owner** — the first real run is its test. Steps 6–7 done. Two findings from the runs were fixed in the skill afterwards (a wake-up never ends with nothing in flight; ledger times come from the clock). Details: `docs/SESSION_HANDOFF_2026-11-20.md`.
+**Result (2026-12-14 to 2026-12-16):** Steps 1, 2, 3 and 5 passed, run by the controller in the building session on the owner's instruction; a scheduled wake-up for an already-stopped phase was also checked and ended without restarting it. **Step 4 (restart mid-run) was skipped by the owner** — the first real run is its test. Steps 6–7 done. Two findings from the runs were fixed in the skill afterwards (a wake-up never ends with nothing in flight; ledger times come from the clock). Details: `docs/handoffs/SESSION_HANDOFF_2026-11-20.md`.
 
 The hooks load from `.claude/settings.json` in a trusted folder, and the loop must be started by the owner, so this task runs in a **fresh session** with the owner typing two commands. Everything happens on a scratch branch that is deleted afterwards; `master` is never touched.
 

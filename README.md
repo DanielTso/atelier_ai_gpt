@@ -98,8 +98,8 @@ Other scripts: `npm run test:watch`, `npm run test:coverage` (V8 coverage), `npm
 
 ## Tech Stack
 
-- **Framework:** Next.js 16 (App Router, Fluid Compute on Node — no Edge)
-- **Styling:** Tailwind CSS v4, a light-first warm-minimal palette (re-theme in v4.30.0), Radix UI primitives, Framer Motion
+- **Framework:** Next.js 16 (App Router, Fluid Compute on Node — no Edge), TypeScript throughout
+- **Styling:** Tailwind CSS v4, a light-first warm-minimal palette (re-theme in v4.30.0), Radix UI primitives, Framer Motion, Lucide icons, `next-themes` (light / dark / system), `react-markdown` for replies, Fraunces + Geist via `next/font/google`
 - **Database:** Supabase Postgres + pgvector (HNSW) via Drizzle ORM on `postgres-js`, with row-level security on every table
 - **AI:** Vercel AI SDK v6 — Anthropic Claude (chat) + Google Gemini (image generation, embeddings, housekeeping, vision)
 - **Embeddings:** Gemini `gemini-embedding-001` (768-dim)
@@ -107,13 +107,13 @@ Other scripts: `npm run test:watch`, `npm run test:coverage` (V8 coverage), `npm
 - **Web ingestion:** Tavily (site map and page extract)
 - **Artifacts:** `exceljs` (XLSX), `docx` (DOCX), `pdf-lib` (PDF), `pptxgenjs` (PPTX); `shiki` for code highlighting
 - **Testing:** Vitest + Testing Library (PGlite), Playwright (E2E)
+- **Settings:** server-side settings (API keys, default model) live in the Postgres `settings` table, database first with an environment-variable fallback; client-only preferences (theme, font size, message density, sidebar state) live in `localStorage`. API routes build the AI providers per request, so a key change needs no restart
 - **Deployment:** Vercel (production deploys on push to `master`) + Supabase; CI on GitHub Actions
 
 ## Documentation
 
 - [Architecture overview (diagram)](./docs/architecture/overview.md)
 - [Version history (Changelog)](./CHANGELOG.md)
-- [Latest session handoff](./docs/SESSION_HANDOFF_2026-11-20.md) — where the project stands now
+- [Latest session handoff](./docs/handoffs/SESSION_HANDOFF_2026-11-20.md) — where the project stands now
 - [Project guide for Claude Code](./CLAUDE.md) — how the code works, with deep dives in [`docs/architecture/`](./docs/architecture/)
 - [Access gate guide](./docs/AUTH.md) and [Personas](./docs/PERSONAS.md)
-- [Tech stack details](./TECH_STACKS.md)

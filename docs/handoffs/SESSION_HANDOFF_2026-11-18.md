@@ -1,6 +1,6 @@
 # Session Handoff — 2026-11-18
 
-_Authoritative current-state bootstrap. Read this first, then the project `CLAUDE.md` for how the code works. Supersedes `docs/SESSION_HANDOFF_2026-11-12.md`; its "Live state" and the 2026-09-11 handoff's rulings stay the reference for older items._
+_Authoritative current-state bootstrap. Read this first, then the project `CLAUDE.md` for how the code works. Supersedes `docs/handoffs/SESSION_HANDOFF_2026-11-12.md`; its "Live state" and the 2026-09-11 handoff's rulings stay the reference for older items._
 
 ## TL;DR — where the project is
 
@@ -70,4 +70,4 @@ _Authoritative current-state bootstrap. Read this first, then the project `CLAUD
 ## Quick links
 
 - Plan: `docs/plans/2026-11-12-audit-remediation.md` · Audit: `docs/audits/2026-11-12-full-audit/`
-- Routing: `docs/MODEL_ROUTING.md` · Prior handoff: `docs/SESSION_HANDOFF_2026-11-12.md`
+- Routing: `docs/MODEL_ROUTING.md` · Prior handoff: `docs/handoffs/SESSION_HANDOFF_2026-11-12.md`

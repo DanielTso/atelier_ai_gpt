@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Model routing for agent work:** subagent dispatches (implementers, reviewers, audit lanes) are routed by stakes × work shape per [docs/MODEL_ROUTING.md](docs/MODEL_ROUTING.md) — Sonnet for mechanical execution, Opus for planning and judgment, Fable only for architecture-from-prose and the final whole-branch review. Always pass `model:` explicitly on a dispatch.
 
-**Start a new session by reading the latest `docs/SESSION_HANDOFF_<date>.md`** (currently `docs/SESSION_HANDOFF_2026-11-20.md`) — it is the authoritative current-state bootstrap (where the build is, what shipped, live infra, open items). This CLAUDE.md, together with the `docs/architecture/*.md` deep-dives it links to, is the source of truth for *how the code works*; the handoff tracks *where the project is*.
+**Start a new session by reading the latest `docs/handoffs/SESSION_HANDOFF_<date>.md`** (currently `docs/handoffs/SESSION_HANDOFF_2026-11-20.md`) — it is the authoritative current-state bootstrap (where the build is, what shipped, live infra, open items). This CLAUDE.md, together with the `docs/architecture/*.md` deep-dives it links to, is the source of truth for *how the code works*; the handoff tracks *where the project is*.
 
 ## Build & Development Commands
 
@@ -82,7 +82,7 @@ Five layers, in order (all degrade gracefully if providers are unavailable): sys
 
 Full reference — retrieval stages and env knobs, whole-document `read_document` mode, grounded & cited answers, vision/hybrid extraction: [docs/architecture/rag-pipeline.md](docs/architecture/rag-pipeline.md).
 
-⚠️ **Tailwind scanner gotcha (can BREAK cold builds):** a literal citation marker (the bracketed `cite:` form followed by digits) in a scanned source file becomes an arbitrary-property CSS candidate. `globals.css` has `@source not` exclusions (tests/, docs/, e2e/, `src/app/api`, `citations.ts`, `documents/tool.ts`, this file, and `CHANGELOG.md`) — so `README.md`, `PLAN.md` and every other root file are scanned; never write literal markers in other scanned files (describe, don't exemplify) and keep gate builds cold (`rm -rf .next`).
+⚠️ **Tailwind scanner gotcha (can BREAK cold builds):** a literal citation marker (the bracketed `cite:` form followed by digits) in a scanned source file becomes an arbitrary-property CSS candidate. `globals.css` has `@source not` exclusions (tests/, docs/, e2e/, `src/app/api`, `citations.ts`, `documents/tool.ts`, this file, and `CHANGELOG.md`) — so `README.md` and every other root file are scanned; never write literal markers in other scanned files (describe, don't exemplify) and keep gate builds cold (`rm -rf .next`).
 
 ### State Management
 
@@ -94,7 +94,7 @@ Full reference — retrieval stages and env knobs, whole-document `read_document
 
 ### Styling
 
-Tailwind CSS v4, **warm-minimal palette** (re-theme of 2026-06-25, v4.30.0 — "Manus/Claude" warm look). Light-first; default theme is `light`; dark mode is re-themed to a **warm near-black** with a lifted terracotta accent, not dropped. (Supersedes the prior cool steel-blue/navy "Atelier Technologies" palette in `ATELIER_BRAND_SKILL_V2.md`, which is now historical for color.)
+Tailwind CSS v4, **warm-minimal palette** (re-theme of 2026-06-25, v4.30.0 — "Manus/Claude" warm look). Light-first; default theme is `light`; dark mode is re-themed to a **warm near-black** with a lifted terracotta accent, not dropped. (Supersedes the prior cool steel-blue/navy "Atelier Technologies" palette in `docs/archive/root/ATELIER_BRAND_SKILL_V2.md`, which is now historical for color.)
 
 Brand tokens live in [src/app/globals.css](src/app/globals.css). **Token names are preserved from the old system; values are warm** (the cool names `--brand-navy` / `--brand-steel-blue` are intentionally repurposed to warm values — no component uses `bg-navy`/`bg-steel-blue` directly):
 
@@ -184,7 +184,7 @@ Workflow: `.github/workflows/ci.yml` (push to `master` and PRs; lint → typeche
 
 ## Chat Logs
 
-Per-session state now lives in the dated `docs/SESSION_HANDOFF_<date>.md` files (see the top of this file); write or update the newest one before compacting context or ending a long session. The older `docs/chatlog-*.md` logs are historical (the newest is 2026-11-18) and are no longer the convention.
+Per-session state now lives in the dated `docs/handoffs/SESSION_HANDOFF_<date>.md` files (see the top of this file); write or update the newest one before compacting context or ending a long session. The older chat logs in `docs/archive/chatlogs/` are historical (the newest is 2026-11-18) and are no longer the convention.
 
 ## Unattended phase runs
 
