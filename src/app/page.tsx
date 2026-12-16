@@ -1653,7 +1653,6 @@ export default function Home() {
               <MessagesList
                 messages={messages as ChatMessage[]}
                 isLoading={isLoading}
-                activeChatId={activeChatId}
                 selectedModel={selectedModel}
                 onDeleteMessage={handleDeleteMessage}
                 onRegenerate={handleRegenerate}

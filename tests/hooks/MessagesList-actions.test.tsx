@@ -30,7 +30,6 @@ function renderList(messages: ChatMessage[], extra: { isLoading?: boolean } = {}
     <MessagesList
       messages={messages}
       isLoading={extra.isLoading ?? false}
-      activeChatId={7}
       selectedModel="claude-sonnet-5"
       onDeleteMessage={onDeleteMessage}
       onRegenerate={onRegenerate}

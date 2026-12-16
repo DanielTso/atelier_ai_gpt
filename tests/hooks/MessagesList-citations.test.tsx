@@ -19,7 +19,6 @@ function renderWithCite(text: string, onOpenCitation = vi.fn()) {
     <MessagesList
       messages={messages}
       isLoading={false}
-      activeChatId={7}
       selectedModel="claude-sonnet-5"
       documentsById={documentsById}
       onOpenCitation={onOpenCitation}
@@ -74,7 +73,6 @@ describe('grounded floor caption (session-gated)', () => {
       <MessagesList
         messages={messages}
         isLoading={false}
-        activeChatId={7}
         selectedModel="claude-sonnet-5"
         documentsById={documentsById}
         isGroundedTurn={isGroundedTurn}

@@ -27,6 +27,9 @@ const eslintConfig = defineConfig([
     ".superpowers/**",
     // Per-role scratch tests written by parallel audit agents.
     "tests/audit-tmp/**",
+    // Generated coverage output and vendored skill scripts; .claude/hooks stays linted.
+    "coverage/**",
+    ".claude/skills/**",
   ]),
 ]);
 

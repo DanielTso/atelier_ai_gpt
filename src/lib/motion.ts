@@ -1,9 +1,9 @@
-// House motion vocabulary — shared durations, easing, and variants for the view
-// crossfade, list stagger and Radix dialog recipes. Many components still pass
-// their own one-off values inline; only what is exported here is shared.
+// House motion vocabulary — shared view and stagger variants and the Radix
+// dialog animation class strings. Many components still pass their own one-off
+// values inline; only what is exported here is shared.
 import type { Variants } from 'framer-motion'
 
-const DUR = { fast: 0.15, base: 0.22, view: 0.2, slow: 0.35 } as const
+const DUR = { view: 0.2 } as const
 
 // Ease-out-quint feel — fast start, soft settle. Matches the premium read of the
 // existing easeOut usage while giving new work a slightly crisper landing.

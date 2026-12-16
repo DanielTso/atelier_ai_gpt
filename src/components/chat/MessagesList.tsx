@@ -37,7 +37,6 @@ export type ChatMessage = UIMessage & { createdAt?: Date }
 interface MessagesListProps {
   messages: ChatMessage[]
   isLoading: boolean
-  activeChatId: number | null
   selectedModel: string
   /** Delete a message (by its UI id). Offered only once its DB row id is known. */
   onDeleteMessage?: (id: string) => void
