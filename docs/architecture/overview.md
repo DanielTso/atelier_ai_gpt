@@ -39,7 +39,7 @@ flowchart LR
   Proxy --> Hk
   UI -.->|"login, logout: exempt"| Auth
   UI -.->|"HMAC-signed image URL: exempt"| Raw
-  UI ==>|"direct upload, signed URL + anon key"| ST
+  UI ==>|"direct upload and download, signed URLs + anon key"| ST
 
   Actions --> PG
   Chat --> PG
@@ -67,9 +67,9 @@ flowchart LR
 
 | Box | What it is | Where it lives |
 |---|---|---|
-| Browser | One client page holds all UI state; one AI SDK `Chat` per DB chat. Uploads go straight to Storage over a signed URL. | `src/app/page.tsx`, `src/hooks/useChatSessions.ts`, `src/lib/storageClient.ts` |
+| Browser | One client page holds all UI state; one AI SDK `Chat` per DB chat. Uploads and downloads go straight to Storage over signed upload and download URLs. | `src/app/page.tsx`, `src/hooks/useChatSessions.ts`, `src/lib/storageClient.ts` |
 | Access gate | Single shared-password cookie check over every route except Next's static assets. Off unless `APP_ACCESS_PASSWORD` is set; in production it answers 503 without `AUTH_SECRET`. Exempt: `GET`/`HEAD` `/login`, `/api/auth`, and `/api/files/raw` (which checks its own HMAC signature). | `src/proxy.ts`, `src/lib/auth.ts`, [AUTH.md](../AUTH.md) |
-| Server actions | All database reads and writes the UI makes (`"use server"`); they also remove Storage objects on deletes and sign download URLs. Chat-turn message text is the exception — `/api/chat` writes it. | `src/app/actions.ts` |
+| Server actions | Most database reads and writes the UI makes (`"use server"`); they also remove Storage objects on deletes and sign download URLs. Chat-turn message text is the exception — `/api/chat` writes it. | `src/app/actions.ts` |
 | `/api/chat`, `/api/models` | Streaming chat with five-layer context, tools (`read_document`, `generate_artifact`, `generate_image`, web search) and server-side turn persistence; `/api/models` serves the live model registry (fetched from Anthropic, degrading to a seed list). | `src/app/api/chat/route.ts`, `src/app/api/models/route.ts`, `src/lib/models/registry.ts` |
 | Documents and attachments | The 3-step direct-to-Storage upload (`upload-url`, browser PUT, `process`), vision/hybrid extraction, chunk + embed, web ingestion, document listing/delete, chat-attachment upload URLs and text extraction. | `src/app/api/documents/**`, `src/app/api/attachments/upload-url/route.ts`, `src/app/api/extract/route.ts`, `src/lib/ingest.ts` |
 | Artifacts and images | Artifact list/delete, same-origin file proxy (`raw`), edit and Claude regenerate, and the standalone Images studio. | `src/app/api/artifacts/**`, `src/app/api/images/generate/route.ts` |

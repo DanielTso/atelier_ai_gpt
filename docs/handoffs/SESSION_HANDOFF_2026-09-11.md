@@ -118,7 +118,7 @@ Decisions taken on the user's behalf during execution, copied verbatim from the 
 
 ## Quick links
 
-- Audit: `docs/audits/2026-09-01-codebase-audit.md` (+ `.html`) · Plan: `docs/archive/plans/2026-09-11-audit-remediation.md` · Ledger: `.superpowers/sdd/2026-09-11-audit-remediation/progress.md` (local-only, gitignored)
+- Audit: `docs/audits/2026-09-01-codebase-audit.md` · Plan: `docs/archive/plans/2026-09-11-audit-remediation.md` · Ledger: `.superpowers/sdd/2026-09-11-audit-remediation/progress.md` (local-only, gitignored)
 - Model routing (new this session, standing doc): `docs/MODEL_ROUTING.md`, referenced from `CLAUDE.md`'s second paragraph
 - Cost ledger: `src/lib/usage.ts` (`recordUsage`, `sumUsage`, `usageTokens`), `src/app/api/chat/route.ts` (abort/`after()` wiring), `src/lib/models/pricing.ts`
 - Migrations: `drizzle/0018_dapper_morg.sql` (usage_events), `drizzle/0019_usage_events_indexes_checks.sql`, `drizzle/0020_enable_rls_all_tables.sql`, `drizzle/0021_revoke_anon_grants.sql`

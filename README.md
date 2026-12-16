@@ -17,7 +17,7 @@ How the pieces connect: see the [architecture overview diagram](./docs/architect
 ### AI Chat
 - **Claude via the Vercel AI SDK v6:** streaming replies, adaptive thinking and a per-model effort setting
 - **Web search:** Claude can search the web and cite sources inline as link chips
-- **Personas:** 14 built-in presets (each a system prompt, a model tier and an effort level) plus custom personas — see [docs/PERSONAS.md](./docs/PERSONAS.md)
+- **Personas:** 14 built-in presets (each a system prompt, most with a model tier and an effort level) plus custom personas — see [docs/PERSONAS.md](./docs/PERSONAS.md)
 - **Image generation (Nano Banana 2):** Gemini `gemini-3.1-flash-image`, inline in chat or in the standalone **Images** studio, with persistent Storage and a fullscreen lightbox
 - **Follow-up chips, message actions, cost visibility:** next-step suggestions under a finished reply, copy / delete / regenerate on messages, and a **Usage** tab in Settings with monthly spend by model
 - **Server-saved turns:** the server saves each reply to the chat it was sent from, even if you switch chats while it streams
@@ -53,7 +53,7 @@ How the pieces connect: see the [architecture overview diagram](./docs/architect
 
 ## Prerequisites
 
-1. **Node.js 22** or newer (`engines.node` is `>=22`; `.nvmrc` pins 22, and CI runs 22) and **npm 11** (`packageManager` is `npm@11.11.0`)
+1. **Node.js 22** or newer (`engines.node` is `>=22`; `.nvmrc` pins 22, and CI runs 22) and **npm 10 or 11** (`packageManager` pins `npm@11.11.0`; the lockfile stays valid for both)
 2. **Anthropic API key** — required for Claude chat models
 3. **Google Gemini API key** — required for image generation and embeddings (RAG)
 4. **Supabase project** — Postgres with the pgvector extension, plus a private Storage bucket for documents, attachments and artifacts
@@ -107,7 +107,7 @@ Other scripts: `npm run test:watch`, `npm run test:coverage` (V8 coverage), `npm
 - **Web ingestion:** Tavily (site map and page extract)
 - **Artifacts:** `exceljs` (XLSX), `docx` (DOCX), `pdf-lib` (PDF), `pptxgenjs` (PPTX); `shiki` for code highlighting
 - **Testing:** Vitest + Testing Library (PGlite), Playwright (E2E)
-- **Settings:** server-side settings (API keys, default model) live in the Postgres `settings` table, database first with an environment-variable fallback; client-only preferences (theme, font size, message density, sidebar state) live in `localStorage`. API routes build the AI providers per request, so a key change needs no restart
+- **Settings:** client-only preferences (theme, font size, message density, sidebar state) live in `localStorage`; API routes build the AI providers per request
 - **Deployment:** Vercel (production deploys on push to `master`) + Supabase; CI on GitHub Actions
 
 ## Documentation

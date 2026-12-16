@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Build & Development Commands
 
-**Verification gate** (run before tagging/shipping): `npm run typecheck` (0 errors) → `npm run lint` (0 errors; ~25 baseline warnings are fine) → `npm run build` → `npm test`. E2E (`npm run test:e2e`) runs in **CI only** — locally `.env.local` has the access gate ON and `DATABASE_URL` pointed at production Supabase, so live/manual smoke is done against prod, not a local dev server.
+**Verification gate** (run before tagging/shipping): `npm run typecheck` (0 errors) → `npm run lint` (0 errors; fewer than 20 baseline warnings are fine) → `npm run build` → `npm test`. E2E (`npm run test:e2e`) runs in **CI only** — locally `.env.local` has the access gate ON and `DATABASE_URL` pointed at production Supabase, so live/manual smoke is done against prod, not a local dev server.
 
 **Local code-style conventions (important):**
 - **No Prettier config exists — never run `prettier --write`.** The codebase is hand-written **single-quote, no-semicolon**; a Prettier pass reformats whole files to double-quote+semicolon and creates massive spurious diffs. Make minimal, targeted edits that match the surrounding file (note: some older files still use semicolons — match the file you're in).
@@ -29,7 +29,7 @@ The three keys (Anthropic, Gemini, Tavily) can also be configured at runtime via
 
 The app uses two AI providers with a clear split — **Claude is the brain, Gemini is the senses**:
 - **Anthropic Claude** (cloud, `@ai-sdk/anthropic`): the chat brain. Without an Anthropic key, no Claude chat models appear.
-- **Google Gemini** (cloud, `@ai-sdk/google`): image generation (Nano Banana 2) + embeddings (RAG) only. Anthropic has **no embeddings API**, so embeddings always run on Gemini regardless of the chat model. Gemini text models are not user-selectable.
+- **Google Gemini** (cloud, `@ai-sdk/google`): image generation (Nano Banana 2), embeddings (RAG), and the internal `gemini-3.5-flash` housekeeping calls (summaries, titles, memory and follow-up suggestions, query rewrite, rerank, vision/PDF extraction). Anthropic has **no embeddings API**, so embeddings always run on Gemini regardless of the chat model. Gemini text models are not user-selectable.
 
 ### Database
 
@@ -56,7 +56,7 @@ Atelier Studio is a Next.js 16 App Router chat application. **Claude (Anthropic)
 
 1. **Client** (`src/app/page.tsx`) — single-page chat UI on the AI SDK's `useChat` (`@ai-sdk/react`), one chat session per DB chat (`useChatSessions`); all application state lives here. Sending a message with no active chat auto-creates a standalone quick chat.
 2. **Server Actions** (`src/app/actions.ts`) — "use server" functions for all DB reads/writes.
-3. **API routes** (`src/app/api/`) — streaming chat, model list, documents (3-step direct-to-Storage upload), web ingestion, artifacts, images, and the Gemini Flash housekeeping routes (summarize, title, memory-suggest).
+3. **API routes** (`src/app/api/`) — streaming chat, model list, documents (3-step direct-to-Storage upload), web ingestion, artifacts, images, and the Gemini Flash housekeeping routes (summarize, title, memory-suggest, suggest-followups).
 
 **Chat turns are persisted by the server.** `POST /api/chat` saves the user's message and the assistant's reply to the request's `chatId` (the reply as one row — first written as soon as it has savable content, checkpointed while it streams, and finalised at finish, or at abort with the text streamed so far) and reports `{ chatId, projectId, userMessageDbId, assistantMessageDbId }` as message metadata. The client writes no message text; its turn steps (`useChatPersistence` — attachments, embeds, memory, title…) take every id from that metadata, never from `activeChatId`/`activeProjectId`. Switching chats never calls `stop()` — each chat has its own session, and a reply left streaming is still saved to the chat it was sent from. Read "Chat turns" in [docs/architecture/data-flow.md](docs/architecture/data-flow.md) before touching `/api/chat` persistence, `useChatSessions`, `useChatPersistence` or the send paths in `page.tsx`.
 
@@ -98,7 +98,7 @@ Tailwind CSS v4, **warm-minimal palette** (re-theme of 2026-06-25, v4.30.0 — "
 
 Brand tokens live in [src/app/globals.css](src/app/globals.css). **Token names are preserved from the old system; values are warm** (the cool names `--brand-navy` / `--brand-steel-blue` are intentionally repurposed to warm values — no component uses `bg-navy`/`bg-steel-blue` directly):
 
-- **Tokens:** swatch values and semantic token definitions live in `globals.css`. Prefer the semantic tokens in components (terracotta `bg-primary` is the CTA colour; dark mode overrides surfaces directly); the direct brand utilities (`text-ink`, `bg-warm-sand`, `text-stone-sage`, `text-success`, `text-warning`) are rare (in use today: `text-success` ×5, `bg-warm-sand` ×1, `text-stone-sage` ×1, `text-warning` ×1; `text-ink` has no uses).
+- **Tokens:** swatch values and semantic token definitions live in `globals.css`. Prefer the semantic tokens in components (terracotta `bg-primary` is the CTA colour; dark mode overrides surfaces directly); the direct brand utilities (`bg-warm-sand`, `text-stone-sage`, `text-success`, `text-warning`) are rare (in use today: `text-success` ×5, `bg-warm-sand` ×1, `text-stone-sage` ×1, `text-warning` ×1; `--color-ink` was removed as unused, so there is no `text-ink`).
 - **Typography:** **Fraunces** (variable serif via `next/font/google`, exposed as `--font-serif`) on **display headings only** — the home hero greeting and the top-level view titles (Artifacts/Projects/project name). Body & UI stay **Geist Sans**; code stays **Geist Mono**. Apply with the `font-serif` utility; do not put serif on body text.
 
 **Surfaces.** The legacy `.glass-panel` class is retained (26 lines across 22 `.tsx` files — dialogs, menus, sidebar, pages) but **redefined** as a light modular card: Pure Surface bg, Muted Line border, soft layered shadow. Dark mode uses an elevated Ink variant. `.glass-panel` itself has **no backdrop-blur and no dark translucent glass**; the only `backdrop-blur-sm` uses are 11 overlay/scrim sites (the dialog overlays, `CommandPalette`, `Lightbox`, and the `ChatInputArea` drop-zone overlay).

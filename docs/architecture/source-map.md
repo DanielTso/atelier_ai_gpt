@@ -67,7 +67,7 @@ Libraries (`src/lib/`):
 - `fileUtils.ts` — `formatFileSize` and `getFileTypeBadge` (label + colour classes for a file type chip).
 - `formatTime.ts` — `formatMessageTime` ("Just now", "5m ago", …).
 - `messageParts.ts` — `extractText` / `messageText`: the one place that pulls text out of an AI SDK message's `parts`.
-- `motion.ts` — shared durations, easing and variants (`viewVariants`, `staggerDelay`, the dialog animation class strings); many components still pass their own inline values.
+- `motion.ts` — shared view and stagger variants (`viewVariants`, `staggerDelay`) and the Radix dialog animation class strings; many components still pass their own inline values.
 - `projectCapacity.ts` — `PROJECT_CAPACITY_BYTES` (env `PROJECT_CAPACITY_BYTES`, default 2 GB), the soft per-project cap behind `CapacityBar`.
 - `projectPreamble.ts` — `buildProjectPreamble(memory, instructions)`: the system-prompt preamble from a project's memory and instructions.
 - `safeNext.ts` — `safeNextPath`, the post-login redirect guard used by `/login` (see `docs/AUTH.md`).
