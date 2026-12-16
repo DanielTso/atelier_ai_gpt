@@ -18,6 +18,7 @@ Audit remediation, Phase D (docs and dead-code cleanup, tasks D1-D3); no change 
 - `@vitest/coverage-v8` is added, so `npm run test:coverage` works; `tailwindcss-animate` and `@tailwindcss/typography` move to devDependencies; `packageManager` (`npm@11.11.0`) and `.nvmrc` (22) are set.
 - `tests/audit-tmp/` is excluded from git, vitest, `tsconfig.json` and ESLint; `coverage/` and `.claude/skills/` are ignored by ESLint. Lint warnings go from 23 to 15.
 - 69 files moved with `git mv`: four live handoffs to `docs/handoffs/`; eighteen older handoffs, thirteen chat logs, thirty shipped plans and `PLAN.md`, `REQUIREMENTS_QUESTIONS.md`, `ATELIER_BRAND_SKILL_V2.md` and `TECH_STACKS.md` to `docs/archive/`. `docs/archive/README.md` maps old locations to new; `docs/SESSION_HANDOFF.md` is now a pointer to the current handoff.
+- 26 shipped specs moved to `docs/archive/specs/` (owner-approved). Four stay in `docs/specs/`: the model-registry and grounded-cited-answers designs, the phase-loop-harness design, and the living-canvas design seed (not built yet). Links that pointed at moved files are corrected in `docs/MODEL_ROUTING.md`, the harness design spec, the remediation plan and the `run-phase` skill.
 
 ### Docs
 

@@ -32,7 +32,7 @@ The owner wants Claude Code to carry one whole phase of an implementation plan t
 ## Constraints
 
 - Windows 11; Claude Code desktop/VS Code session left open on this PC. Shells: Git Bash and PowerShell. Hook scripts must run there.
-- Vitest must run from an uppercase `C:\dev\atelier_ai_gpt` cwd; `--maxWorkers=4`; gate builds are cold (`rm -rf .next`). `tests/hooks/page-message-actions.test.tsx` is a known load-flake (see `docs/SESSION_HANDOFF_2026-11-20.md`).
+- Vitest must run from an uppercase `C:\dev\atelier_ai_gpt` cwd; `--maxWorkers=4`; gate builds are cold (`rm -rf .next`). `tests/hooks/page-message-actions.test.tsx` is a known load-flake (see `docs/handoffs/SESSION_HANDOFF_2026-11-20.md`).
 - Auto mode is the owner's default permission mode (user settings).
 - Subagent models follow `docs/MODEL_ROUTING.md`; every dispatch names its model. Controller session runs Opus.
 - `.claude/` and `.superpowers/` are gitignored as whole directories (`.gitignore` lines `.claude/`, `.superpowers/`).

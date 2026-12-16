@@ -39,4 +39,4 @@ Applies to: Agent-tool dispatches, subagent-driven plan execution (`superpowers:
 
 - `superpowers:subagent-driven-development` → "Model Selection" (the process this table specializes).
 - Memory: `feedback_model_tiering_by_criticality` (the original tiering note, 2026-07-06) and `feedback_role_based_agent_stack`.
-- Example of a routed run: `docs/plans/2026-09-11-audit-remediation.md` (tier tags per task) and its ledger.
+- Example of a routed run: `docs/archive/plans/2026-09-11-audit-remediation.md` (tier tags per task) and its ledger.

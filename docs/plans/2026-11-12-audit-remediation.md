@@ -13,10 +13,11 @@
 ## Progress (2026-11-18)
 
 - **Phases A, B, C: done.** Every task implemented, independently reviewed, fix rounds re-reviewed; each phase gate passed (Phase C gate: typecheck 0, lint 0 errors / 23 warnings, cold build OK, 172 files / 1518 tests).
-- **Phase R: done (2026-11-20).** Seven `/code-review` findings on Phases A–C, fixed in Tasks R1–R5 plus one fix wave (commits `c0cc843..HEAD` of that day). Each task was independently reviewed; a phase-level review (Opus) then found one interaction bug (two turns writing one reply row) and stale usage/send-path claims, fixed in the wave and re-reviewed clean. See "Phase R" below and `docs/SESSION_HANDOFF_2026-11-20.md`.
-- **Released as v4.56.0 (2026-11-20, owner request):** Phases A–C and R, pushed to `master` after migrations `0022`–`0024` were applied to production (pre-checks: 0 duplicate chunks, `chat_topics` empty with no dependents; `drizzle.__drizzle_migrations` = 25 rows). Release steps 1–2 are done; steps 3–5 are tracked in `docs/SESSION_HANDOFF_2026-11-20.md`. The Fable whole-branch review did NOT run before this release.
-- **Not started:** Phases D and E, the Final gate (Fable whole-branch review of `60fdb40..HEAD`, CHANGELOG, handoff) and the Release steps.
-- **Backup push (owner request, 2026-11-18, before a laptop reset):** pushed to `origin/remediation/2026-11-12-audit`, NOT `master`. `master` auto-deploys to production, and migrations `0022`–`0024` are not applied and the final review has not run. GitHub `master` is still `v4.55.1`. Resume from that branch — see `docs/SESSION_HANDOFF_2026-11-18.md`.
+- **Phase R: done (2026-11-20).** Seven `/code-review` findings on Phases A–C, fixed in Tasks R1–R5 plus one fix wave (commits `c0cc843..HEAD` of that day). Each task was independently reviewed; a phase-level review (Opus) then found one interaction bug (two turns writing one reply row) and stale usage/send-path claims, fixed in the wave and re-reviewed clean. See "Phase R" below and `docs/handoffs/SESSION_HANDOFF_2026-11-20.md`.
+- **Released as v4.56.0 (2026-11-20, owner request):** Phases A–C and R, pushed to `master` after migrations `0022`–`0024` were applied to production (pre-checks: 0 duplicate chunks, `chat_topics` empty with no dependents; `drizzle.__drizzle_migrations` = 25 rows). Release steps 1–2 are done; steps 3–5 are tracked in `docs/handoffs/SESSION_HANDOFF_2026-11-20.md`. The Fable whole-branch review did NOT run before this release.
+- **Phase D: done (2026-12-16).** Run unattended with the phase loop harness (`/loop /run-phase … D`): D1 `b82b07d`, D2 `b309896`, D3 `84b53d9`, each independently reviewed; a phase-level review (Opus) found one Important seam defect (`CLAUDE.md` still offered the `text-ink` utility D1 removed) and six minors, all fixed in one fix wave (`9f9681b`, `e8144ad`, `32d887e`) and re-reviewed clean. Final gate: typecheck 0, lint 0 errors / 15 warnings, cold build OK, 179 files / 1819 tests. Deviations from the task text, all recorded as rulings in the run ledger: four handoffs stay live in `docs/handoffs/` (the two named plus 2026-11-18 and 2026-11-20); the harness plan stays in `docs/plans/`; archived documents keep their text as written and `docs/archive/README.md` maps old locations to new; P2 and D22 were skipped on evidence. The steps parked during the run (routing-document link, spec archive, links in the kept spec and this plan, the run-phase skill's handoff path) were approved by the owner the same day and applied after the run; four specs stay in `docs/specs/` (the two the audit names, the harness design, and the unshipped living-canvas design seed).
+- **Not started:** Phase E, the Final gate (Fable whole-branch review of `60fdb40..HEAD`, CHANGELOG, handoff) and the Release steps for D–E.
+- **Backup push (owner request, 2026-11-18, before a laptop reset):** pushed to `origin/remediation/2026-11-12-audit`, NOT `master`. `master` auto-deploys to production, and migrations `0022`–`0024` are not applied and the final review has not run. GitHub `master` is still `v4.55.1`. Resume from that branch — see `docs/handoffs/SESSION_HANDOFF_2026-11-18.md`.
 
 ## Owner decisions (2026-11-12)
 
@@ -343,12 +344,12 @@ Model: implementer Sonnet; review Sonnet. The list is exhaustive: each item's ev
 
 **Files:** as listed per item.
 
-- [ ] **Step 1: Delete** D7 (unreachable "No Chat Selected" branch), D9 `tests/global-setup.ts`, D10 `tests/helpers/mock-ai.ts`, D11 `scripts/spike-vision-extract.mjs`, D12 `scripts/smoke-c2-render.mjs` (`git rm`), D13 the five `public/*.svg`, D14, D15, D16, D17 `updatePersona`, D18, D19, D20, D21 unused imports/locals (keep the two signature params, prefixed `_`). **Un-export** D24 and every D25 symbol. D22/D23: `resolveTier`, `getChats`, `getSettings` stay test-only; mark each with a one-line comment naming why it is kept, or delete it with its test if nothing justifies it (record which in the commit body).
-- [ ] **Step 2: Stale comments** C2–C14 corrected to match the code (C1 goes with D9; C7 and C8/C9 are already done by A2 and C9).
-- [ ] **Step 3: Deps** — P1: add `@vitest/coverage-v8` matching the installed vitest major (`npm run test:coverage` runs). P2: move `dotenv` to devDependencies only if `src/db/index.ts` no longer needs it (Next loads env itself; verify a cold build without it). P3: move `tailwindcss-animate` and `@tailwindcss/typography` to devDependencies. P6: add `"packageManager": "npm@11.11.0"` and `.nvmrc` = `22`. Re-validate the lockfile with npm 10 and npm 11 (A1 Step 3).
-- [ ] **Step 4: Test hygiene** — T1: add `tests/audit-tmp/` to `.gitignore`, the Vitest `exclude`, `tsconfig` `exclude` and the ESLint ignores. T4/T5: tighten the two e2e locators to role-based queries that match what the test names claim. T7: remove the unused test locals.
-- [ ] **Step 5: Repo** — R1 `git rm --cached sqlite.db`. R3: track `skills-lock.json` or remove the contradicting `.gitignore` comment (keep it ignored; fix the comment).
-- [ ] **Step 6:** Phase-style gate (cold build + full `npm test`). **Commit** `chore: remove dead code, stale comments and test scaffolding`
+- [x] **Step 1: Delete** D7 (unreachable "No Chat Selected" branch), D9 `tests/global-setup.ts`, D10 `tests/helpers/mock-ai.ts`, D11 `scripts/spike-vision-extract.mjs`, D12 `scripts/smoke-c2-render.mjs` (`git rm`), D13 the five `public/*.svg`, D14, D15, D16, D17 `updatePersona`, D18, D19, D20, D21 unused imports/locals (keep the two signature params, prefixed `_`). **Un-export** D24 and every D25 symbol. D22/D23: `resolveTier`, `getChats`, `getSettings` stay test-only; mark each with a one-line comment naming why it is kept, or delete it with its test if nothing justifies it (record which in the commit body).
+- [x] **Step 2: Stale comments** C2–C14 corrected to match the code (C1 goes with D9; C7 and C8/C9 are already done by A2 and C9).
+- [x] **Step 3: Deps** — P1: add `@vitest/coverage-v8` matching the installed vitest major (`npm run test:coverage` runs). P2: move `dotenv` to devDependencies only if `src/db/index.ts` no longer needs it (Next loads env itself; verify a cold build without it). P3: move `tailwindcss-animate` and `@tailwindcss/typography` to devDependencies. P6: add `"packageManager": "npm@11.11.0"` and `.nvmrc` = `22`. Re-validate the lockfile with npm 10 and npm 11 (A1 Step 3).
+- [x] **Step 4: Test hygiene** — T1: add `tests/audit-tmp/` to `.gitignore`, the Vitest `exclude`, `tsconfig` `exclude` and the ESLint ignores. T4/T5: tighten the two e2e locators to role-based queries that match what the test names claim. T7: remove the unused test locals.
+- [x] **Step 5: Repo** — R1 `git rm --cached sqlite.db`. R3: track `skills-lock.json` or remove the contradicting `.gitignore` comment (keep it ignored; fix the comment).
+- [x] **Step 6:** Phase-style gate (cold build + full `npm test`). **Commit** `chore: remove dead code, stale comments and test scaffolding`
 
 ### Task D2: Make the docs true (K1–K31, `.env.example`)
 
@@ -356,11 +357,11 @@ Model: implementer Sonnet; review Opus (accuracy against code).
 
 **Files:** `README.md` (rewrite to current state: K1–K9), `CLAUDE.md` (K11–K14, K16–K20 and the "three keys" line; K10/K15 are done by C9/A2), `docs/architecture/*.md` (K24–K31 that earlier tasks didn't already fix; add the 39 undocumented modules to `source-map.md` as one line each), `docs/PERSONAS.md` (done in C8 — verify), `docs/AUTH.md` (done in A3 — verify); Create `.env.example` (every env var the code reads, with defaults and a comment; values are placeholders).
 
-- [ ] **Step 1:** For each K item, edit the claim to the "Correct" value in `deadcode-docs.md`. Re-check it against the current code (earlier phases changed some of it).
-- [ ] **Step 1b:** Add a Mermaid architecture diagram (`docs/architecture/overview.md`, linked from README and CLAUDE.md's deep-dive table): browser → Next.js (proxy gate, App Router pages, `/api/*`, server actions) → Supabase Postgres + Storage, Anthropic (chat), Gemini (embeddings, images, housekeeping), Tavily (web ingest). Text-based so agents can keep it current.
-- [ ] **Step 2:** `git grep -n "SESSION_HANDOFF.md" -- README.md PLAN.md` points at the current dated handoff.
-- [ ] **Step 3:** `.env.example`: `git grep -hoE "process\.env\.[A-Z0-9_]+" -- src | sort -u` is a subset of its keys.
-- [ ] **Step 4: Commit** `docs: correct stale claims and add env example`
+- [x] **Step 1:** For each K item, edit the claim to the "Correct" value in `deadcode-docs.md`. Re-check it against the current code (earlier phases changed some of it).
+- [x] **Step 1b:** Add a Mermaid architecture diagram (`docs/architecture/overview.md`, linked from README and CLAUDE.md's deep-dive table): browser → Next.js (proxy gate, App Router pages, `/api/*`, server actions) → Supabase Postgres + Storage, Anthropic (chat), Gemini (embeddings, images, housekeeping), Tavily (web ingest). Text-based so agents can keep it current.
+- [x] **Step 2:** `git grep -n "SESSION_HANDOFF.md" -- README.md PLAN.md` points at the current dated handoff.
+- [x] **Step 3:** `.env.example`: `git grep -hoE "process\.env\.[A-Z0-9_]+" -- src | sort -u` is a subset of its keys.
+- [x] **Step 4: Commit** `docs: correct stale claims and add env example`
 
 ### Task D3: Archive shipped docs (R5–R9)
 
@@ -378,7 +379,7 @@ Model: implementer Sonnet; review Sonnet.
 
 Update every link: `CLAUDE.md` handoff pointer, README, `MODEL_ROUTING.md`. MODEL_ROUTING.md is a governance doc: **ask the owner before changing it**, even for links only.
 
-- [ ] **Step 1:** `git mv` per the layout. **Step 2:** `git grep -nE "docs/(SESSION_HANDOFF_|chatlog-|plans/|specs/)" -- '*.md'` → every hit resolves to an existing path. **Step 3:** Cold build (the `@source not "../../docs"` exclusion still covers the tree). **Commit** `docs: archive shipped handoffs, plans and chatlogs`
+- [x] **Step 1:** `git mv` per the layout. **Step 2:** `git grep -nE "docs/(SESSION_HANDOFF_|chatlog-|plans/|specs/)" -- '*.md'` → every hit resolves to an existing path. **Step 3:** Cold build (the `@source not "../../docs"` exclusion still covers the tree). **Commit** `docs: archive shipped handoffs, plans and chatlogs`
 
 **Phase D gate.**
 
