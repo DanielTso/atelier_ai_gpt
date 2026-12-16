@@ -480,16 +480,12 @@ export function usePersonas() {
       model: persona.model || DEFAULT_PERSONA.model,
       effort: persona.effort ?? DEFAULT_PERSONA.effort,
       // crypto.randomUUID() instead of Date.now() — two adds in the same millisecond
-      // would otherwise collide and make update/delete hit the wrong persona.
+      // would otherwise collide and make delete hit the wrong persona.
       id: `custom-${crypto.randomUUID()}`,
     }
     // Soft cap to keep localStorage bounded (drop the oldest beyond the cap).
     setCustomPersonas(prev => [...prev, newPersona].slice(-MAX_CUSTOM_PERSONAS))
     return newPersona
-  }, [setCustomPersonas])
-
-  const updatePersona = useCallback((id: string, updates: Partial<Persona>) => {
-    setCustomPersonas(prev => prev.map(p => (p.id === id ? { ...p, ...updates } : p)))
   }, [setCustomPersonas])
 
   const deletePersona = useCallback((id: string) => {
@@ -512,7 +508,6 @@ export function usePersonas() {
     defaultPersona: DEFAULT_PERSONA,
     customPersonas,
     addPersona,
-    updatePersona,
     deletePersona,
     getPersonaById,
     getPersonaByPrompt,

@@ -4,7 +4,7 @@
 // extractions have none, so the slicer supports both page-anchored and
 // raw-offset navigation over the same string.
 
-export interface DocWindow {
+interface DocWindow {
   text: string
   startOffset: number
   endOffset: number

@@ -223,5 +223,3 @@ export function getFileTypeLabel(mime: string, name: string): string {
   return ext.toUpperCase() || 'File'
 }
 
-// Re-export formatFileSize from fileUtils for backward compatibility
-export { formatFileSize }

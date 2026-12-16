@@ -21,7 +21,7 @@ export interface ExtractionResult {
   failedPages?: number[] // absolute page numbers vision did not extract: a vision segment that failed after retries, an oversize page skipped, or a page past the page cap
 }
 
-export const SUPPORTED_EXTENSIONS = new Set([
+const SUPPORTED_EXTENSIONS = new Set([
   'pdf', 'docx', 'xlsx',
   'txt', 'md', 'csv',
   'py', 'js', 'ts', 'tsx', 'jsx',
@@ -33,10 +33,7 @@ export const SUPPORTED_EXTENSIONS = new Set([
 // Images are NOT in SUPPORTED_EXTENSIONS: the shared text extractor (/api/extract)
 // has no image handling and would emit garbage UTF-8. Image support is opt-in per
 // route — /api/documents accepts these via vision extraction (see its guard).
-export const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp'])
-export function isImageExtension(ext: string): boolean {
-  return IMAGE_EXTENSIONS.has(ext)
-}
+const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp'])
 
 // Raster MIME allow-list matching IMAGE_EXTENSIONS. Upload routes must use
 // isImageUpload rather than `contentType.startsWith('image/')`: the MIME is
@@ -47,7 +44,7 @@ export function isImageUpload(ext: string, contentType: string): boolean {
   return IMAGE_EXTENSIONS.has(ext) || IMAGE_MIME_TYPES.has(contentType)
 }
 
-export const TEXT_MIME_PREFIXES = ['text/', 'application/json', 'application/xml']
+const TEXT_MIME_PREFIXES = ['text/', 'application/json', 'application/xml']
 
 export function getExtension(filename: string): string {
   return filename.split('.').pop()?.toLowerCase() ?? ''

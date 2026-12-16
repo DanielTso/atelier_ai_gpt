@@ -74,7 +74,6 @@
 
   /* Layered surfaces */
   --surface-raised: var(--brand-pure-surface);
-  --surface-sunken: var(--brand-soft-mist);
   --surface-divider: var(--brand-muted-line);
 }
 
@@ -101,7 +100,6 @@
   --ring: var(--brand-terracotta-light);
 
   --surface-raised: #26231D;
-  --surface-sunken: #1A1815;
   --surface-divider: #322E26;
 }
 
@@ -129,7 +127,6 @@
   /* Direct brand palette access — use sparingly, prefer semantic tokens. Only the
      utilities actually used in components are exported (dead exports pruned; the
      underlying --brand-* vars stay live via the semantic mapping above). */
-  --color-ink: var(--brand-ink);
   --color-warm-sand: var(--brand-warm-sand);
   --color-stone-sage: var(--brand-stone-sage);
   --color-success: var(--brand-success);

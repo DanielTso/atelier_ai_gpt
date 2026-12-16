@@ -7,8 +7,8 @@ import { signFilePath } from '@/lib/auth'
 
 /**
  * `generate_image` tool: generate an image from a prompt with Nano Banana, upload it to
- * storage, and return a small descriptor ({ storagePath, url, mediaType, filename }) — never
- * base64, so the tool result stays tiny in the conversation. The caller (onFinish) links the
+ * storage, and return a small descriptor ({ storagePath, url, embedUrl, mediaType, filename,
+ * fileSize }; embedUrl is the stable form HTML artifacts must use) — never base64, so the tool result stays tiny in the conversation. The caller (onFinish) links the
  * stored image to the assistant message so it renders inline via the existing attachment path.
  */
 export function createGenerateImageTool(ctx: { chatId: number; projectId: number | null }) {

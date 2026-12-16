@@ -17,8 +17,8 @@ test.describe('Chat Flow', () => {
 
   test('send button is visible', async ({ page }) => {
     await page.goto('/')
-    // The send button should exist in the form area
-    const sendButton = page.locator('button[type="submit"], button:has(svg)').last()
+    // The composer's send button (disabled while the input is empty, but still visible)
+    const sendButton = page.getByRole('button', { name: 'Send message' })
     await expect(sendButton).toBeVisible()
   })
 })

@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import path from 'path'
 
 export default defineConfig({
@@ -9,6 +9,8 @@ export default defineConfig({
   },
   test: {
     include: ['tests/**/*.test.{ts,tsx}'],
+    // Per-role scratch tests written by parallel audit agents — never part of the suite.
+    exclude: [...configDefaults.exclude, 'tests/audit-tmp/**'],
     environment: 'node',
     globals: true,
     // PGlite's WASM + `vector` extension can take ~12–15s to initialize on a

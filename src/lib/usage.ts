@@ -161,7 +161,7 @@ async function resolveUsagePricing(modelId: string): Promise<ModelPricing> {
   return UNPRICED
 }
 
-export interface RecordUsageArgs {
+interface RecordUsageArgs {
   chatId?: number | null
   projectId?: number | null
   purpose: UsagePurpose

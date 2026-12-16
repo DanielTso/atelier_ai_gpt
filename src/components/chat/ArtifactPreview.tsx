@@ -59,7 +59,7 @@ function SheetsPreview({ content }: { content: string }) {
 }
 
 /** Inline preview of an artifact from its SOURCE content (not the binary):
- *  pdf → exact signed-URL iframe; sheets → HTML table; markdown (docx/pptx) → rendered HTML. */
+ *  pdf → iframe of the same-origin /api/artifacts/:id/raw proxy; sheets → HTML table; markdown (docx/pptx) → rendered HTML. */
 export function ArtifactPreview({ artifact }: { artifact: ArtifactSummary }) {
   // HTML → live preview from the stored source. sandbox="allow-scripts" runs the
   // page's own JS but, without allow-same-origin, it cannot reach app cookies/session.

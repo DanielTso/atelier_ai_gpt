@@ -14,7 +14,7 @@ const modelIdSchema = z.string().min(1).max(64).regex(/^[a-z0-9][a-z0-9.-]*$/i, 
 // Loose-but-real shape for AI SDK UI messages: require a string role, allow the
 // usual optional content/parts, and passthrough the rest (id, etc.). Replaces the
 // former `z.array(z.any())` so the LLM routes at least validate message structure.
-export const uiMessageSchema = z.object({
+const uiMessageSchema = z.object({
   role: z.string(),
   content: z.string().optional(),
   parts: z.array(z.any()).optional(),
@@ -26,7 +26,8 @@ export const chatRequestSchema = z.object({
   chatId: z.number().nullable().optional(),
   effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
   // Grounded & Cited Answers: grounded restricts answers to project documents;
-  // excludedDocumentIds scopes retrieval/manifest/read_document per chat.
+  // excludedDocumentIds scopes retrieval/manifest/read_document per project
+  // (the client's useDocScope key is per project, not per chat).
   grounded: z.boolean().optional(),
   excludedDocumentIds: z.array(z.number().int().positive()).max(200).optional(),
   // Regenerate (audit D2): the AI SDK sends `trigger: 'regenerate-message'`; the

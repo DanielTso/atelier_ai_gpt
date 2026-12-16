@@ -15,18 +15,18 @@ type ProjectDocumentsTarget = { id: number; name: string }
 // ---------------------------------------------------------------------------
 
 /** Target-less dialog controller */
-export interface SimpleDialogController {
+interface SimpleDialogController {
   isOpen: boolean
   setOpen: (open: boolean) => void
 }
 
 /** Target-less dialog with a toggle (for the command palette Ctrl+K site) */
-export interface ToggleDialogController extends SimpleDialogController {
+interface ToggleDialogController extends SimpleDialogController {
   toggle: () => void
 }
 
 /** Target-bearing dialog controller: open(target) sets target + opens; close() clears */
-export interface TargetDialogController<T> {
+interface TargetDialogController<T> {
   isOpen: boolean
   target: T | null
   open: (target: T) => void
@@ -38,7 +38,7 @@ export interface TargetDialogController<T> {
 // ---------------------------------------------------------------------------
 // Return type
 // ---------------------------------------------------------------------------
-export interface Dialogs {
+interface Dialogs {
   commandPalette: ToggleDialogController
   settings: SimpleDialogController
   createProject: SimpleDialogController

@@ -1,7 +1,7 @@
 "use client"
 
 import { memo, useState, useCallback, useEffect, useMemo } from "react"
-import { Folder, MessageSquare, ExternalLink, Globe, Paperclip, Sparkles, ChevronRight } from "lucide-react"
+import { MessageSquare, ExternalLink, Globe, Paperclip, Sparkles, ChevronRight } from "lucide-react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { motion, AnimatePresence } from "framer-motion"
@@ -30,7 +30,7 @@ import { staggerDelay } from "@/lib/motion"
 /** docId → document lookup used to resolve citation chips. */
 export type DocumentsById = Map<number, CitationDoc>
 /** Opens a document (optionally jumping to a page or chunk) from a citation chip. */
-export type OnOpenCitation = (docId: number, target: { page?: number; chunkId?: number }) => void
+type OnOpenCitation = (docId: number, target: { page?: number; chunkId?: number }) => void
 
 export type ChatMessage = UIMessage & { createdAt?: Date }
 
@@ -50,10 +50,10 @@ interface MessagesListProps {
   /** useChat status — drives the staged thinking/tool indicator. */
   status?: string
   /** docId → document lookup for resolving citation chips. Defaults to empty
-   *  (no project documents known) until page.tsx threads the real map. */
+   *  (no project documents known) when the caller passes none. */
   documentsById?: DocumentsById
-  /** Opens a document from a citation chip click. Defaults to a no-op until
-   *  page.tsx wires the real handler. */
+  /** Opens a document from a citation chip click. Defaults to a no-op when
+   *  the caller passes none. */
   onOpenCitation?: OnOpenCitation
   /** Membership test: did this assistant message finish THIS SESSION with
    *  grounded on? Drives the "Answered from project documents" floor caption
@@ -358,7 +358,6 @@ const MessageBody = memo(function MessageBody({
 export const MessagesList = memo(function MessagesList({
   messages,
   isLoading,
-  activeChatId,
   selectedModel,
   onDeleteMessage,
   onRegenerate,
@@ -388,25 +387,6 @@ export const MessagesList = memo(function MessagesList({
       setStaggerBatchIds(new Set(messages.map(m => m.id)))
     }
   }, [staggerBatchIds, messages])
-
-  if (!activeChatId) {
-    return (
-      <motion.div
-        className="h-full flex flex-col items-center justify-center text-muted-foreground px-4"
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: "easeOut" }}
-      >
-        <div className="w-16 h-16 rounded-2xl bg-linear-to-br from-primary/15 to-primary/5 ring-1 ring-primary/15 flex items-center justify-center mb-4">
-          <Folder className="h-7 w-7 text-primary/70" />
-        </div>
-        <p className="text-lg font-medium text-foreground mb-2">No Chat Selected</p>
-        <p className="text-sm text-center max-w-md text-muted-foreground">
-          Create a new project and chat to start your conversation with AI models
-        </p>
-      </motion.div>
-    )
-  }
 
   if (messagesLoading && messages.length === 0) {
     return (

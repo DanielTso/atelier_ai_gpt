@@ -49,9 +49,12 @@ yarn-error.log*
 !.claude/settings.json
 .superpowers/
 
-# installed agent skills (machine-specific symlinks; reproducible via skills-lock.json)
+# installed agent skills (machine-specific symlinks) and their lockfile — both stay local
 .agents/
 skills-lock.json
+
+# scratch tests from parallel audit agents (never part of the suite)
+tests/audit-tmp/
 
 # typescript
 *.tsbuildinfo

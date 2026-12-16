@@ -10,7 +10,7 @@ import { ArchivedChatsSection } from './ArchivedChatsSection'
 import { SidebarFooter } from './SidebarFooter'
 import type { SidebarActions, Project, Chat } from './types'
 
-export interface SidebarProps {
+interface SidebarProps {
   projects: Project[]
   chats: Chat[]
   activeChatId: number | null

@@ -14,7 +14,7 @@ export type ModelTier = 'flagship' | 'opus' | 'sonnet' | 'haiku'
 // server-only registry.ts (resolveRequestedModel's defensive backstop) and
 // the 'use client' usePersonas.ts (resolvePersonaModel) both need to
 // recognize a tier string — this file has no I/O, so it's safe for either.
-export const MODEL_TIERS: readonly ModelTier[] = ['flagship', 'opus', 'sonnet', 'haiku']
+const MODEL_TIERS: readonly ModelTier[] = ['flagship', 'opus', 'sonnet', 'haiku']
 
 export function isModelTier(value: string): value is ModelTier {
   return (MODEL_TIERS as readonly string[]).includes(value)

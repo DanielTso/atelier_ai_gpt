@@ -4,7 +4,7 @@ import { getGeminiApiKey, getAnthropicApiKey } from '@/lib/settings';
 import { getModelCapabilities } from '@/lib/models/registry';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-export interface ProviderResult {
+interface ProviderResult {
   model: any;
   tools?: Record<string, any>;
   providerOptions?: Record<string, Record<string, any>>;

@@ -65,7 +65,7 @@ const TOPIC_KEYWORDS: { keywords: string[]; topic: string; personaId: string }[]
  * Detect topics from user message text using keyword matching.
  * Returns suggested persona IDs with confidence scores.
  */
-export function detectTopics(text: string): TopicMatch[] {
+function detectTopics(text: string): TopicMatch[] {
   const lowerText = text.toLowerCase()
   const matches: TopicMatch[] = []
 

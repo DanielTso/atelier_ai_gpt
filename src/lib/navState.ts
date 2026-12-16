@@ -4,7 +4,7 @@
 // scheme is unit-testable and has one source of truth (SaaS-forward: these params
 // map mechanically onto route segments if the app ever adopts them).
 
-export type NavTab = 'projects' | 'artifacts' | 'images'
+type NavTab = 'projects' | 'artifacts' | 'images'
 
 export type NavState =
   | { kind: 'home' }

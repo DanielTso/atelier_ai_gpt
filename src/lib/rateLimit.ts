@@ -15,7 +15,7 @@
 export const LOGIN_MAX_ATTEMPTS = 10
 /** @deprecated Old name from when only failures were counted; use LOGIN_MAX_ATTEMPTS. */
 export const LOGIN_MAX_FAILURES = LOGIN_MAX_ATTEMPTS
-export const LOGIN_WINDOW_MS = 15 * 60 * 1000 // 15 minutes
+const LOGIN_WINDOW_MS = 15 * 60 * 1000 // 15 minutes
 
 type AttemptRecord = { count: number; resetAt: number }
 const attempts = new Map<string, AttemptRecord>()

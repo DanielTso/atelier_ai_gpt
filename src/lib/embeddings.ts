@@ -8,7 +8,7 @@ import { saveMessageEmbedding } from '@/app/actions'
 
 const GEMINI_EMBEDDING_MODEL = 'gemini-embedding-001'
 
-export type EmbeddingProvider = 'gemini' | null
+type EmbeddingProvider = 'gemini' | null
 
 let embeddingModelCache: { result: { available: boolean; provider: EmbeddingProvider }; expiresAt: number } | null = null
 const EMBEDDING_CACHE_TTL = 5 * 60 * 1000 // 5 minutes

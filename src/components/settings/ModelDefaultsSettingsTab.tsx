@@ -4,7 +4,7 @@ import { memo, useState, useEffect } from 'react'
 import { Loader2, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { getSetting, setSettings } from '@/app/actions'
-import { usePersonas, type Persona } from '@/hooks/usePersonas'
+import { usePersonas } from '@/hooks/usePersonas'
 import { cn } from '@/lib/utils'
 import type { Model } from '@/types'
 
@@ -24,7 +24,6 @@ export const ModelDefaultsSettingsTab = memo(function ModelDefaultsSettingsTab({
 
   const {
     personas,
-    customPersonas,
     addPersona,
     deletePersona,
   } = usePersonas()

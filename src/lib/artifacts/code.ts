@@ -13,7 +13,7 @@ export const CODE_LANGUAGES = [
   { id: 'powershell', label: 'PowerShell', ext: 'ps1', shikiLang: 'powershell' },
 ] as const
 
-export type CodeLanguage = (typeof CODE_LANGUAGES)[number]
+type CodeLanguage = (typeof CODE_LANGUAGES)[number]
 export type CodeLanguageId = CodeLanguage['id']
 
 export const CODE_LANGUAGE_IDS = CODE_LANGUAGES.map(l => l.id) as [CodeLanguageId, ...CodeLanguageId[]]

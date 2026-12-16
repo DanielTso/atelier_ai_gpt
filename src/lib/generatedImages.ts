@@ -1,4 +1,4 @@
-export type GeneratedImageOutput = { storagePath: string; url: string; mediaType: string; filename?: string; fileSize?: number }
+type GeneratedImageOutput = { storagePath: string; url: string; mediaType: string; filename?: string; fileSize?: number }
 
 // The generate_image tool surfaces its result as a tool-result part (not a `file` part).
 // Pull the successful outputs so the persistence pipeline can save them and render inline.

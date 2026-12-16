@@ -23,7 +23,7 @@ export interface UseUrlNavSyncOpts {
   setActiveChatId: (id: number | null) => void
 }
 
-export interface UrlNavSync {
+interface UrlNavSync {
   /** Call right before nulling an id that came from a stale deep link (the
    * validation effect in page.tsx) — the resulting URL correction becomes a
    * replaceState instead of a pushState, so history gets no dead entry. */

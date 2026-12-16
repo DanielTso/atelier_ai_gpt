@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest'
+import { formatFileSize } from '@/lib/fileUtils'
 import {
   buildFileMessage,
   parseFileMetadata,
   stripFilePrefix,
   getFileTypeLabel,
-  formatFileSize,
   isImageFile,
   isUnsupportedImage,
   withImageMediaType,

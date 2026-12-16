@@ -133,6 +133,7 @@ const chatListColumns = {
   createdAt: chats.createdAt,
 }
 
+// Kept (no src caller): a project-scoped chat list exercised by the chat/project action tests.
 export async function getChats(projectId: number) {
   return await db.select(chatListColumns).from(chats).where(
     and(eq(chats.projectId, projectId), eq(chats.archived, false))
@@ -370,6 +371,7 @@ export async function getSetting(key: string) {
   return result?.value ?? null
 }
 
+// Kept (no src caller): the bulk sensitive-key filter is covered by the settings-security tests.
 export async function getSettings(keys: string[]) {
   const safeKeys = keys.filter(k => !SENSITIVE_KEYS.has(k))
   if (safeKeys.length === 0) return {}

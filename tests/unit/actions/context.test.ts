@@ -73,7 +73,7 @@ describe('context actions', () => {
   })
 
   it('getMessagesForSummarization returns messages up to cutoff', async () => {
-    const [m1] = await saveMessage(chatId, 'user', 'First')
+    await saveMessage(chatId, 'user', 'First')
     const [m2] = await saveMessage(chatId, 'assistant', 'Second')
     await saveMessage(chatId, 'user', 'Third')
 

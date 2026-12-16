@@ -48,7 +48,7 @@ describe('chat actions', () => {
 
   it('getChats filters by project and excludes archived', async () => {
     const [project] = await createProject('P')
-    const [chat1] = await createChat(project.id, 'Active')
+    await createChat(project.id, 'Active')
     const [chat2] = await createChat(project.id, 'Archived')
     await archiveChat(chat2.id)
 

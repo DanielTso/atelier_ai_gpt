@@ -1,7 +1,7 @@
 import type { ArtifactType, SheetSpec } from './types'
 import type { CodeLanguageId } from './code'
 
-export interface BlankTemplate {
+interface BlankTemplate {
   title: string
   /** Content format — for code artifacts this is the language id (the same
    *  convention the artifacts table uses: type='code', format='python'). */

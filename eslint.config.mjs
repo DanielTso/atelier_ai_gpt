@@ -25,6 +25,8 @@ const eslintConfig = defineConfig([
     // third-party/local files, not part of the app; don't lint them.
     ".agents/**",
     ".superpowers/**",
+    // Per-role scratch tests written by parallel audit agents.
+    "tests/audit-tmp/**",
   ]),
 ]);
 

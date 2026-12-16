@@ -123,7 +123,7 @@ describe('POST /api/summarize', () => {
   it('successfully summarizes messages and updates chat', async () => {
     const [project] = await createProject('P')
     const [chat] = await createChat(project.id, 'Chat')
-    const [m1] = await saveMessage(chat.id, 'user', 'Hello')
+    await saveMessage(chat.id, 'user', 'Hello')
     const [m2] = await saveMessage(chat.id, 'assistant', 'Hi there')
     await saveMessage(chat.id, 'user', 'How are you?')
 

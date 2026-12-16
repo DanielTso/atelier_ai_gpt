@@ -9,7 +9,7 @@ export interface CitationDoc {
   pageCount: number | null
 }
 
-export interface CitationChipProps {
+interface CitationChipProps {
   cite: Citation
   doc?: CitationDoc
   onOpen: (docId: number, target: { page?: number; chunkId?: number }) => void

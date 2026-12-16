@@ -16,7 +16,7 @@ import { isModelTier, tierFamily, type CatalogModel, type ModelCapabilities, typ
  */
 export type RegistrySource = 'live' | 'stale' | 'seed'
 
-export interface ModelRegistry {
+interface ModelRegistry {
   curated: CatalogModel[]
   byId: Map<string, CatalogModel>
   source: RegistrySource
@@ -28,7 +28,7 @@ const EFFORT_LEVELS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
 // entry at all (no key): the seed's first (newest Opus) model.
 const DEFAULT_MODEL_ID = STATIC_SEED[0]?.id ?? 'claude-opus-5-5'
 
-// Mirrors the TTL pattern in src/lib/settings.ts:5-40 — a confirmed live
+// Mirrors the TTL pattern in src/lib/settings.ts — a confirmed live
 // catalog is trusted longer than a degraded (stale or seed) one, so a
 // transient Anthropic outage self-heals within a minute instead of pinning the
 // app to the degraded list for a full 5 minutes.

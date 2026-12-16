@@ -71,7 +71,7 @@ describe('downloadFile', () => {
     const createElementCalls = createElementSpy.mock.calls.filter(call => call[0] === 'a')
     expect(createElementCalls.length).toBeGreaterThan(0)
     const capturedAnchor = createElementSpy.mock.results.find(
-      (result, idx) => createElementSpy.mock.calls[idx]?.[0] === 'a'
+      (_result, idx) => createElementSpy.mock.calls[idx]?.[0] === 'a'
     )?.value as HTMLAnchorElement
 
     // Verify the anchor had the correct download filename and href

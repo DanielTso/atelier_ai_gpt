@@ -40,7 +40,7 @@ export interface Model {
   pricing: ModelPricing
 }
 
-export type DocumentStatus = 'uploading' | 'processing' | 'ready' | 'error'
+type DocumentStatus = 'uploading' | 'processing' | 'ready' | 'error'
 
 /** A document as returned by GET /api/documents (row + signed URLs), as the UI consumes it. */
 export interface DocumentSummary {

@@ -1,4 +1,4 @@
-export interface RagConfig {
+interface RagConfig {
   docThreshold: number
   msgThreshold: number
   topN: number

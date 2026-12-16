@@ -16,7 +16,7 @@ const CONTENT_TYPE: Record<Exclude<ArtifactType, 'code'>, string> = {
 
 export async function renderArtifact(
   type: ArtifactType,
-  title: string,
+  _title: string,
   content: string | SheetSpec[],
   language?: string
 ): Promise<RenderedArtifact> {

@@ -7,7 +7,7 @@
 import { sql } from 'drizzle-orm'
 import { db } from '@/db'
 
-export interface KeywordChunk {
+interface KeywordChunk {
   content: string
   chunkId: number
   documentId: number

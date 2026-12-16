@@ -24,32 +24,6 @@ export function MessageSkeleton({ align = 'left' }: { align?: 'left' | 'right' }
   )
 }
 
-export function ChatListSkeleton() {
-  return (
-    <div className="space-y-2">
-      {[1, 2, 3, 4].map((i) => (
-        <div key={i} className="flex items-center gap-2 p-2">
-          <Shimmer className="h-3 w-3" />
-          <Shimmer className="h-4 flex-1" />
-        </div>
-      ))}
-    </div>
-  )
-}
-
-export function ProjectListSkeleton() {
-  return (
-    <div className="space-y-2">
-      {[1, 2, 3].map((i) => (
-        <div key={i} className="flex items-center gap-2 p-2">
-          <Shimmer className="h-4 w-4" />
-          <Shimmer className="h-4 flex-1" />
-        </div>
-      ))}
-    </div>
-  )
-}
-
 /** Artifacts gallery loading state — holds the real grid layout so content lands in place. */
 export function GalleryGridSkeleton({ count = 6 }: { count?: number }) {
   return (
