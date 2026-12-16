@@ -23,7 +23,7 @@ Copy `.env.example` to `.env.local` and fill it in — it lists every variable w
 
 **Storage access model:** bucket is **private**. `SUPABASE_SERVICE_ROLE_KEY` (server-only, never sent to client) creates signed upload tokens and mints signed download URLs. The browser uses `NEXT_PUBLIC_SUPABASE_ANON_KEY` only to `uploadToSignedUrl` — it never has broad storage access.
 
-The two AI keys can also be configured at runtime via the **Settings dialog → API Keys tab** (stored in the `settings` table). DB values take priority over `.env.local`.
+The three keys (Anthropic, Gemini, Tavily) can also be configured at runtime via the **Settings dialog → API Keys tab** (stored in the `settings` table). DB values take priority over `.env.local`.
 
 **Note:** `.env*.local` files are gitignored. Never commit secrets.
 
@@ -42,11 +42,11 @@ The app uses two AI providers with a clear split — **Claude is the brain, Gemi
 
 ### Security
 
-`getSetting()` and `getSettings()` server actions block the sensitive `gemini-api-key`, `anthropic-api-key`, and `tavily-api-key` from being read by client code (`SENSITIVE_KEYS`). Keys are only accessed server-side via `src/lib/settings.ts` (`getGeminiApiKey()`, `getAnthropicApiKey()`, `getTavilyApiKey()`). The `getApiKeyStatus()` server action returns booleans only (`{ gemini, anthropic, tavily }`, configured / not) so the API Keys UI can show status without exposing values. All POST API routes validate request bodies with Zod schemas; error responses are sanitized via `apiError()` helper (no raw error messages to clients). `POST /api/auth` (the access-gate login) is throttled by a best-effort in-memory login limiter (`src/lib/rateLimit.ts` — 10 attempts / 15-min window per IP, reserved synchronously before any await so a parallel burst cannot slip past, keyed on the rightmost `X-Forwarded-For` hop); it slows online password guessing but is per-instance, not distributed (add a Vercel WAF rule on `POST /api/auth` for a hard guarantee). The proxy exempts `/login` for GET/HEAD only, and in production refuses to run the gate without `AUTH_SECRET` (503 on every path).
+`getSetting()` and `getSettings()` server actions block the sensitive `gemini-api-key`, `anthropic-api-key`, and `tavily-api-key` from being read by client code (`SENSITIVE_KEYS`). Keys are only accessed server-side via `src/lib/settings.ts` (`getGeminiApiKey()`, `getAnthropicApiKey()`, `getTavilyApiKey()`). The `getApiKeyStatus()` server action returns booleans only (`{ gemini, anthropic, tavily }`, configured / not) so the API Keys UI can show status without exposing values. All POST API routes validate request bodies with Zod schemas (the one exception is the multipart branch of `POST /api/extract`, which parses `formData` and checks the file with `validateUploadedFile`; its JSON branch uses `extractRequestSchema`); error responses are sanitized via `apiError()` helper (no raw error messages to clients). `POST /api/auth` (the access-gate login) is throttled by a best-effort in-memory login limiter (`src/lib/rateLimit.ts` — 10 attempts / 15-min window per IP, reserved synchronously before any await so a parallel burst cannot slip past, keyed on the rightmost `X-Forwarded-For` hop); it slows online password guessing but is per-instance, not distributed (add a Vercel WAF rule on `POST /api/auth` for a hard guarantee). The proxy exempts `/login` for GET/HEAD only, and in production refuses to run the gate without `AUTH_SECRET` (503 on every path).
 
 **Database exposure model:** every `public` table has row-level security enabled with zero policies (migration `0020` — declared in `schema.ts` via `.enableRLS()`, no longer a dashboard-only setting) and `anon`/`authenticated` hold no table grants (`0021`), so the browser-shipped `NEXT_PUBLIC_SUPABASE_ANON_KEY` cannot read or write app tables through PostgREST. The app itself is unaffected: it connects as the table-owning `postgres` role, which bypasses RLS.
 
-**Security headers (`next.config.ts`, built in `src/lib/securityHeaders.ts`):** the CSP keeps `'unsafe-inline'` (the Next 16 Turbopack nonce pipeline was attempted and found broken — see the inline comment). `connect-src` is `'self'` plus the Supabase origin with no blanket `https:`, so HTML artifacts cannot exfiltrate (`https:` only as the fallback when the Supabase URL is unset). `X-Frame-Options: SAMEORIGIN` + `frame-ancestors 'self'` are relaxed from `DENY` so the app can frame its own same-origin PDF proxy at `/api/artifacts/:id/raw`; cross-origin framing is still blocked. Note: Next's header `source` cannot negative-lookahead-exclude a path (that's the middleware matcher) — vary a header by relaxing the global value or setting it in the route handler.
+**Security headers (`next.config.ts`, built in `src/lib/securityHeaders.ts`):** the CSP keeps `'unsafe-inline'` (the Next 16 Turbopack nonce pipeline was attempted and found broken — see the inline comment). `connect-src` is `'self'` plus the Supabase origin with no blanket `https:`, so HTML artifacts cannot exfiltrate (`https:` only as the fallback when the Supabase URL is unset). `X-Frame-Options: SAMEORIGIN` + `frame-ancestors 'self'` are relaxed from `DENY` so the app can frame its own same-origin PDF proxy at `/api/artifacts/:id/raw`; cross-origin framing is still blocked. `object-src 'self'` (not `'none'`) because Chromium's PDF viewer treats an iframed PDF as plugin content governed by the embedder's `object-src`; `img-src` allows `data:`/`blob:`, the Supabase origin and `https://i.ytimg.com` (click-out video thumbnail cards in HTML artifacts); `frame-src` is `'self'` plus the Supabase origin. The other headers are `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, HSTS (2 years, preload), `X-DNS-Prefetch-Control: off` and a `Permissions-Policy` that turns camera, microphone and geolocation off. Note: Next's header `source` cannot negative-lookahead-exclude a path (that's the middleware matcher) — vary a header by relaxing the global value or setting it in the route handler.
 
 ## Architecture Overview
 
@@ -68,6 +68,7 @@ These sections were moved out of this file word for word so they load only when 
 
 | Working on… | Read first |
 |---|---|
+| How the pieces connect — browser, gate, routes, Supabase, Anthropic, Gemini, Tavily (Mermaid diagram) | [docs/architecture/overview.md](docs/architecture/overview.md) |
 | API routes, upload/ingest flows, client ↔ server data flow | [docs/architecture/data-flow.md](docs/architecture/data-flow.md) |
 | Finding where something lives (`src/` tour: components, hooks, `src/lib/*`) | [docs/architecture/source-map.md](docs/architecture/source-map.md) |
 | RAG: retrieval, hybrid search, `read_document`, citations/grounding, vision extraction | [docs/architecture/rag-pipeline.md](docs/architecture/rag-pipeline.md) |
@@ -81,7 +82,7 @@ Five layers, in order (all degrade gracefully if providers are unavailable): sys
 
 Full reference — retrieval stages and env knobs, whole-document `read_document` mode, grounded & cited answers, vision/hybrid extraction: [docs/architecture/rag-pipeline.md](docs/architecture/rag-pipeline.md).
 
-⚠️ **Tailwind scanner gotcha (can BREAK cold builds):** a literal citation marker (the bracketed `cite:` form followed by digits) in a scanned source file becomes an arbitrary-property CSS candidate. `globals.css` has `@source not` exclusions (tests/, docs/, e2e/, `src/app/api`, `citations.ts`, `documents/tool.ts`, and this file); never write literal markers in other scanned files (describe, don't exemplify) and keep gate builds cold (`rm -rf .next`).
+⚠️ **Tailwind scanner gotcha (can BREAK cold builds):** a literal citation marker (the bracketed `cite:` form followed by digits) in a scanned source file becomes an arbitrary-property CSS candidate. `globals.css` has `@source not` exclusions (tests/, docs/, e2e/, `src/app/api`, `citations.ts`, `documents/tool.ts`, this file, and `CHANGELOG.md`) — so `README.md`, `PLAN.md` and every other root file are scanned; never write literal markers in other scanned files (describe, don't exemplify) and keep gate builds cold (`rm -rf .next`).
 
 ### State Management
 
@@ -97,10 +98,10 @@ Tailwind CSS v4, **warm-minimal palette** (re-theme of 2026-06-25, v4.30.0 — "
 
 Brand tokens live in [src/app/globals.css](src/app/globals.css). **Token names are preserved from the old system; values are warm** (the cool names `--brand-navy` / `--brand-steel-blue` are intentionally repurposed to warm values — no component uses `bg-navy`/`bg-steel-blue` directly):
 
-- **Tokens:** swatch values and semantic token definitions live in `globals.css`. Prefer the semantic tokens in components (terracotta `bg-primary` is the CTA colour; dark mode overrides surfaces directly); the direct brand utilities (`text-ink`, `bg-warm-sand`, `text-stone-sage`, `text-success`, `text-warning`) are rare.
+- **Tokens:** swatch values and semantic token definitions live in `globals.css`. Prefer the semantic tokens in components (terracotta `bg-primary` is the CTA colour; dark mode overrides surfaces directly); the direct brand utilities (`text-ink`, `bg-warm-sand`, `text-stone-sage`, `text-success`, `text-warning`) are rare (in use today: `text-success` ×5, `bg-warm-sand` ×1, `text-stone-sage` ×1, `text-warning` ×1; `text-ink` has no uses).
 - **Typography:** **Fraunces** (variable serif via `next/font/google`, exposed as `--font-serif`) on **display headings only** — the home hero greeting and the top-level view titles (Artifacts/Projects/project name). Body & UI stay **Geist Sans**; code stays **Geist Mono**. Apply with the `font-serif` utility; do not put serif on body text.
 
-**Surfaces.** The legacy `.glass-panel` class is retained (16 consumers across dialogs/menus/sidebar) but **redefined** as a light modular card: Pure Surface bg, Muted Line border, soft layered shadow. Dark mode uses an elevated Ink variant. There is **no backdrop-blur, no bg/60 opacity, no dark translucent glass** anywhere in the system.
+**Surfaces.** The legacy `.glass-panel` class is retained (26 lines across 22 `.tsx` files — dialogs, menus, sidebar, pages) but **redefined** as a light modular card: Pure Surface bg, Muted Line border, soft layered shadow. Dark mode uses an elevated Ink variant. `.glass-panel` itself has **no backdrop-blur and no dark translucent glass**; the only `backdrop-blur-sm` uses are 11 overlay/scrim sites (the dialog overlays, `CommandPalette`, `Lightbox`, and the `ChatInputArea` drop-zone overlay).
 
 **Styling guidance** (brand guide — preferences, not hard rules): **prefer the semantic tokens** for surfaces, borders, hover, and text (`bg-card`/`bg-muted`/`bg-accent`, `border-border`, `hover:bg-accent`, `text-muted-foreground`) — they adapt to the warm palette and dark mode, whereas a raw `bg-white/X`·`bg-black/X` wash doesn't. **Opacity utilities are allowed where they're genuinely the right tool** — intentional scrims/overlays (modal & lightbox backdrops use `bg-black/60`–`/80`), gradients, and one-off effects. Avoid blue→purple gradient text/CTAs and oversaturated multi-accent gradients (off-brand for the warm palette).
 
@@ -115,7 +116,7 @@ Centralized in `src/lib/providers.ts` via `createProvider(modelName, effort?)`, 
 - **other `gemini-*` → internal Gemini text** (utility tasks + the embedding plumbing) — a plain model, no tools (no Google Search grounding; this branch returns `{ model }` only).
 - **anything else → throws** `Unknown model provider`.
 
-Embeddings always run on Gemini (`gemini-embedding-001`) regardless of chat model — Anthropic has no embeddings API. Sources stream as `source-url` parts and render as link chips (Claude web search emits them). All POST routes validate request bodies with Zod schemas (`src/lib/validation.ts`) — the `model` field is a **shape guard only** (`z.string().min(1).max(64).regex(...)`), not an allow-list; the real allow-list is the live registry (see below), which degrades an unknown/stale id instead of 400ing.
+Embeddings always run on Gemini (`gemini-embedding-001`) regardless of chat model — Anthropic has no embeddings API. Sources stream as `source-url` parts and render as link chips (Claude web search emits them). POST routes validate request bodies with Zod schemas (`src/lib/validation.ts`; exception: the multipart branch of `POST /api/extract`) — the `model` field is a **shape guard only** (`z.string().min(1).max(64).regex(...)`), not an allow-list; the real allow-list is the live registry (see below), which degrades an unknown/stale id instead of 400ing.
 
 ### Model Registry & Cost Visibility
 
@@ -134,8 +135,8 @@ Model ids, pricing, effort capabilities and persona tiers come from the live reg
 Image input (`FileUIPart`), document surfaces, chat-attachment persistence, Nano Banana 2 image output, and Claude-generated artifacts (`generate_artifact`, `ArtifactWorkspace`) are documented in [docs/architecture/multimodal-artifacts.md](docs/architecture/multimodal-artifacts.md). Rules that apply even to small edits:
 
 - **Chat attachments are dual-write / dual-read:** a `message_attachments` row carries `storage_path` (Storage configured) or a base64 `data_url` (fallback) — one or the other; keep both paths working.
-- **PDF previews iframe the same-origin proxy** `/api/artifacts/:id/raw`, never the cross-origin Supabase signed URL (browsers block it).
-- **HTML artifact previews stay sandboxed** (`<iframe srcDoc>` with `sandbox="allow-scripts"`, no same-origin).
+- **PDF previews iframe the same-origin proxy** `/api/artifacts/:id/raw` (`ArtifactPreview`), not the cross-origin Supabase signed URL (browsers increasingly block it). Known exceptions that still iframe a signed URL: `ArtifactThumbnail` (the gallery card) and `DocumentPreviewDialog`.
+- **HTML artifact previews stay sandboxed** (`<iframe srcDoc>` with `sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"` — popups so a page's links open in a new tab on click; never `allow-same-origin`).
 
 ## AI SDK v6 Gotchas
 
@@ -169,7 +170,7 @@ Config: `vitest.config.ts`. Tests in `tests/`. Node environment by default; hook
 Config: `playwright.config.ts`. Tests in `e2e/`. Chromium only. Auto-starts dev server.
 
 **Key behaviors:**
-- Textarea is always enabled — sending a message auto-creates a standalone quick chat
+- The textarea is enabled while idle (`disabled={isLoading}` in `ChatInputArea`, so it is disabled while a reply streams) — sending a message with no active chat auto-creates a standalone quick chat
 - Command palette opens with `Control+k` (not `Meta+k` on Linux)
 - `CommandPalette` renders a plain `div`, not `dialog` — locate by content
 
@@ -183,7 +184,7 @@ Workflow: `.github/workflows/ci.yml` (push to `master` and PRs; lint → typeche
 
 ## Chat Logs
 
-Session logs in `docs/chatlog-*.md`. Update before compacting context or ending long sessions.
+Per-session state now lives in the dated `docs/SESSION_HANDOFF_<date>.md` files (see the top of this file); write or update the newest one before compacting context or ending a long session. The older `docs/chatlog-*.md` logs are historical (the newest is 2026-11-18) and are no longer the convention.
 
 ## Unattended phase runs
 

@@ -3,7 +3,7 @@
 ## Tech Stack
 - **Framework:** Next.js 16 (App Router, Fluid Compute / Node)
 - **Language:** TypeScript (strict)
-- **Styling:** Tailwind CSS v4 (Atelier Technologies brand system, light-first)
+- **Styling:** Tailwind CSS v4 (warm-minimal palette since v4.30.0, light-first)
 - **Icons:** Lucide React
 - **AI Integration:** Vercel AI SDK v6 — Anthropic Claude (chat brain) + Google Gemini (image gen, embeddings, housekeeping, vision)
 - **Database:** Supabase Postgres + pgvector (HNSW) via `drizzle-orm/postgres-js` (pooled runtime / direct migrations)
@@ -12,7 +12,7 @@
 - **Deployment:** Vercel (Fluid Compute) + Supabase
 - **CI:** GitHub Actions (lint → build → vitest → drizzle migrate → playwright)
 
-> **Note:** the phase checklist below is the original v1 UI/feature build (historical). The current multi-phase program (A: Claude provider · B/B2: Supabase + RAG · C: vision extraction + Storage · D: artifacts) is tracked in [CHANGELOG.md](./CHANGELOG.md) and [docs/SESSION_HANDOFF.md](./docs/SESSION_HANDOFF.md).
+> **Note:** the phase checklist below is the original v1 UI/feature build (historical). The current multi-phase program (A: Claude provider · B/B2: Supabase + RAG · C: vision extraction + Storage · D: artifacts) is tracked in [CHANGELOG.md](./CHANGELOG.md) and the latest dated handoff, [docs/SESSION_HANDOFF_2026-11-20.md](./docs/SESSION_HANDOFF_2026-11-20.md).
 
 ## Phases
 
@@ -118,4 +118,4 @@
 - [x] **Test:** All 105 Vitest + 8 Playwright tests pass in CI.
 
 ## Status
-Original v1 phases complete; the A→D program (v4.6.0) is now in production. Production deployed at [atelier-ai-app.vercel.app](https://atelier-ai-app.vercel.app) (also `atelier-ai-studio.vercel.app`). See [CHANGELOG.md](./CHANGELOG.md) and [docs/SESSION_HANDOFF.md](./docs/SESSION_HANDOFF.md).
+Original v1 phases complete; the A→D program (v4.6.0) is now in production. Production deployed at [atelier-ai-app.vercel.app](https://atelier-ai-app.vercel.app) (also `atelier-ai-studio.vercel.app`). See [CHANGELOG.md](./CHANGELOG.md) and [docs/SESSION_HANDOFF_2026-11-20.md](./docs/SESSION_HANDOFF_2026-11-20.md).
