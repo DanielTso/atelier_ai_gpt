@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [4.58.0] - 2026-12-16 — Audit remediation Phase D: docs and dead-code cleanup
 
 Audit remediation, Phase D (docs and dead-code cleanup, tasks D1-D3); no change to application behaviour. Plan: `docs/plans/2026-11-12-audit-remediation.md`.
 
@@ -31,7 +31,7 @@ Audit remediation, Phase D (docs and dead-code cleanup, tasks D1-D3); no change 
 
 - Two end-to-end locators (`e2e/chat-flow.spec.ts`, `e2e/project-management.spec.ts`) are now role-based; they were checked by typecheck and reading only, and CI runs them at the next push.
 - `tests/hooks/page-message-actions.test.tsx` gets a file-wide 5 s async lookup timeout to stop its load-dependent flake (two clean full runs so far).
-- Phase gate on `32d887e`: typecheck 0 errors, lint 0 errors / 15 warnings, cold build passes, 179 test files / 1819 tests, 0 failed.
+- Gate (phase gate on `32d887e`, repeated before the release on `5d03637`): typecheck 0 errors, lint 0 errors / 15 warnings, cold build passes, 179 test files / 1819 tests, 0 failed.
 
 ## [4.57.0] - 2026-12-16 — Phase loop harness
 
