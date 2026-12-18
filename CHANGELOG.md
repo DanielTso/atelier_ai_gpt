@@ -2,9 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased] — Follow-ups to v4.59.0
+## [4.59.1] - 2026-12-18 — Follow-ups to v4.59.0
 
-Closes the three follow-ups that v4.59.0 recorded and did not fix, and brings the `chat-turn-persistence` formal check in line with the code. Six code, test and skill commits after v4.59.0 (`8040238..7d2b967`), plus this docs commit; committed locally and not yet released. No migration, no route response changed.
+Closes the three follow-ups that v4.59.0 recorded and did not fix, and brings the `chat-turn-persistence` formal check in line with the code. Six code, test and skill commits after v4.59.0 (`8040238..7d2b967`), then a docs commit (`2eb1096`) and the release commit. No migration, no route response changed. Each unit was reviewed by the round's driver before it was committed; the range was not scanned by `claude-security`. Gate on `2eb1096`: typecheck 0 errors, lint 0 errors / 13 warnings, cold build passes, 201 test files / 2345 tests, 0 failed.
 
 ### Changed
 
