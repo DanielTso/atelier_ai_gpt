@@ -2,9 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased] — Second follow-up round after v4.59.1
+## [4.59.2] - 2026-12-18 — Second follow-up round after v4.59.1
 
-Closes the five follow-ups that v4.59.1 still recorded and did not fix, and rewords the composer's message-index badge. Seven commits after v4.59.1 (`b1c74ab..b27a22e`). No migration. No route response changed, except that a malformed `chatId` sent to `/api/chat`, `/api/summarize` or `/api/embed` is now a `400` at the route instead of a `500` from inside `getChatWithContext`. Each unit was reviewed by the round's driver before it was committed; the range was not scanned by `claude-security`. The gate has not been run on this range.
+Closes the five follow-ups that v4.59.1 still recorded and did not fix, and rewords the composer's message-index badge. Seven commits after v4.59.1 (`b1c74ab..b27a22e`). No migration. No route response changed, except that a malformed `chatId` sent to `/api/chat`, `/api/summarize` or `/api/embed` is now a `400` at the route instead of a `500` from inside `getChatWithContext`. Each unit was reviewed by the round's driver before it was committed; the range was not scanned by `claude-security`. The `chat-turn-persistence` formal check gives all 14 configurations their expected results on the released code, and its replay on the real recorder exits 0. Gate on `0bd5283`: typecheck 0 errors, lint 0 errors / 10 warnings, cold build passes, 202 test files / 2497 tests, 0 failed.
 
 ### Changed
 
