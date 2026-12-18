@@ -80,6 +80,7 @@ export async function getProjectFileCounts(): Promise<Record<number, number>> {
 // validates upstream).
 const MAX_NAME_LEN = 200
 const MAX_MESSAGE_LEN = 200_000
+// Keep in sync with the messages_role_chk CHECK in src/db/schema.ts (migration 0025).
 const VALID_MESSAGE_ROLES = new Set(['user', 'assistant', 'system'])
 
 export async function createProject(name: string) {
@@ -1117,30 +1118,52 @@ export async function getArtifactVersions(artifactId: number) {
   })))
 }
 
+// A Postgres unique violation, whether thrown by the driver or wrapped (with
+// the driver's error as `cause`) by Drizzle.
+function isUniqueViolation(e: unknown): boolean {
+  for (let err = e; err && typeof err === 'object'; err = (err as { cause?: unknown }).cause) {
+    if ((err as { code?: unknown }).code === '23505') return true
+  }
+  return false
+}
+
+const ARTIFACT_VERSION_ATTEMPTS = 3
+
 /**
  * Append a new artifact version (edit/regenerate) atomically: insert the version
  * row and point the artifact at it (denormalized current fields + bumped version).
  * The new binary is rendered/uploaded by the caller; `storagePath` is its path.
+ *
+ * Two saves racing can both read version N (audit X10). The unique
+ * (artifact_id, version) index (migration 0025) refuses the second N+1, and the
+ * losing save is retried as a whole, reading the newest version again, up to
+ * three attempts in all; any other error, or a third conflict, is thrown.
  */
 export async function addArtifactVersion(artifactId: number, data: {
   type: string; title: string; format: string | null; content: string | null; storagePath: string
 }) {
-  return await db.transaction(async (tx) => {
-    const [latest] = await tx.select({ v: artifactVersions.version }).from(artifactVersions)
-      .where(eq(artifactVersions.artifactId, artifactId))
-      .orderBy(desc(artifactVersions.version))
-      .limit(1)
-    const nextVersion = (latest?.v ?? 0) + 1
-    await tx.insert(artifactVersions).values({
-      artifactId, version: nextVersion, type: data.type, title: data.title,
-      format: data.format, content: data.content, storagePath: data.storagePath,
-    })
-    await tx.update(artifacts).set({
-      type: data.type, title: data.title, format: data.format, content: data.content,
-      storagePath: data.storagePath, currentVersion: nextVersion,
-    }).where(eq(artifacts.id, artifactId))
-    return { version: nextVersion }
-  })
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await db.transaction(async (tx) => {
+        const [latest] = await tx.select({ v: artifactVersions.version }).from(artifactVersions)
+          .where(eq(artifactVersions.artifactId, artifactId))
+          .orderBy(desc(artifactVersions.version))
+          .limit(1)
+        const nextVersion = (latest?.v ?? 0) + 1
+        await tx.insert(artifactVersions).values({
+          artifactId, version: nextVersion, type: data.type, title: data.title,
+          format: data.format, content: data.content, storagePath: data.storagePath,
+        })
+        await tx.update(artifacts).set({
+          type: data.type, title: data.title, format: data.format, content: data.content,
+          storagePath: data.storagePath, currentVersion: nextVersion,
+        }).where(eq(artifacts.id, artifactId))
+        return { version: nextVersion }
+      })
+    } catch (e) {
+      if (attempt >= ARTIFACT_VERSION_ATTEMPTS || !isUniqueViolation(e)) throw e
+    }
+  }
 }
 
 /** Restore an existing version as current (no new row; just re-point the artifact). */

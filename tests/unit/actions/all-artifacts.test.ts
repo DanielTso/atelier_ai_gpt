@@ -87,3 +87,74 @@ describe('getAllArtifacts', () => {
     expect(summary.downloadUrl).toBe('signed:a/1.docx')
   })
 })
+
+// Audit X10: addArtifactVersion read the newest version, then inserted newest+1.
+// Two saves racing (edit + regenerate, two tabs) both read N and both wrote N+1.
+// Migration 0025 makes (artifact_id, version) unique, and the action retries a
+// save that lost the race, reading the newest version again each time.
+describe('addArtifactVersion under a concurrent save', () => {
+  beforeEach(async () => { await createTestDb() })
+
+  // The first `staleAttempts` transactions see the version the artifact had
+  // before the competing save committed, as a save that read just before it would.
+  function readStaleVersion(staleAttempts: number, staleVersion: number) {
+    const realTransaction = testDb.transaction.bind(testDb)
+    let attempts = 0
+    const spy = vi.spyOn(testDb, 'transaction').mockImplementation(((fn: Parameters<typeof realTransaction>[0]) => {
+      attempts++
+      const stale = attempts <= staleAttempts
+      return realTransaction(async (tx) => {
+        if (stale) {
+          const chain = { from: () => chain, where: () => chain, orderBy: () => chain, limit: async () => [{ v: staleVersion }] }
+          Object.assign(tx, { select: () => chain })
+        }
+        return fn(tx)
+      })
+    }) as never)
+    return { spy, attempts: () => attempts }
+  }
+
+  async function artifactWithCompetingV2() {
+    const { createProject, createChat, createArtifact } = await import('@/app/actions')
+    const { artifacts, artifactVersions } = await import('@/db/schema')
+    const { eq } = await import('drizzle-orm')
+    const [p] = await createProject('P')
+    const [c] = await createChat(p.id, 'C')
+    const [row] = await createArtifact({ chatId: c.id, projectId: p.id, type: 'docx', title: 'Doc', storagePath: 'a/1.docx', format: 'markdown', content: '# v1' })
+    // The competing save, already committed.
+    await testDb.insert(artifactVersions).values({ artifactId: row.id, version: 2, type: 'docx', title: 'Doc', format: 'markdown', content: '# theirs', storagePath: 'a/theirs.docx' })
+    await testDb.update(artifacts).set({ currentVersion: 2, content: '# theirs', storagePath: 'a/theirs.docx' }).where(eq(artifacts.id, row.id))
+    return { artifactId: row.id, chatId: c.id }
+  }
+
+  it('a save that read a stale version is retried as the next version, keeping both', async () => {
+    const { addArtifactVersion, getArtifactVersions, getChatArtifacts } = await import('@/app/actions')
+    const { artifactId, chatId } = await artifactWithCompetingV2()
+    const stale = readStaleVersion(1, 1)
+    try {
+      const res = await addArtifactVersion(artifactId, { type: 'docx', title: 'Doc', format: 'markdown', content: '# mine', storagePath: 'a/mine.docx' })
+      expect(res.version).toBe(3)
+      expect(stale.attempts()).toBe(2)
+    } finally {
+      stale.spy.mockRestore()
+    }
+    const versions = await getArtifactVersions(artifactId)
+    expect(versions.map(v => [v.version, v.content])).toEqual([[3, '# mine'], [2, '# theirs'], [1, '# v1']])
+    const [current] = await getChatArtifacts(chatId)
+    expect(current).toMatchObject({ version: 3, content: '# mine' })
+  })
+
+  it('gives up after three conflicting attempts, writing nothing', async () => {
+    const { addArtifactVersion, getArtifactVersions } = await import('@/app/actions')
+    const { artifactId } = await artifactWithCompetingV2()
+    const stale = readStaleVersion(Infinity, 1)
+    try {
+      await expect(addArtifactVersion(artifactId, { type: 'docx', title: 'Doc', format: 'markdown', content: '# mine', storagePath: 'a/mine.docx' }))
+        .rejects.toThrow()
+      expect(stale.attempts()).toBe(3)
+    } finally {
+      stale.spy.mockRestore()
+    }
+    expect((await getArtifactVersions(artifactId)).map(v => v.version)).toEqual([2, 1])
+  })
+})

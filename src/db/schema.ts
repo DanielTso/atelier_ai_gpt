@@ -40,6 +40,9 @@ export const messages = pgTable('messages', {
 }, (table) => [
   index('idx_messages_chat_id').on(table.chatId),
   index('idx_messages_created_at').on(table.createdAt),
+  // Prior audit D4 (migration 0025): the roles saveMessage allows. Keep in sync
+  // with VALID_MESSAGE_ROLES in src/app/actions.ts.
+  check('messages_role_chk', sql`${table.role} in ('user', 'assistant', 'system')`),
 ]).enableRLS();
 
 export const settings = pgTable('settings', {
@@ -85,6 +88,10 @@ export const documents = pgTable('documents', {
   createdAt: createdAt(),
 }, (table) => [
   index('idx_documents_project_id').on(table.projectId),
+  // Prior audit D4 (migration 0025): the document lifecycle's four states. A
+  // stray value (e.g. 'Ready') would drop the row from the chat route's
+  // ready-document filter and from the stale-processing reaper.
+  check('documents_status_chk', sql`${table.status} in ('uploading', 'processing', 'ready', 'error')`),
 ]).enableRLS();
 
 // Superseded document revisions — files retained for an audit trail; no chunks
@@ -119,9 +126,10 @@ export const documentChunks = pgTable('document_chunks', {
   pageEnd: integer('page_end'),
   createdAt: createdAt(),
 }, (table) => [
-  index('idx_chunks_document_id').on(table.documentId),
   // One row per chunk position (audit D2): a second ingest of the same document
   // can no longer add a duplicate chunk set. Migration 0022 de-duplicates first.
+  // Its leading column serves every document_id lookup, so the old single-column
+  // idx_chunks_document_id was dropped (migration 0025).
   uniqueIndex('uq_chunks_document_chunk').on(table.documentId, table.chunkIndex),
   index('idx_chunks_project_id').on(table.projectId),
   index('idx_chunks_vector').using('hnsw', table.embedding.op('vector_cosine_ops')),
@@ -165,6 +173,10 @@ export const artifactVersions = pgTable('artifact_versions', {
   createdAt: createdAt(),
 }, (table) => [
   index('idx_artifact_versions_artifact_id').on(table.artifactId),
+  // One row per version number (audit X10): two saves racing can no longer both
+  // write version N+1; addArtifactVersion retries the one that loses. Migration
+  // 0025 renumbers existing duplicates first.
+  uniqueIndex('uq_artifact_versions_artifact_version').on(table.artifactId, table.version),
 ]).enableRLS();
 
 export const personaUsage = pgTable('persona_usage', {
