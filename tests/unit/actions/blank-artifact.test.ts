@@ -33,6 +33,13 @@ describe('createBlankArtifact', () => {
     expect(standalone.some(c => c.id === chatId)).toBe(true)
   })
 
+  // U16: the client adds the host chat to its lists from this, without a reload.
+  it('returns the host chat row', async () => {
+    const a = await import('@/app/actions')
+    const { chatId, chat } = await a.createBlankArtifact('html')
+    expect(chat).toMatchObject({ id: chatId, projectId: null, title: 'Untitled HTML artifact', archived: false })
+  })
+
   it('surfaces it in getAllArtifacts with editedAt + chatTitle', async () => {
     const a = await import('@/app/actions')
     const { artifactId } = await a.createBlankArtifact('docx')

@@ -1361,7 +1361,12 @@ export async function getAllArtifacts(limit = 60) {
 
 // New-artifact authoring: create a standalone host chat (chat_id is NOT NULL) + a blank
 // template artifact (v1), opened in the workspace editor by the client.
-export async function createBlankArtifact(type: ArtifactType): Promise<{ artifactId: number; chatId: number }> {
+export async function createBlankArtifact(type: ArtifactType): Promise<{
+  artifactId: number
+  chatId: number
+  /** The host chat, so the client can list it without reloading its chats (U16). */
+  chat: { id: number; projectId: number | null; title: string; archived: boolean | null }
+}> {
   if (!isStorageConfigured()) throw new Error('File storage is not configured.')
   const tpl = blankArtifactTemplate(type)
   const renderContent: string | SheetSpec[] =
@@ -1380,7 +1385,11 @@ export async function createBlankArtifact(type: ArtifactType): Promise<{ artifac
       storagePath: path, status: 'ready', format: tpl.format, content: tpl.content,
     })
     if (!art) throw new Error('Failed to persist artifact')
-    return { artifactId: art.id, chatId: chat.id }
+    return {
+      artifactId: art.id,
+      chatId: chat.id,
+      chat: { id: chat.id, projectId: chat.projectId, title: chat.title, archived: chat.archived },
+    }
   } catch (e) {
     // Roll back so a failed create leaves no orphan host chat or storage object.
     if (path) await removeObjects([path]).catch(() => {})

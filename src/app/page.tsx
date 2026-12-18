@@ -53,6 +53,7 @@ import { useChatPersistence, type FinishedTurn, type StartedTurn } from "@/hooks
 import { useChatSessions, type TurnFinish, type TurnStart } from "@/hooks/useChatSessions"
 import { useUrlNavSync } from "@/hooks/useUrlNavSync"
 import { useAttachmentUrlRefresh, rememberAttachmentUrls } from "@/hooks/useAttachmentUrlRefresh"
+import { useProjectDocuments } from "@/hooks/useProjectDocuments"
 import { findChatById, isStaleChatId, moveChatInLists, moveRestoredChat, removeProjectChats, type LoadedFlags } from "@/lib/chatLookup"
 
 // Types matching DB schema roughly
@@ -151,9 +152,7 @@ export default function Home() {
   const [artifacts, setArtifacts] = useState<ArtifactSummary[]>([])
   const [activeArtifactId, setActiveArtifactId] = useState<number | null>(null)
 
-  // Project documents for the active chat's project — feeds citation-chip
-  // resolution (documentsById) and the citation-preview dialog.
-  const [projectDocuments, setProjectDocuments] = useState<DocumentSummary[]>([])
+  // The citation-preview dialog (opened from a citation chip in a reply).
   const [citationDoc, setCitationDoc] = useState<DocumentSummary | null>(null)
   const [citationTarget, setCitationTarget] = useState<{ page?: number; chunkId?: number } | undefined>(undefined)
 
@@ -176,31 +175,6 @@ export default function Home() {
     ? projects.find(p => p.id === currentChat.projectId)?.name ?? null
     : null
   const currentChatProjectId = currentChat?.projectId ?? null
-
-  // Fetch the active chat's project documents so citation chips can resolve a
-  // docId → filename/pageCount and the citation-preview dialog has the full row.
-  useEffect(() => {
-    if (!currentChatProjectId) { setProjectDocuments([]); return }
-    let cancelled = false
-    fetch(`/api/documents?projectId=${currentChatProjectId}`)
-      .then(r => (r.ok ? r.json() : null))
-      .then(d => { if (!cancelled && d?.documents) setProjectDocuments(d.documents) })
-      .catch(() => {})
-    return () => { cancelled = true }
-  }, [currentChatProjectId])
-
-  const documentsById = useMemo<DocumentsById>(() => {
-    const map: DocumentsById = new Map()
-    for (const d of projectDocuments) map.set(d.id, { filename: d.filename, pageCount: d.pageCount ?? null })
-    return map
-  }, [projectDocuments])
-
-  const handleOpenCitation = useCallback((docId: number, target: { page?: number; chunkId?: number }) => {
-    const doc = projectDocuments.find(d => d.id === docId)
-    if (!doc) return
-    setCitationTarget(target)
-    setCitationDoc(doc)
-  }, [projectDocuments])
 
   // Browser back/forward + deep links: mirror nav state into the URL. Deliberately
   // excluded from history: newChatCompose, dialogs, lightboxes, and the artifact
@@ -242,6 +216,45 @@ export default function Home() {
 
   // Dialog state — centralised in useDialogs
   const dialogs = useDialogs()
+
+  // One document list for the project on screen (U13): the documents dialog, the
+  // landing page's Files rail and an open chat's citation chips all read it, so a
+  // change made in one shows in the others without a second fetch. Its project:
+  // the dialog's while it is open, else the open chat's own project, else the
+  // project landing or project compose on Home; none behind a tab view.
+  const documentsProjectId =
+    dialogs.projectDocuments.isOpen && dialogs.projectDocuments.target ? dialogs.projectDocuments.target.id
+    : activeChatId != null ? currentChatProjectId
+    : activeView === 'home' ? activeProjectId
+    : null
+  // Keep the Projects view's file counts in step with the list.
+  const handleDocumentListChange = useCallback((projectId: number, documents: DocumentSummary[]) => {
+    setProjectFileCounts(prev => (prev[projectId] === documents.length ? prev : { ...prev, [projectId]: documents.length }))
+  }, [])
+  const projectDocs = useProjectDocuments(documentsProjectId, handleDocumentListChange)
+  const projectDocuments = projectDocs.documents
+
+  // Citation chips resolve a docId → filename/pageCount from the open chat's list.
+  const documentsById = useMemo<DocumentsById>(() => {
+    const map: DocumentsById = new Map()
+    for (const d of projectDocuments) map.set(d.id, { filename: d.filename, pageCount: d.pageCount ?? null })
+    return map
+  }, [projectDocuments])
+
+  // Open the citation preview with URLs that are safe to load now (re-signed
+  // first if the list was signed more than 50 minutes ago, U18). The last chip
+  // clicked wins.
+  const citationOpenSeqRef = useRef(0)
+  const handleOpenCitation = useCallback((docId: number, target: { page?: number; chunkId?: number }) => {
+    const doc = projectDocuments.find(d => d.id === docId)
+    if (!doc) return
+    const mine = ++citationOpenSeqRef.current
+    void projectDocs.freshDocument(doc).then(fresh => {
+      if (citationOpenSeqRef.current !== mine) return
+      setCitationTarget(target)
+      setCitationDoc(fresh)
+    })
+  }, [projectDocuments, projectDocs])
 
   // Composer state (NOT in useDialogs — owned by the composer, not the dialog layer)
   const [currentSystemPrompt, setCurrentSystemPrompt] = useState<string | null>(null)
@@ -1362,6 +1375,13 @@ export default function Home() {
     setActiveChatId(id)
   }, [])
 
+  // "New artifact" creates a host quick chat on the server (U16): list it now, so
+  // it shows in Recents and opening it from the gallery card is not taken for a
+  // stale id by the validator.
+  const handleArtifactHostChatCreated = useCallback((chat: Chat) => {
+    setStandaloneChats(prev => (prev.some(c => c.id === chat.id) ? prev : [chat, ...prev]))
+  }, [])
+
   // View-aware navigation, shared by the sidebar and the command palette: both can
   // fire from the Projects/Artifacts/Images tabs, which render ahead of the chat
   // pane, so each switches back to 'home' first (U7).
@@ -1659,6 +1679,7 @@ export default function Home() {
         ) : activeView === 'artifacts' ? (
           <ArtifactsView
             onOpenChat={(chatId) => { setActiveView('home'); setActiveChatId(chatId) }}
+            onChatCreated={handleArtifactHostChatCreated}
             sidebarCollapsedRef={sidebarCollapsedRef}
             setSidebarCollapsed={setSidebarCollapsed}
           />
@@ -1802,6 +1823,7 @@ export default function Home() {
               />
             }
             onSelectChat={setActiveChatId}
+            docs={projectDocs}
             onAddFiles={() => handleOpenProjectDocuments(activeProjectId)}
             onSaveContext={handleSaveProjectContext}
             onMemoryChanged={handleMemoryChanged}
@@ -1965,6 +1987,7 @@ export default function Home() {
           onOpenChange={dialogs.projectDocuments.setOpen}
           projectId={dialogs.projectDocuments.target.id}
           projectName={dialogs.projectDocuments.target.name}
+          docs={projectDocs}
         />
       )}
     </div>

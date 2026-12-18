@@ -10,6 +10,7 @@ import { ProjectContextRail } from "@/components/chat/ProjectContextRail"
 import { Shimmer } from "@/components/chat/LoadingSkeletons"
 import { ChatContextMenu } from "@/components/chat/ChatContextMenu"
 import type { ChatPreview, ChatRowActions } from "@/types"
+import type { ProjectDocuments } from "@/hooks/useProjectDocuments"
 import type { Project } from "@/components/chat/sidebar/types"
 
 interface ProjectLandingPageProps {
@@ -20,6 +21,8 @@ interface ProjectLandingPageProps {
   loading: boolean
   composer: ReactNode
   onSelectChat: (chatId: number) => void
+  /** The project's document list for the Files rail, shared with the documents dialog (U13). */
+  docs: ProjectDocuments
   onAddFiles: () => void
   onSaveContext: (id: number, fields: { memory?: string; instructions?: string }) => void | Promise<unknown>
   /** The rail accepted a memory suggestion — keep the parent's project state in step (U6). */
@@ -49,6 +52,7 @@ export const ProjectLandingPage = memo(function ProjectLandingPage({
   loading,
   composer,
   onSelectChat,
+  docs,
   onAddFiles,
   onSaveContext,
   onMemoryChanged,
@@ -232,7 +236,7 @@ export const ProjectLandingPage = memo(function ProjectLandingPage({
         </div>
 
         {/* RIGHT: Context rail — keyed by project so local edit state resets per project */}
-        <ProjectContextRail key={project.id} project={project} onSaveContext={onSaveContext} onMemoryChanged={onMemoryChanged} onAddFiles={onAddFiles} excludedDocIds={excludedDocIds} onExcludedChange={onExcludedChange} />
+        <ProjectContextRail key={project.id} project={project} onSaveContext={onSaveContext} onMemoryChanged={onMemoryChanged} docs={docs} onAddFiles={onAddFiles} excludedDocIds={excludedDocIds} onExcludedChange={onExcludedChange} />
       </div>
     </div>
   )

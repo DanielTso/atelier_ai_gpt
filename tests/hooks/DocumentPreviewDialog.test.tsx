@@ -38,6 +38,21 @@ describe('DocumentPreviewDialog', () => {
     expect(screen.getByTitle(/plan\.pdf/i)).toBeTruthy() // iframe titled with the filename
   })
 
+  // E1a review: an upload that never reached /process stays 'uploading' with a
+  // Storage path, and was still iframed from its signed URL.
+  it.each(['uploading', 'processing', 'error'] as const)('does not preview the original of a %s document', async (status) => {
+    render(<DocumentPreviewDialog open document={{ ...pdf, status }} onOpenChange={() => {}} />)
+    expect(await screen.findByText(/EXTRACTED BODY TEXT/)).toBeTruthy()
+    expect(document.querySelector('iframe')).toBeNull()
+    expect(screen.queryByRole('tab', { name: /preview/i })).toBeNull()
+  })
+
+  it('does not show the image of a document that is not ready', async () => {
+    render(<DocumentPreviewDialog open document={{ ...pdf, status: 'uploading', mimeType: 'image/png', filename: 'site.png' }} onOpenChange={() => {}} />)
+    expect(await screen.findByText(/EXTRACTED BODY TEXT/)).toBeTruthy()
+    expect(document.querySelector('img')).toBeNull()
+  })
+
   it('hides the Preview tab for a non-visual document (text)', async () => {
     const txt = { ...pdf, filename: 'notes.txt', mimeType: 'text/plain', url: 'signed:n' }
     render(<DocumentPreviewDialog open document={txt} onOpenChange={() => {}} />)

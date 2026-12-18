@@ -35,8 +35,10 @@ function closeOnEscape(close: () => void, triggerRef: RefObject<HTMLButtonElemen
   }
 }
 
-export function ArtifactsView({ onOpenChat, sidebarCollapsedRef, setSidebarCollapsed }: {
+export function ArtifactsView({ onOpenChat, onChatCreated, sidebarCollapsedRef, setSidebarCollapsed }: {
   onOpenChat?: (chatId: number) => void
+  /** "New artifact" created this host quick chat on the server (U16). */
+  onChatCreated?: (chat: { id: number; projectId: number | null; title: string; archived: boolean | null }) => void
   sidebarCollapsedRef?: RefObject<boolean>
   setSidebarCollapsed?: (v: boolean) => void
 }) {
@@ -71,8 +73,11 @@ export function ArtifactsView({ onOpenChat, sidebarCollapsedRef, setSidebarColla
   async function handleNew(type: ArtifactType) {
     setNewOpen(false); setCreating(true)
     try {
-      const { artifactId } = await createBlankArtifact(type)
+      const { artifactId, chat } = await createBlankArtifact(type)
+      onChatCreated?.(chat)
       await reload()
+      // Opens in Edit; the workspace applies the open mode only when an artifact
+      // is opened, so a save afterwards lands on Preview (U16).
       setOpenInEdit(true); setActiveId(artifactId)
     } catch {
       toast.error('Could not create artifact. Is file storage configured?')
@@ -156,7 +161,7 @@ export function ArtifactsView({ onOpenChat, sidebarCollapsedRef, setSidebarColla
           width={panelWidth}
           onWidthChange={setPanelWidth}
           initialMode={openInEdit ? 'edit' : 'preview'}
-          onClose={() => setActiveId(null)}
+          onClose={() => { setActiveId(null); setOpenInEdit(false) }}
           onChanged={reload}
         />
       )}

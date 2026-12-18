@@ -107,6 +107,38 @@ describe('ArtifactWorkspace', () => {
     expect(onChanged).not.toHaveBeenCalled()
   })
 
+  // U16: a new artifact opens in Edit; after its first save the panel must stay
+  // on Preview, not flip back to Edit each time the saved content arrives.
+  it('opened in Edit, a saved version lands on Preview and stays there', async () => {
+    const onChanged = vi.fn()
+    const { rerender } = render(<ArtifactWorkspace artifact={artifact()} initialMode="edit" onClose={vi.fn()} onChanged={onChanged} />)
+    fireEvent.change(screen.getByLabelText('Edit source'), { target: { value: '# Hello v2' } })
+    fireEvent.click(screen.getByText('Save version'))
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    // The parent reloads the artifact: new content, new version.
+    rerender(<ArtifactWorkspace artifact={artifact({ content: '# Hello v2', version: 2 })} initialMode="edit" onClose={vi.fn()} onChanged={onChanged} />)
+    expect(screen.queryByLabelText('Edit source')).toBeNull()
+    expect(screen.getByText('Hello v2')).toBeTruthy()
+  })
+
+  it('opening another artifact applies the open mode again', () => {
+    const { rerender } = render(<ArtifactWorkspace artifact={artifact()} initialMode="edit" onClose={vi.fn()} onChanged={vi.fn()} />)
+    fireEvent.click(screen.getByText('Preview'))
+    rerender(<ArtifactWorkspace artifact={artifact({ id: 2, content: '# Other' })} initialMode="edit" onClose={vi.fn()} onChanged={vi.fn()} />)
+    expect((screen.getByLabelText('Edit source') as HTMLTextAreaElement).value).toBe('# Other')
+  })
+
+  // §2.5 low: the version list was loaded once per visit to the tab, so a
+  // version made while it is open (a revise, a restore) was missing from it.
+  it('reloads the version list when the artifact\'s version changes while it is shown', async () => {
+    mockGetVersions.mockResolvedValue([])
+    const { rerender } = render(<ArtifactWorkspace artifact={artifact({ version: 1 })} onClose={vi.fn()} onChanged={vi.fn()} />)
+    fireEvent.click(screen.getByText('Versions'))
+    await waitFor(() => expect(mockGetVersions).toHaveBeenCalledTimes(1))
+    rerender(<ArtifactWorkspace artifact={artifact({ version: 2, content: '# Revised' })} onClose={vi.fn()} onChanged={vi.fn()} />)
+    await waitFor(() => expect(mockGetVersions).toHaveBeenCalledTimes(2))
+  })
+
   it('lists versions and restores an older one', async () => {
     mockGetVersions.mockResolvedValueOnce([
       { id: 2, version: 2, type: 'docx', title: 'Spec', format: 'markdown', content: 'b', downloadUrl: 's2', createdAt: null },

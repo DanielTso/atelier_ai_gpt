@@ -28,7 +28,8 @@ import { CreateProjectDialog } from '@/components/ui/CreateProjectDialog'
 import { DeleteConfirmDialog } from '@/components/ui/DeleteConfirmDialog'
 import { DocumentPreviewDialog } from '@/components/ui/DocumentPreviewDialog'
 import { ProjectDefaultsDialog } from '@/components/ui/ProjectDefaultsDialog'
-import { ProjectDocumentsDialog } from '@/components/ui/ProjectDocumentsDialog'
+import { ProjectDocumentsDialog as DocumentsDialog } from '@/components/ui/ProjectDocumentsDialog'
+import { useProjectDocuments } from '@/hooks/useProjectDocuments'
 import { RenameDialog } from '@/components/ui/RenameDialog'
 import { SettingsDialog } from '@/components/ui/SettingsDialog'
 import { SystemPromptDialog } from '@/components/ui/SystemPromptDialog'
@@ -41,6 +42,12 @@ const doc: DocumentSummary = {
 }
 
 const noop = () => {}
+
+// The dialog reads the project's document list from the page's shared store (U13).
+function ProjectDocumentsDialog(props: Omit<React.ComponentProps<typeof DocumentsDialog>, 'docs'>) {
+  const docs = useProjectDocuments(props.projectId)
+  return <DocumentsDialog {...props} docs={docs} />
+}
 
 const DIALOGS: Array<[string, () => ReactElement]> = [
   ['AddFromWebDialog', () => <AddFromWebDialog open onOpenChange={noop} projectId={1} onIngested={noop} />],

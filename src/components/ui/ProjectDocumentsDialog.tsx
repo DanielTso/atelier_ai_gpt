@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useState, useEffect, useRef, useCallback } from 'react'
+import { memo, useState, useRef, useCallback } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { DIALOG_OVERLAY_ANIM, DIALOG_CONTENT_ANIM } from '@/lib/motion'
 import { X, FileText, Upload, Loader2, Globe } from 'lucide-react'
@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import type { DocumentSummary } from '@/types'
 import { useDocumentUpload } from '@/hooks/useDocumentUpload'
+import type { ProjectDocuments } from '@/hooks/useProjectDocuments'
 import { readError } from '@/lib/readError'
 import { DocumentCard } from '@/components/chat/DocumentCard'
 import { DocumentPreviewDialog } from '@/components/ui/DocumentPreviewDialog'
@@ -18,6 +19,8 @@ interface ProjectDocumentsDialogProps {
   onOpenChange: (open: boolean) => void
   projectId: number
   projectName: string
+  /** This project's document list, shared with the Files rail (U13). */
+  docs: ProjectDocuments
 }
 
 export const ProjectDocumentsDialog = memo(function ProjectDocumentsDialog({
@@ -25,41 +28,28 @@ export const ProjectDocumentsDialog = memo(function ProjectDocumentsDialog({
   onOpenChange,
   projectId,
   projectName,
+  docs,
 }: ProjectDocumentsDialogProps) {
-  const [documents, setDocuments] = useState<DocumentSummary[]>([])
-  const [loading, setLoading] = useState(true)
+  const documents = docs.documents
+  const loading = docs.loading
   const [previewDoc, setPreviewDoc] = useState<DocumentSummary | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [dragOver, setDragOver] = useState(false)
   const [webOpen, setWebOpen] = useState(false)
-
-  const loadDocuments = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/documents?projectId=${projectId}`)
-      if (res.ok) {
-        const data = await res.json()
-        setDocuments(data.documents)
-      }
-    } catch {
-      // Silently fail, user can refresh
-    } finally {
-      setLoading(false)
-    }
-  }, [projectId])
-
-  useEffect(() => {
-    if (open) {
-      setLoading(true)
-      loadDocuments()
-    }
-  }, [open, loadDocuments])
+  // The last card clicked wins, even if an earlier one's URLs are still re-signing.
+  const openSeqRef = useRef(0)
+  const openPreview = useCallback(async (doc: DocumentSummary) => {
+    const mine = ++openSeqRef.current
+    const fresh = await docs.freshDocument(doc)
+    if (openSeqRef.current === mine) setPreviewDoc(fresh)
+  }, [docs])
 
   const { upload, replace, uploading } = useDocumentUpload()
   const handleUpload = async (file: File) => {
     try {
       await upload(file, projectId)
       toast.success(`Uploaded and indexed: ${file.name}`)
-      await loadDocuments()
+      await docs.reload()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Upload failed')
     }
@@ -68,7 +58,7 @@ export const ProjectDocumentsDialog = memo(function ProjectDocumentsDialog({
     try {
       await replace(file, docId)
       toast.success(`Updated: ${file.name}`)
-      await loadDocuments()
+      await docs.reload()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Replace failed')
     }
@@ -95,7 +85,7 @@ export const ProjectDocumentsDialog = memo(function ProjectDocumentsDialog({
         toast.error(await readError(res, `Failed to delete ${filename}`))
         return
       }
-      setDocuments(prev => prev.filter(d => d.id !== docId))
+      docs.removeDocument(docId)
       toast.success(`Deleted: ${filename}`)
     } catch {
       toast.error(`Failed to delete ${filename}`)
@@ -190,7 +180,7 @@ export const ProjectDocumentsDialog = memo(function ProjectDocumentsDialog({
                   <DocumentCard
                     key={doc.id}
                     doc={doc}
-                    onOpen={setPreviewDoc}
+                    onOpen={openPreview}
                     onDelete={(d) => handleDelete(d.id, d.filename)}
                     onReplace={(d, f) => handleReplace(d.id, f)}
                   />
@@ -214,7 +204,7 @@ export const ProjectDocumentsDialog = memo(function ProjectDocumentsDialog({
             open={webOpen}
             onOpenChange={setWebOpen}
             projectId={projectId}
-            onIngested={loadDocuments}
+            onIngested={docs.reload}
           />
         </Dialog.Content>
       </Dialog.Portal>

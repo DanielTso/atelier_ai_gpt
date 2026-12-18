@@ -19,6 +19,7 @@ vi.mock('@/components/chat/ArtifactWorkspace', () => ({
 
 afterEach(cleanup)
 import { ArtifactsView } from '@/components/chat/ArtifactsView'
+import { createBlankArtifact } from '@/app/actions'
 
 describe('ArtifactsView', () => {
   it('renders a gallery card for each fetched artifact', async () => {
@@ -48,6 +49,19 @@ describe('ArtifactsView', () => {
     expect(screen.queryByRole('button', { name: optionName })).toBeNull()
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     expect(document.activeElement).toBe(trigger)
+  })
+
+  // U16: createBlankArtifact also creates a host quick chat; the page must learn
+  // about it (Recents, the chat header, the stale-id check) without a reload.
+  it('reports the host chat of a new blank artifact', async () => {
+    const chat = { id: 42, projectId: null, title: 'Untitled HTML artifact', archived: false }
+    vi.mocked(createBlankArtifact).mockResolvedValueOnce({ artifactId: 2, chatId: 42, chat } as never)
+    const onChatCreated = vi.fn()
+    render(<ArtifactsView onChatCreated={onChatCreated} />)
+    await waitFor(() => expect(screen.getByText('Schedule')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: /New artifact/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'HTML' }))
+    await waitFor(() => expect(onChatCreated).toHaveBeenCalledWith(chat))
   })
 
   it('filters the grid by the search query', async () => {

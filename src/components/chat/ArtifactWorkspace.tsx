@@ -49,14 +49,24 @@ export function ArtifactWorkspace({ artifact, onClose, onChanged, width = 448, o
   const [busy, setBusy] = useState(false)
   const [versions, setVersions] = useState<ArtifactVersionSummary[]>([])
 
-  // Reset local edit buffer whenever the underlying artifact changes (id or a new
-  // version's content), so the editor reflects the current source.
-  useEffect(() => { setEditText(artifact.content ?? ''); setMode(initialMode) }, [artifact.id, artifact.content, initialMode])
+  // The editor always reflects the current source: reset the edit buffer when
+  // the artifact or its content changes (a save, a revise, a restore). The open
+  // mode applies only when an artifact is OPENED — re-applying it on every content
+  // change flipped a new artifact (opened in Edit) back to Edit after each save
+  // (U16). Adjusted during render, not in an effect, so no stale frame shows.
+  const [shown, setShown] = useState({ id: artifact.id, content: artifact.content })
+  if (shown.id !== artifact.id || shown.content !== artifact.content) {
+    setShown({ id: artifact.id, content: artifact.content })
+    setEditText(artifact.content ?? '')
+    if (shown.id !== artifact.id) setMode(initialMode)
+  }
 
   const loadVersions = useCallback(async () => {
     try { setVersions((await getArtifactVersions(artifact.id)) as ArtifactVersionSummary[]) } catch { /* silent */ }
   }, [artifact.id])
-  useEffect(() => { if (mode === 'versions') loadVersions() }, [mode, loadVersions])
+  // Also when the artifact's version changes while the list is shown (a revise or
+  // a restore made from this tab), so the list never misses the new version.
+  useEffect(() => { if (mode === 'versions') loadVersions() }, [mode, loadVersions, artifact.version])
 
   async function saveEdit() {
     setBusy(true)

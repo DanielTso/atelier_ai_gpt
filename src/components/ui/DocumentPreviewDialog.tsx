@@ -34,8 +34,11 @@ export const DocumentPreviewDialog = memo(function DocumentPreviewDialog({
   const [highlightChunkId, setHighlightChunkId] = useState<number | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
 
-  // hasVisual must be computed before hooks — safe with optional chaining when doc is null
-  const hasVisual = !!doc && !!doc.url && (doc.mimeType.startsWith('image/') || doc.mimeType === 'application/pdf')
+  // hasVisual must be computed before hooks — safe with optional chaining when doc is null.
+  // Only a READY document's original is shown: an upload that never reached
+  // /process stays 'uploading' with a Storage path (and a signed URL) but was
+  // never checked or extracted, so it gets the text view like any other.
+  const hasVisual = !!doc && doc.status === 'ready' && !!doc.url && (doc.mimeType.startsWith('image/') || doc.mimeType === 'application/pdf')
 
   const [tab, setTab] = useState<'preview' | 'text'>('preview')
 

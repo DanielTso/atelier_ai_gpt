@@ -49,6 +49,25 @@ describe('GET /api/documents', () => {
     expect(mockCreateSignedDownloadUrls).toHaveBeenCalledWith(['documents/1/1/thumb.webp'], 3600)
   })
 
+  // U18: the client re-signs a document's URLs on open once they are within the
+  // refresh margin of this expiry. §2.5: the capacity cap is the server's value
+  // (PROJECT_CAPACITY_BYTES is not a NEXT_PUBLIC variable, so the browser can't read it).
+  it('reports when the signed URLs expire and the project capacity', async () => {
+    vi.stubEnv('PROJECT_CAPACITY_BYTES', '5000')
+    try {
+      mockGetProjectDocuments.mockResolvedValue([])
+      const before = Date.now()
+      const { GET } = await importRoute()
+      const res = await GET(new Request('http://localhost/api/documents?projectId=1') as never)
+      const data = await res.json()
+      expect(data.capacityBytes).toBe(5000)
+      expect(data.urlsExpireAt).toBeGreaterThanOrEqual(before + 3600 * 1000)
+      expect(data.urlsExpireAt).toBeLessThanOrEqual(Date.now() + 3600 * 1000)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('passes through fidelity fields (pageCount/pagesExtracted/extractionPartial)', async () => {
     mockGetProjectDocuments.mockResolvedValue([
       { id: 1, projectId: 1, filename: 'a.pdf', storagePath: null, thumbnailPath: null, status: 'ready', pageCount: 80, pagesExtracted: 60, extractionPartial: true },

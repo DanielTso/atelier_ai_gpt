@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getProjectDocuments, getDocumentById, deleteDocument, getDocumentRevisions, reapStaleProcessing } from '@/app/actions'
 import { createSignedDownloadUrls, removeObjects, DOCUMENT_URL_TTL_SECONDS } from '@/lib/storage'
 import { apiError } from '@/lib/errors'
+import { PROJECT_CAPACITY_BYTES } from '@/lib/projectCapacity'
 
 export async function GET(request: NextRequest) {
   try {
@@ -14,6 +15,9 @@ export async function GET(request: NextRequest) {
     // this project's documents are listed (a platform timeout can bypass every catch).
     await reapStaleProcessing(projectId)
     const docs = await getProjectDocuments(projectId)
+    // Taken before signing, so every URL below lives at least this long. The
+    // client re-signs a document's URLs on open once this is near (refreshSignedUrls).
+    const urlsExpireAt = Date.now() + DOCUMENT_URL_TTL_SECONDS * 1000
     const originalPaths = docs.map(d => d.storagePath).filter((p): p is string => Boolean(p))
     const thumbnailPaths = docs.map(d => d.thumbnailPath).filter((p): p is string => Boolean(p))
     const [originalUrls, thumbnailUrls] = await Promise.all([
@@ -25,7 +29,9 @@ export async function GET(request: NextRequest) {
       url: d.storagePath ? (originalUrls.get(d.storagePath) ?? null) : null,
       thumbnailUrl: d.thumbnailPath ? (thumbnailUrls.get(d.thumbnailPath) ?? null) : null,
     }))
-    return NextResponse.json({ documents: withUrls })
+    // The capacity cap is read here, on the server: PROJECT_CAPACITY_BYTES is not
+    // a NEXT_PUBLIC variable, so a browser copy would always be the 2 GB default.
+    return NextResponse.json({ documents: withUrls, urlsExpireAt, capacityBytes: PROJECT_CAPACITY_BYTES })
   } catch (error) {
     return apiError(error, 'Failed to load documents', 500)
   }

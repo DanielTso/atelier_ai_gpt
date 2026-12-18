@@ -43,6 +43,8 @@ function renderPage(overrides: Partial<React.ComponentProps<typeof ProjectLandin
     loading: false,
     composer: <div data-testid="composer" />,
     onSelectChat: vi.fn(),
+    // The rail (mocked above) is the only reader of the document list.
+    docs: {} as React.ComponentProps<typeof ProjectLandingPage>['docs'],
     onAddFiles: vi.fn(),
     onSaveContext: vi.fn(),
     onDeleteProject: vi.fn(),

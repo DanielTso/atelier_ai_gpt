@@ -12,8 +12,8 @@ import { FilesRailSkeleton } from '@/components/chat/LoadingSkeletons'
 import { DocumentPreviewDialog } from '@/components/ui/DocumentPreviewDialog'
 import { AddFromWebDialog } from '@/components/ui/AddFromWebDialog'
 import { CapacityBar } from '@/components/chat/CapacityBar'
-import { PROJECT_CAPACITY_BYTES } from '@/lib/projectCapacity'
 import { useLocalStorage } from '@/hooks/useLocalStorage'
+import type { ProjectDocuments } from '@/hooks/useProjectDocuments'
 import { readError } from '@/lib/readError'
 
 // Resizable context rail: drag the left edge to resize, double-click to reset,
@@ -28,6 +28,8 @@ interface ProjectContextRailProps {
   /** The server changed this project's memory (an accepted suggestion). The parent
    *  must update its own project state: this rail remounts from it (U6). */
   onMemoryChanged?: (projectId: number, memory: string) => void
+  /** The project's document list, shared with the documents dialog (U13). */
+  docs: ProjectDocuments
   onAddFiles: () => void
   /** Source-scoping: EXCLUDED document ids for grounded retrieval. When provided,
    *  each ready document row gets an include/exclude checkbox. */
@@ -68,12 +70,18 @@ function SaveStatusText({ status }: { status: SaveStatus }) {
   )
 }
 
-export function ProjectContextRail({ project, onSaveContext, onMemoryChanged, onAddFiles, excludedDocIds, onExcludedChange }: ProjectContextRailProps) {
+export function ProjectContextRail({ project, onSaveContext, onMemoryChanged, docs, onAddFiles, excludedDocIds, onExcludedChange }: ProjectContextRailProps) {
   const [memory, setMemory] = useState(project.memory ?? '')
   const [instructions, setInstructions] = useState(project.instructions ?? '')
-  const [documents, setDocuments] = useState<DocumentSummary[]>([])
-  const [docsLoading, setDocsLoading] = useState(true)
+  const documents = docs.documents
   const [previewDoc, setPreviewDoc] = useState<DocumentSummary | null>(null)
+  // The last card clicked wins, even if an earlier one's URLs are still re-signing.
+  const openSeqRef = useRef(0)
+  const openPreview = useCallback(async (doc: DocumentSummary) => {
+    const mine = ++openSeqRef.current
+    const fresh = await docs.freshDocument(doc)
+    if (openSeqRef.current === mine) setPreviewDoc(fresh)
+  }, [docs])
   const [dragOver, setDragOver] = useState(false)
   const [webOpen, setWebOpen] = useState(false)
   const [railWidth, setRailWidth] = useLocalStorage('project-rail-width', DEFAULT_RAIL_WIDTH, (v) => typeof v === 'number' && v >= 240 && v <= 1000)
@@ -85,25 +93,17 @@ export function ProjectContextRail({ project, onSaveContext, onMemoryChanged, on
   // Note: the parent remounts this component via `key={project.id}`, so local
   // Memory/Instructions state initializes fresh per project — no reset effect needed.
 
-  const loadDocuments = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/documents?projectId=${project.id}`)
-      if (res.ok) setDocuments((await res.json()).documents)
-    } catch { /* silent */ } finally { setDocsLoading(false) }
-  }, [project.id])
-  useEffect(() => { loadDocuments() }, [loadDocuments])
-
   const [suggestions, setSuggestions] = useState<MemorySuggestion[]>([])
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editText, setEditText] = useState('')
 
-  const loadSuggestions = useCallback(async () => {
-    try {
-      const rows = await getPendingSuggestions(project.id)
-      setSuggestions(rows.map(r => ({ id: r.id, text: r.text, createdAt: r.createdAt })))
-    } catch { /* silent */ }
+  useEffect(() => {
+    let cancelled = false
+    getPendingSuggestions(project.id)
+      .then(rows => { if (!cancelled) setSuggestions(rows.map(r => ({ id: r.id, text: r.text, createdAt: r.createdAt }))) })
+      .catch(() => { /* silent */ })
+    return () => { cancelled = true }
   }, [project.id])
-  useEffect(() => { loadSuggestions() }, [loadSuggestions])
 
   const handleAccept = async (id: number, text?: string) => {
     try {
@@ -136,7 +136,7 @@ export function ProjectContextRail({ project, onSaveContext, onMemoryChanged, on
       try { await upload(file, project.id); toast.success(`Uploaded: ${file.name}`) }
       catch (e) { toast.error(e instanceof Error ? e.message : `Upload failed: ${file.name}`) }
     }
-    await loadDocuments()
+    await docs.reload()
   }
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault()
@@ -146,14 +146,14 @@ export function ProjectContextRail({ project, onSaveContext, onMemoryChanged, on
   }
   const handleReplace = async (docId: number, file: File) => {
     if (uploading) return
-    try { await replace(file, docId); toast.success(`Updated: ${file.name}`); await loadDocuments() }
+    try { await replace(file, docId); toast.success(`Updated: ${file.name}`); await docs.reload() }
     catch (e) { toast.error(e instanceof Error ? e.message : 'Replace failed') }
   }
   const handleDelete = async (docId: number, filename: string) => {
     try {
       const res = await fetch(`/api/documents?id=${docId}`, { method: 'DELETE' })
       if (!res.ok) { toast.error(await readError(res, `Failed to delete ${filename}`)); return }
-      setDocuments(prev => prev.filter(d => d.id !== docId))
+      docs.removeDocument(docId)
       toast.success('Deleted')
     } catch { toast.error(`Failed to delete ${filename}`) }
   }
@@ -317,8 +317,10 @@ export function ProjectContextRail({ project, onSaveContext, onMemoryChanged, on
         {scoping && anyExcluded && readyDocs.length > 0 && (
           <p className="mb-2 text-xs text-muted-foreground">{activeSources} of {readyDocs.length} sources active</p>
         )}
-        <div className="mb-3"><CapacityBar usedBytes={usedBytes} capBytes={PROJECT_CAPACITY_BYTES} /></div>
-        {docsLoading && documents.length === 0 ? (
+        {docs.capacityBytes != null && (
+          <div className="mb-3"><CapacityBar usedBytes={usedBytes} capBytes={docs.capacityBytes} /></div>
+        )}
+        {docs.loading && documents.length === 0 ? (
           <FilesRailSkeleton />
         ) : documents.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
@@ -345,7 +347,7 @@ export function ProjectContextRail({ project, onSaveContext, onMemoryChanged, on
                     />
                   </label>
                 )}
-                <DocumentCard doc={doc} onOpen={setPreviewDoc} onDelete={(d) => handleDelete(d.id, d.filename)} onReplace={(d, f) => handleReplace(d.id, f)} />
+                <DocumentCard doc={doc} onOpen={openPreview} onDelete={(d) => handleDelete(d.id, d.filename)} onReplace={(d, f) => handleReplace(d.id, f)} />
               </div>
             ))}
           </div>
@@ -353,7 +355,7 @@ export function ProjectContextRail({ project, onSaveContext, onMemoryChanged, on
       </section>
 
       <DocumentPreviewDialog open={previewDoc !== null} onOpenChange={(o) => { if (!o) setPreviewDoc(null) }} document={previewDoc} />
-      <AddFromWebDialog open={webOpen} onOpenChange={setWebOpen} projectId={project.id} onIngested={loadDocuments} />
+      <AddFromWebDialog open={webOpen} onOpenChange={setWebOpen} projectId={project.id} onIngested={docs.reload} />
       </div>
     </aside>
   )

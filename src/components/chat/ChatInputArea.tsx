@@ -57,10 +57,12 @@ interface ChatInputAreaProps {
   onFormSubmit: (e: React.FormEvent<HTMLFormElement>) => void
   onKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void
   isLoading: boolean
-  /** Cancels the in-flight response — the send button morphs into stop while streaming. */
+  /** Cancels the in-flight response — the send button morphs into stop while it runs. */
   onStop?: () => void
-  /** Gate for the stop morph: true only while tokens stream. During 'submitted' the
-      button stays a disabled spinner so a double-click can't abort the just-sent turn. */
+  /** True while the reply streams: Stop is offered at once. While the request is
+      only sent ('submitted' — loading but not streaming) Stop is offered after
+      SUBMITTED_STOP_DELAY_MS, so the second click of a double-click on Send
+      lands on a disabled spinner and can't abort the just-sent turn (U19). */
   canStop?: boolean
   activeChatId: number | null
   activeProjectId: number | null
@@ -87,6 +89,11 @@ interface ChatInputAreaProps {
   attachedImages: AttachedImage[]
   onImagesChange: Dispatch<SetStateAction<AttachedImage[]>>
 }
+
+// How long a sent request waits for its first byte before Stop is offered: longer
+// than a double-click, short enough that a slow start (retrieval, a cold function)
+// can be cancelled.
+const SUBMITTED_STOP_DELAY_MS = 600
 
 // Raw size accepted before downscaling — a modern phone photo is 5–15 MB.
 const MAX_IMAGE_INPUT_SIZE = 25 * 1024 * 1024
@@ -139,6 +146,20 @@ export const ChatInputArea = memo(function ChatInputArea({
     mountedRef.current = true
     return () => { mountedRef.current = false }
   }, [])
+
+  // U19: a request that is sent but not yet streaming can be stopped too, once
+  // it has waited SUBMITTED_STOP_DELAY_MS (see canStop). The SDK's stop() aborts
+  // the request and puts the session back to 'ready'.
+  const awaitingFirstByte = isLoading && !canStop
+  const [stopReadyWhileSubmitted, setStopReadyWhileSubmitted] = useState(false)
+  useEffect(() => {
+    if (!awaitingFirstByte) return
+    const timer = setTimeout(() => setStopReadyWhileSubmitted(true), SUBMITTED_STOP_DELAY_MS)
+    return () => {
+      clearTimeout(timer)
+      setStopReadyWhileSubmitted(false)
+    }
+  }, [awaitingFirstByte])
 
   // Track when loading state changes to detect response completion
   const prevLoading = useRef(isLoading)
@@ -566,7 +587,7 @@ export const ChatInputArea = memo(function ChatInputArea({
           />
           {(() => {
             // One condition drives type/click/label/disabled/icon so they can't drift.
-            const showStop = isLoading && canStop && !!onStop
+            const showStop = isLoading && (canStop || (awaitingFirstByte && stopReadyWhileSubmitted)) && !!onStop
             const icon = showStop
               ? { key: 'stop', node: <Square className="h-4 w-4 fill-current" /> }
               : isLoading

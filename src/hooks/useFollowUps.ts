@@ -6,29 +6,30 @@ import { extractText } from '@/lib/messageParts'
 
 /**
  * Best-effort follow-up suggestions: when a response finishes (status
- * streaming→ready with an assistant message), fetch up to 3 clickable
- * next-step chips from the housekeeping model. Cleared on chat switch and the
- * moment a new turn starts. Failures are silent — no chips, never an error.
+ * streaming→ready in the same chat, with an assistant message last), fetch up to
+ * 3 clickable next-step chips from the housekeeping model. Cleared on chat switch
+ * and the moment a new turn starts. Failures are silent — no chips, never an error.
+ *
+ * The chips belong to the reply they were asked for (U20): the request is not
+ * cancelled when the transcript changes after the turn ends (the turn pipeline
+ * swaps image URLs, writes ids into metadata…), and chips are shown only while
+ * that reply, in that chat, is still the last message — so a regenerate or a
+ * chat switch can never show one reply's chips under another.
  */
 export function useFollowUps({ messages, status, activeChatId }: {
   messages: UIMessage[]
   status: string
   activeChatId: number | null
 }) {
-  const [followUps, setFollowUps] = useState<string[]>([])
-  const prevStatusRef = useRef(status)
-  const clearFollowUps = useCallback(() => setFollowUps([]), [])
-
-  useEffect(() => { setFollowUps([]) }, [activeChatId])
+  const [chips, setChips] = useState<{ chatId: number | null; messageId: string; suggestions: string[] } | null>(null)
+  const prevRef = useRef({ status, chatId: activeChatId })
+  const clearFollowUps = useCallback(() => setChips(null), [])
 
   useEffect(() => {
-    const prev = prevStatusRef.current
-    prevStatusRef.current = status
-    if (status === 'submitted' || status === 'streaming') {
-      setFollowUps([])
-      return
-    }
-    if (prev !== 'streaming' || status !== 'ready') return
+    const prev = prevRef.current
+    prevRef.current = { status, chatId: activeChatId }
+    // A transition seen across a chat switch is two chats' statuses, not a finish.
+    if (prev.chatId !== activeChatId || prev.status !== 'streaming' || status !== 'ready') return
 
     const last = messages[messages.length - 1]
     if (!last || last.role !== 'assistant') return
@@ -37,7 +38,8 @@ export function useFollowUps({ messages, status, activeChatId }: {
     const lastUser = [...messages].reverse().find(m => m.role === 'user')
     const userText = lastUser ? extractText(lastUser.parts).trim() : ''
 
-    let cancelled = false
+    const chatId = activeChatId
+    const messageId = last.id
     fetch('/api/suggest-followups', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -50,12 +52,21 @@ export function useFollowUps({ messages, status, activeChatId }: {
     })
       .then(r => (r.ok ? r.json() : null))
       .then(data => {
-        if (cancelled || !Array.isArray(data?.suggestions)) return
-        setFollowUps(data.suggestions.filter((s: unknown): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 3))
+        if (!Array.isArray(data?.suggestions)) return
+        const suggestions = data.suggestions.filter((s: unknown): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 3)
+        setChips({ chatId, messageId, suggestions })
       })
       .catch(() => { /* best-effort */ })
-    return () => { cancelled = true }
-  }, [status, messages])
+  }, [status, messages, activeChatId])
 
+  // Shown only under the reply they were asked for, in its chat, while no new
+  // turn is running.
+  const last = messages[messages.length - 1]
+  const followUps = chips && chips.chatId === activeChatId && last?.id === chips.messageId
+    && status !== 'submitted' && status !== 'streaming'
+    ? chips.suggestions
+    : NO_CHIPS
   return { followUps, clearFollowUps }
 }
+
+const NO_CHIPS: string[] = []

@@ -4,10 +4,12 @@ import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-libra
 
 // The rail imports server actions for the suggestions strip; mock them so jsdom
 // doesn't pull in the real `db`. Hoisted so the factory can reference the spies.
-const { mockGetPending, mockAccept, mockDismiss } = vi.hoisted(() => ({
+const { mockGetPending, mockAccept, mockDismiss, mockRefresh, mockChunks } = vi.hoisted(() => ({
   mockGetPending: vi.fn(async () => [] as { id: number; text: string; createdAt: null }[]),
   mockAccept: vi.fn(async () => ({ memory: 'Hub\nNew fact' })),
   mockDismiss: vi.fn(async () => undefined),
+  mockRefresh: vi.fn(async () => [] as unknown[]),
+  mockChunks: vi.fn(async () => [] as unknown[]),
 }))
 const { mockToastError, mockToastSuccess } = vi.hoisted(() => ({ mockToastError: vi.fn(), mockToastSuccess: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { error: (...a: unknown[]) => mockToastError(...a), success: (...a: unknown[]) => mockToastSuccess(...a) } }))
@@ -15,6 +17,8 @@ vi.mock('@/app/actions', () => ({
   getPendingSuggestions: (...a: unknown[]) => mockGetPending(...(a as [])),
   acceptSuggestion: (...a: unknown[]) => mockAccept(...(a as [])),
   dismissSuggestion: (...a: unknown[]) => mockDismiss(...(a as [])),
+  refreshSignedUrls: (...a: unknown[]) => mockRefresh(...(a as [])),
+  getDocumentChunks: (...a: unknown[]) => mockChunks(...(a as [])),
 }))
 
 beforeEach(() => {
@@ -22,8 +26,16 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.clearAllMocks() })
 
-import { ProjectContextRail } from '@/components/chat/ProjectContextRail'
+import { ProjectContextRail as Rail } from '@/components/chat/ProjectContextRail'
+import { useProjectDocuments } from '@/hooks/useProjectDocuments'
 import type { DocumentSummary } from '@/types'
+
+// The rail reads the project's document list from the page's shared store
+// (U13); here that store is the real hook over the mocked fetch.
+function ProjectContextRail(props: Omit<React.ComponentProps<typeof Rail>, 'docs'>) {
+  const docs = useProjectDocuments(props.project.id)
+  return <Rail {...props} docs={docs} />
+}
 
 const readyDoc = (id: number, filename: string): DocumentSummary => ({
   id, filename, mimeType: 'application/pdf', fileSize: 100, chunkCount: 3,
@@ -139,6 +151,22 @@ describe('ProjectContextRail', () => {
     await screen.findByText('plan.pdf')
     fireEvent.click(screen.getByTitle('Delete document'))
     await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('Failed to delete plan.pdf'))
+  })
+
+  // U18: the list's signed URLs live 1 h. Opening a card more than 50 minutes
+  // after the list loaded previews a freshly signed URL, not the expiring one.
+  it('previews a re-signed URL when the list was signed more than 50 minutes ago', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-17T09:00:00Z') })
+    const doc = { ...readyDoc(4, 'plan.pdf'), url: 'signed:old' }
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ documents: [doc], urlsExpireAt: Date.now() + 3_600_000 }), { status: 200 })) as never)
+    mockRefresh.mockResolvedValue([{ id: 4, url: 'signed:fresh', thumbnailUrl: null, expiresAt: Date.now() + 2 * 3_600_000 }])
+    render(<ProjectContextRail project={{ id: 1, name: 'Drover', memory: '', instructions: '' }} onSaveContext={vi.fn()} onAddFiles={vi.fn()} />)
+    await screen.findByText('plan.pdf')
+    vi.setSystemTime(new Date('2026-12-17T09:51:00Z'))
+    await act(async () => { fireEvent.click(screen.getByText('plan.pdf')) })
+    const iframe = await screen.findByTitle('plan.pdf')
+    expect(iframe.getAttribute('src')).toBe('signed:fresh')
+    expect(mockRefresh).toHaveBeenCalledWith({ kind: 'document', projectId: 1, ids: [4] })
   })
 
   it('dismisses a suggestion', async () => {
