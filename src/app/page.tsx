@@ -1587,10 +1587,12 @@ export default function Home() {
     )}>
       {/* Below md the sidebar overlays the page (z-30) and covers the hamburger
           (z-20); its own Collapse button closes it. Off-canvas it is also
-          invisible, so the keyboard cannot tab into it (the visibility
-          transition keeps the slide-out animation). */}
+          invisible, so the keyboard cannot tab into it. The transition names
+          `translate` (what Tailwind v4's translate-x utilities set, not
+          `transform`) for the slide, and `visibility` so the sidebar stays
+          visible until the slide-out ends and shows at once on slide-in. */}
       <div ref={sidebarWrapperRef} className={cn(
-        "shrink-0 transition-[transform,visibility] duration-300",
+        "shrink-0 transition-[translate,visibility] duration-300",
         "max-md:absolute max-md:z-30 max-md:h-[calc(100vh-2rem)]",
         sidebarCollapsed && "max-md:-translate-x-[120%] max-md:invisible",
       )}>
@@ -1607,8 +1609,10 @@ export default function Home() {
 
       {/* Main Chat Area */}
       <main className="flex-1 flex flex-col glass-panel rounded-2xl overflow-hidden relative">
-        {/* Hidden while the open sidebar covers it (the transition keeps it
-            visible until the slide-in ends), so focus never sits under it. */}
+        {/* Hidden while the open sidebar covers it, so focus never sits under
+            it. Same 300 ms as the slide: hiding waits until the sidebar has
+            slid over it; showing is immediate, under the still-sliding
+            sidebar (z-20 < z-30), which uncovers it as it goes. */}
         <button
           onClick={() => { focusSidebarOnOpenRef.current = true; setSidebarCollapsed(prev => !prev) }}
           className={cn(

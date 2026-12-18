@@ -279,6 +279,12 @@ describe('Home — mobile sidebar and its hamburger (F15)', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' })) })
     expect(sidebarWrapper().classList.contains('max-md:-translate-x-[120%]')).toBe(true)
     expect(sidebarWrapper().classList.contains('max-md:invisible')).toBe(true)
+    // Tailwind v4's translate utilities set the CSS `translate` property, not
+    // `transform`, so the slide only animates if the transition names it (and
+    // `visibility`, which must wait for the slide-out). jsdom computes no
+    // styles, so the class list is all that can be checked here.
+    const transition = Array.from(sidebarWrapper().classList).find(c => c.startsWith('transition'))
+    expect(transition).toMatch(/^transition-\[(?=[^\]]*\btranslate\b)(?=[^\]]*\bvisibility\b)[^\]]*\]$/)
     expect(toggle.classList.contains('invisible')).toBe(false)
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
   })
