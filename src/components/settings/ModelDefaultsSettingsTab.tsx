@@ -17,7 +17,12 @@ export const ModelDefaultsSettingsTab = memo(function ModelDefaultsSettingsTab({
   models,
   onSettingsChanged,
 }: ModelDefaultsSettingsTabProps) {
-  const [defaultModel, setDefaultModel] = useState('')
+  // The saved default model as read (null: none saved, or it could not be read),
+  // and the user's own pick in this form (null: not touched). What the select
+  // shows and what a save writes are derived from both and the model list, which
+  // can still be loading, have failed, or lack a provider (no Anthropic key yet).
+  const [savedModel, setSavedModel] = useState<string | null>(null)
+  const [pickedModel, setPickedModel] = useState<string | null>(null)
   const [defaultSystemPrompt, setDefaultSystemPrompt] = useState('')
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -42,11 +47,7 @@ export const ModelDefaultsSettingsTab = memo(function ModelDefaultsSettingsTab({
           getSetting('default-model'),
           getSetting('default-system-prompt'),
         ])
-        if (model) {
-          // Only restore if the model still exists in the available list
-          const isValid = models.some(m => m.model === model)
-          if (isValid) setDefaultModel(model)
-        }
+        if (model) setSavedModel(model)
         if (prompt) setDefaultSystemPrompt(prompt)
       } catch {
         // Show the form with empty defaults rather than an endless spinner.
@@ -56,17 +57,29 @@ export const ModelDefaultsSettingsTab = memo(function ModelDefaultsSettingsTab({
       }
     }
     load()
-  }, [models])
+  }, [])
+
+  const isClaude = (id: string) => id.startsWith('claude')
+  const savedListed = savedModel != null && models.some(m => m.model === savedModel)
+  // Stale: the list HAS models of the saved one's provider, just not that one
+  // (retired or renamed). An empty list (loading, failed) or a list with none of
+  // its provider (no key yet) says nothing about it.
+  const savedStale = savedModel != null && !savedListed && models.some(m => isClaude(m.model) === isClaude(savedModel))
+  // Not judgeable right now: shown as itself, never as "Use first available".
+  const savedUnknown = savedModel != null && !savedListed && !savedStale
+  const selectedModel = pickedModel ?? (savedListed || savedUnknown ? savedModel! : '')
 
   const handleSave = async () => {
     setSaving(true)
     try {
-      // Always written: "Use first available" is an empty value, and skipping the
-      // write left a stale or retired default model in place.
-      const entries: { key: string; value: string }[] = [
-        { key: 'default-model', value: defaultModel },
-        { key: 'default-system-prompt', value: defaultSystemPrompt },
-      ]
+      // The default model is written when the user picked one (an empty pick,
+      // "Use first available", clears it), or cleared when the saved one is
+      // stale (§2.5: skipping the write left a retired model in place).
+      // Otherwise it is left as saved.
+      const entries: { key: string; value: string }[] = []
+      if (pickedModel != null) entries.push({ key: 'default-model', value: pickedModel })
+      else if (savedStale) entries.push({ key: 'default-model', value: '' })
+      entries.push({ key: 'default-system-prompt', value: defaultSystemPrompt })
       await setSettings(entries)
       toast.success('Defaults saved')
       onSettingsChanged?.()
@@ -112,11 +125,14 @@ export const ModelDefaultsSettingsTab = memo(function ModelDefaultsSettingsTab({
           Automatically selected when you start a new chat.
         </p>
         <select
-          value={defaultModel}
-          onChange={(e) => setDefaultModel(e.target.value)}
+          value={selectedModel}
+          onChange={(e) => setPickedModel(e.target.value)}
           className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-primary/50 transition-all appearance-none"
         >
           <option value="">Use first available</option>
+          {savedUnknown && (
+            <option value={savedModel!}>{savedModel} (saved — not in the model list right now)</option>
+          )}
           {claudeModels.length > 0 && (
             <optgroup label="Claude">
               {claudeModels.map(m => (
