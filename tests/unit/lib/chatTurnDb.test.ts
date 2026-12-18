@@ -17,7 +17,7 @@ vi.mock('@/lib/storage', () => ({
 }))
 
 import { createStandaloneChat, saveMessage, saveGeneratedImage, saveMessageEmbedding } from '@/app/actions'
-import { replaceAssistantReply, updateAssistantReplyContent } from '@/lib/chatTurnDb'
+import { linkGeneratedImages, replaceAssistantReply, updateAssistantReplyContent } from '@/lib/chatTurnDb'
 
 describe('replaceAssistantReply (regenerate, audit D2)', () => {
   let chatId: number
@@ -199,6 +199,60 @@ describe('updateAssistantReplyContent (streaming checkpoints)', () => {
     } finally {
       warn.mockRestore()
     }
+  })
+})
+
+describe('linkGeneratedImages (generate_image rows, written by the server at turn end)', () => {
+  let chatId: number
+
+  beforeEach(async () => {
+    await createTestDb()
+    const [chat] = await createStandaloneChat('Chat')
+    chatId = chat.id
+  })
+
+  const image = (name: string) => ({ storagePath: `attachments/${chatId}/generated/${name}`, mediaType: 'image/png', filename: 'generated-image.png', fileSize: 3 })
+  const attachmentsOf = (messageId: number) =>
+    testDb.select().from(messageAttachments).where(eq(messageAttachments.messageId, messageId)).orderBy(asc(messageAttachments.id))
+
+  it('links-to-owned-row: inserts one row per image on the reply that still holds the turn\'s text', async () => {
+    const [reply] = await saveMessage(chatId, 'assistant', 'Here it is')
+
+    expect(await linkGeneratedImages(chatId, reply.id, 'Here it is', [image('a.png'), image('b.png')])).toBe(2)
+
+    expect((await attachmentsOf(reply.id)).map(r => [r.chatId, r.storagePath, r.dataUrl, r.mediaType, r.fileSize])).toEqual([
+      [chatId, `attachments/${chatId}/generated/a.png`, null, 'image/png', 3],
+      [chatId, `attachments/${chatId}/generated/b.png`, null, 'image/png', 3],
+    ])
+  })
+
+  it('links-to-owned-row: an empty-text (media-only) reply matches on the empty text', async () => {
+    const [reply] = await saveMessage(chatId, 'assistant', '')
+    expect(await linkGeneratedImages(chatId, reply.id, '', [image('a.png')])).toBe(1)
+    expect(await attachmentsOf(reply.id)).toHaveLength(1)
+  })
+
+  it('links-nothing-when-not-owned: the row holds another turn\'s text, was deleted, is a user row or another chat\'s', async () => {
+    const [user] = await saveMessage(chatId, 'user', 'Question')
+    const [reply] = await saveMessage(chatId, 'assistant', 'Mine')
+    await testDb.update(messages).set({ content: 'The regenerate\'s reply' }).where(eq(messages.id, reply.id))
+    const [gone] = await saveMessage(chatId, 'assistant', 'Gone')
+    await testDb.delete(messages).where(eq(messages.id, gone.id))
+    const [other] = await createStandaloneChat('Other')
+    const [foreign] = await saveMessage(other.id, 'assistant', 'Foreign')
+
+    expect(await linkGeneratedImages(chatId, reply.id, 'Mine', [image('a.png')])).toBe(0)
+    expect(await linkGeneratedImages(chatId, gone.id, 'Gone', [image('b.png')])).toBe(0)
+    expect(await linkGeneratedImages(chatId, user.id, 'Question', [image('c.png')])).toBe(0)
+    expect(await linkGeneratedImages(chatId, foreign.id, 'Foreign', [image('d.png')])).toBe(0)
+
+    expect(await testDb.select().from(messageAttachments)).toEqual([])
+  })
+
+  it('compares on the stored (capped) text, like the reply\'s own compare-and-set', async () => {
+    const long = 'x'.repeat(200_005)
+    const [reply] = await saveMessage(chatId, 'assistant', long)
+    expect(await linkGeneratedImages(chatId, reply.id, long, [image('a.png')])).toBe(1)
   })
 })
 

@@ -10,6 +10,7 @@ import { chatRequestSchema } from '@/lib/validation';
 import { createGenerateArtifactTool } from '@/lib/artifacts/tool';
 import { ARTIFACT_MAX_OUTPUT_TOKENS } from '@/lib/artifacts/limits';
 import { createGenerateImageTool } from '@/lib/image/tool';
+import { createTurnImages } from '@/lib/image/turnImages';
 import { createReadDocumentTool } from '@/lib/documents/tool';
 import { isStorageConfigured } from '@/lib/storage';
 import { formatPageList } from '@/lib/utils';
@@ -225,6 +226,9 @@ export async function POST(req: Request) {
     // Start with provider tools (web_search for Claude, undefined for Gemini)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let tools: Record<string, any> | undefined = providerTools;
+    // The images this turn's generate_image tool uploads, linked to the reply row
+    // by the server as it is written and at turn end (see the turn recorder below).
+    const turnImages = chat ? createTurnImages(chat.id) : null;
 
     if (chatId && chat) {
       projectId = chat.projectId ?? null;
@@ -273,11 +277,11 @@ export async function POST(req: Request) {
 
       // 4. Merge Claude tools when Storage is configured. Prepend chat-first
       //    guidance so tools are reserved for explicit requests.
-      if (modelName.startsWith('claude') && isStorageConfigured()) {
+      if (modelName.startsWith('claude') && isStorageConfigured() && turnImages) {
         tools = {
           ...(providerTools ?? {}),
           generate_artifact: createGenerateArtifactTool({ chatId, projectId }),
-          generate_image: createGenerateImageTool({ chatId, projectId }),
+          generate_image: createGenerateImageTool({ chatId, projectId, turnImages }),
         };
         let guidance = TOOL_GUIDANCE;
         const excluded = new Set(excludedDocumentIds ?? []);
@@ -369,6 +373,10 @@ export async function POST(req: Request) {
             return row?.id ?? null;
           },
           update: (id, text, previous) => updateAssistantReplyContent(chat.id, id, text, previous),
+          // After each write that landed: link the turn's pending generated images
+          // to the row (compare-and-set on the text just written), so a function
+          // killed mid-stream keeps them too. See createTurnImages.
+          onWrite: (row) => turnImages?.rowWritten(row),
         })
       : null;
     // `projectId` here is the chat ROW's project — the client never supplies it.
@@ -447,16 +455,24 @@ export async function POST(req: Request) {
     // response, and the usage row is silently lost (audit C1). The same drain is
     // what carries the turn recorder to the end of the stream.
     const drained = Promise.resolve(result.consumeStream());
-    if (recorder) {
+    if (recorder && turnImages) {
       // Catch-all: a pipeline that ERRORS (as opposed to emitting an error part)
       // skips the recorder's finish/abort/flush hooks entirely — save what
       // streamed once the drain settles: insert the row, or bring a checkpointed
       // row up to the final text (or confirm it with a same-text compare-and-set).
       // No-op when a finish/abort/flush hook already ran persist() (first wins).
-      const settled = drained.then(recorder.persist, recorder.persist);
+      //
+      // Then, after the turn's last write, link its generate_image images to the
+      // row it still owns — compare-and-set on the text it last wrote there — or,
+      // when it owns none (wrote none, or another tab's regenerate or Delete took
+      // it) or the insert fails, remove their objects (audit B20). Not held
+      // before `finish`: the client writes nothing for these images any more.
+      const settled = drained.then(recorder.persist, recorder.persist)
+        .then(() => turnImages.settle(recorder.ownedRow()));
       // PROMISE form of after(): the write is already in flight (it has to finish
       // before the `finish` chunk goes out), and this keeps the function alive
-      // until it lands when the client has disconnected. Registered here, inside
+      // until it and the image linking land when the client has disconnected
+      // (Stop, tab close). Registered here, inside
       // the request scope — stream callbacks are not reliably in it. Outside a
       // request scope (unit tests) after() throws; the promise runs regardless.
       try {

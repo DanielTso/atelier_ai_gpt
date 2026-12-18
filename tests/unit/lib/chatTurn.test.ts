@@ -631,4 +631,85 @@ describe('createAssistantTurnRecorder', () => {
       expect(save).toHaveBeenCalledOnce()
     })
   })
+
+  // The server links the turn's generated images to this row, compare-and-set on
+  // the same text (src/lib/image/turnImages.ts), so it must be the text that last
+  // LANDED, and nothing at all once the turn no longer owns the row.
+  describe('ownedRow() — the row and the text the turn last wrote there', () => {
+    it('owned-row-after-persist: the row id and the final text once the confirming write landed', async () => {
+      const { recorder } = recorderWith(vi.fn(async () => 41), { now: () => 0 })
+      await run(recorder, [delta('Here '), finishStep, delta('it is.'), { type: 'finish', finishReason: 'stop' }])
+      expect(recorder.ownedRow()).toEqual({ id: 41, text: 'Here it is.' })
+    })
+
+    it('owned-row-media-only: an empty-text row is still owned', async () => {
+      const { recorder } = recorderWith(vi.fn(async () => 41), { now: () => 0 })
+      const imageResult = { type: 'tool-result', toolCallId: 'c1', toolName: 'generate_image', output: { storagePath: 'attachments/1/generated/a.png' } }
+      await run(recorder, [toolCall, imageResult, { type: 'finish', finishReason: 'stop' }])
+      expect(recorder.ownedRow()).toEqual({ id: 41, text: '' })
+    })
+
+    it('owned-row-keeps-the-landed-text: a rejected final write leaves the text the row really holds', async () => {
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const update = vi.fn<(id: number, text: string, previous: string) => Promise<boolean>>().mockRejectedValue(new Error('db blip'))
+        const { recorder } = recorderWith(vi.fn(async () => 41), { now: () => 0, update })
+        await run(recorder, [delta('Saved'), finishStep, delta(' not saved'), { type: 'finish', finishReason: 'stop' }])
+        expect(recorder.ownedRow()).toEqual({ id: 41, text: 'Saved' })
+      } finally {
+        errSpy.mockRestore()
+      }
+    })
+
+    it('on-write-hook: reports every write that landed — the first save and each update that matched — and nothing else', async () => {
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const onWrite = vi.fn()
+        const update = vi.fn<(id: number, text: string, previous: string) => Promise<boolean>>()
+          .mockResolvedValueOnce(true)
+          .mockRejectedValueOnce(new Error('db blip'))
+          .mockResolvedValueOnce(false)
+        const recorder = createAssistantTurnRecorder({ save: async () => 41, update, onWrite, now: () => 0 })
+        const { write } = open(recorder)
+
+        await write(delta('A'))
+        await settle()
+        await write(delta('B'))
+        await write(finishStep)
+        await settle()
+        await write(delta('C'))
+        await write(finishStep)
+        await settle()
+        await write(delta('D'))
+        await recorder.persist()
+
+        // save 'A', update 'AB' landed; the rejected 'ABC' and the lost 'ABCD' are not reported.
+        expect(onWrite.mock.calls).toEqual([[{ id: 41, text: 'A' }], [{ id: 41, text: 'AB' }]])
+      } finally {
+        errSpy.mockRestore()
+      }
+    })
+
+    it('on-write-hook: a throwing hook neither fails the write nor the stream', async () => {
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const recorder = createAssistantTurnRecorder({ save: async () => 41, update: async () => true, onWrite: () => { throw new Error('boom') }, now: () => 0 })
+        const out = await run(recorder, [delta('Done.'), { type: 'finish', finishReason: 'stop' }])
+        expect(out.map(p => p.type)).toEqual(['text-delta', 'finish'])
+        expect(recorder.ownedRow()).toEqual({ id: 41, text: 'Done.' })
+      } finally {
+        errSpy.mockRestore()
+      }
+    })
+
+    it('owned-row-null: no row was written, or the row was taken over or deleted', async () => {
+      const nothing = recorderWith(vi.fn(async () => 41), { now: () => 0 }).recorder
+      await run(nothing, [delta('  '), { type: 'finish', finishReason: 'stop' }])
+      expect(nothing.ownedRow()).toBeNull()
+
+      const lost = recorderWith(vi.fn(async () => 41), { now: () => 0, update: async () => false }).recorder
+      await run(lost, [delta('Done.'), finishStep, { type: 'finish', finishReason: 'stop' }])
+      expect(lost.ownedRow()).toBeNull()
+    })
+  })
 })

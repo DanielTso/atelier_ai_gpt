@@ -61,13 +61,18 @@ export async function pathsSafeToRemove(chatId: number, paths: string[]): Promis
 export async function replaceAssistantReply(chatId: number, replaceMessageDbId: number, text: string): Promise<number> {
   const content = text.slice(0, MAX_MESSAGE_LEN)
   const { id, storagePaths } = await db.transaction(async (tx) => {
-    const attachmentRows = await tx.select({ storagePath: messageAttachments.storagePath })
-      .from(messageAttachments)
-      .where(eq(messageAttachments.messageId, replaceMessageDbId))
-    // Scope the child deletes to a row that really is this chat's reply.
+    // Scope the child deletes to a row that really is this chat's reply. Locked
+    // FIRST, before its attachments are read: a superseded turn linking its
+    // generated images (`linkGeneratedImages`, which locks the row FOR SHARE)
+    // either commits before this — and its rows are read and dropped below — or
+    // waits and then finds the row no longer holds its text.
     const [target] = await tx.select({ id: messages.id })
       .from(messages)
       .where(and(eq(messages.id, replaceMessageDbId), eq(messages.chatId, chatId), eq(messages.role, 'assistant')))
+      .for('update')
+    const attachmentRows = await tx.select({ storagePath: messageAttachments.storagePath })
+      .from(messageAttachments)
+      .where(eq(messageAttachments.messageId, replaceMessageDbId))
     if (target) {
       await tx.delete(messageAttachments).where(eq(messageAttachments.messageId, target.id))
       await tx.delete(messageEmbeddings).where(eq(messageEmbeddings.messageId, target.id))
@@ -126,4 +131,46 @@ export async function updateAssistantReplyContent(chatId: number, id: number, te
     .returning({ id: messages.id })
   if (!updated) console.warn(`[chat] assistant message ${id} of chat ${chatId} was deleted or taken over by another turn; reply text not updated`)
   return Boolean(updated)
+}
+
+/** A `generate_image` result the tool uploaded to `attachments/<chatId>/generated/`. */
+export type GeneratedImage = { storagePath: string; mediaType: string; filename: string; fileSize: number }
+
+/**
+ * Link a turn's generated images (`generate_image`, already in Storage) to the
+ * reply row the turn wrote: one `message_attachments` row per image, so
+ * `getChatAttachments` re-signs them and the reply shows them after a reload.
+ * Called by `/api/chat` after each write of the reply that landed and at turn end
+ * (src/lib/image/turnImages.ts). Server-only: no client path names a Storage path.
+ *
+ * Compare-and-set, like `updateAssistantReplyContent`: the images are linked
+ * only while the row is still this chat's assistant row holding `expectedText`,
+ * the text the turn last wrote there. The row is locked FOR SHARE for the insert,
+ * so a regenerate (`replaceAssistantReply`, which locks it FOR UPDATE first) or
+ * a checkpoint of another turn either waits for the link to commit or has
+ * already changed the text, and then nothing is linked. All or nothing; resolves
+ * to the number of rows inserted (0 when the row is not the turn's). Rejects on
+ * a DB error; the caller then removes the objects.
+ */
+export async function linkGeneratedImages(chatId: number, messageId: number, expectedText: string, images: GeneratedImage[]): Promise<number> {
+  if (images.length === 0) return 0
+  return db.transaction(async (tx) => {
+    const [owned] = await tx.select({ id: messages.id })
+      .from(messages)
+      .where(and(
+        eq(messages.id, messageId),
+        eq(messages.chatId, chatId),
+        eq(messages.role, 'assistant'),
+        eq(messages.content, expectedText.slice(0, MAX_MESSAGE_LEN)),
+      ))
+      .for('share')
+    if (!owned) return 0
+    const inserted = await tx.insert(messageAttachments)
+      .values(images.map(i => ({
+        messageId, chatId, filename: i.filename, mediaType: i.mediaType,
+        storagePath: i.storagePath, dataUrl: null, fileSize: i.fileSize,
+      })))
+      .returning({ id: messageAttachments.id })
+    return inserted.length
+  })
 }

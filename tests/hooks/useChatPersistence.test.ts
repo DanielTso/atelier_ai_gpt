@@ -343,28 +343,26 @@ describe('useChatPersistence', () => {
     expect(opts.updateChatMessages).not.toHaveBeenCalled()
   })
 
-  it('links generated images to the assistant row from the metadata and updates that chat\'s store', async () => {
+  it('writes no attachment row for generate_image results — the server links them to the reply', async () => {
     const opts = makeOpts({ activeChatId: 9 })
     const { result } = renderHook(() => useChatPersistence(opts))
     const message = makeMessage({
       id: 'img-msg',
       metadata: meta({ chatId: 3, assistantMessageDbId: 31 }),
-      imageOutputs: [{ storagePath: 'images/foo.png', url: 'https://cdn.example.com/foo.png', mediaType: 'image/png', filename: 'foo.png', fileSize: 1024 }],
+      imageOutputs: [{ storagePath: 'attachments/3/generated/foo.png', url: 'https://cdn.example.com/foo.png', mediaType: 'image/png', filename: 'foo.png', fileSize: 1024 }],
     })
 
     await act(async () => { await result.current.onTurnFinish(makeTurn(message)) })
+    await settle()
 
-    expect(mockSaveGeneratedImage).toHaveBeenCalledExactlyOnceWith(31, 3, [
-      { storagePath: 'images/foo.png', mediaType: 'image/png', filename: 'foo.png', fileSize: 1024 },
-    ])
-    // The inline file part is appended in chat 3's store — not "the current" one.
-    expect(opts.updateChatMessages).toHaveBeenCalledOnce()
-    const [chatId, updater] = opts.updateChatMessages.mock.calls[0]
-    expect(chatId).toBe(3)
-    const other = { id: 'other', role: 'assistant', parts: [] } as unknown as UIMessage
-    const [updated, untouched] = updater([message, other])
-    expect(updated.parts.at(-1)).toEqual({ type: 'file', mediaType: 'image/png', url: 'https://cdn.example.com/foo.png' })
-    expect(untouched).toBe(other)
+    // No client write names a Storage path, and the live transcript is left as
+    // streamed (the tool card renders the image from the tool output).
+    expect(mockSaveGeneratedImage).not.toHaveBeenCalled()
+    expect(mockSaveMessageAttachments).not.toHaveBeenCalled()
+    expect(opts.updateChatMessages).not.toHaveBeenCalled()
+    // The reply's other steps still run against the row from the metadata.
+    expect(fetchBodies('/api/embed')).toContainEqual({ messageId: 31, chatId: 3, projectId: null, content: 'Hello' })
+    expect(mockIncrementUsageMessageCount).toHaveBeenCalledExactlyOnceWith(3)
   })
 
   it('saves model-emitted file parts (Gemini image output) onto the assistant row', async () => {
@@ -464,7 +462,8 @@ describe('useChatPersistence', () => {
     await settle()
 
     expect(mockGetAssistantReplyId).toHaveBeenCalledWith(3, 30)
-    expect(mockSaveGeneratedImage).toHaveBeenCalledWith(77, 3, expect.any(Array))
+    // The server linked the stopped turn's image; the client writes no row for it.
+    expect(mockSaveGeneratedImage).not.toHaveBeenCalled()
     expect(fetchBodies('/api/embed')).toContainEqual({ messageId: 77, chatId: 3, projectId: null, content: 'Partial' })
     expect(mockIncrementUsageMessageCount).toHaveBeenCalledExactlyOnceWith(3)
   })
@@ -745,8 +744,8 @@ describe('useChatPersistence', () => {
     expect(opts.setArtifacts).not.toHaveBeenCalled()
   })
 
-  // (f) media-only turn (no text, has image output) still runs the assistant steps
-  it('(f) links images for a media-only turn and does not embed its empty text', async () => {
+  // (f) media-only turn (no text, has image output) still runs the chat steps
+  it('(f) runs the chat steps for a media-only turn, embeds nothing and writes no image row (the server links it)', async () => {
     const opts = makeOpts()
     const { result } = renderHook(() => useChatPersistence(opts))
 
@@ -766,8 +765,10 @@ describe('useChatPersistence', () => {
     await act(async () => { await result.current.onTurnFinish(makeTurn(message)) })
     await settle()
 
-    expect(mockSaveGeneratedImage).toHaveBeenCalledWith(61, 6, expect.any(Array))
+    expect(mockSaveGeneratedImage).not.toHaveBeenCalled()
     expect(fetchBodies('/api/embed').map(b => b.messageId)).toEqual([60])
+    expect(mockIncrementUsageMessageCount).toHaveBeenCalledExactlyOnceWith(6)
+    expect(opts.maybeGenerateTitle).toHaveBeenCalledExactlyOnceWith(6)
   })
 
   // (e) maybeGenerateTitle is called

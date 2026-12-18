@@ -128,6 +128,14 @@ export type AssistantTurnRecorderOptions = {
    * longer holds `previous` (deleted, or taken over by another turn).
    */
   update: (id: number, text: string, previous: string) => Promise<boolean>
+  /**
+   * Called, un-awaited, after every write that landed (the first `save` that
+   * returned an id, each `update` that matched) with the row and the text it now
+   * holds. Never called for a write that was rejected or lost. A hook only: it
+   * cannot change what the recorder writes or reports, and a throw is logged.
+   * The route links the turn's generated images here (src/lib/image/turnImages.ts).
+   */
+  onWrite?: (row: { id: number; text: string }) => void
   /** Minimum gap between two text-delta checkpoints. */
   checkpointMs?: number
   /** Clock for the checkpoint throttle (injectable for tests). */
@@ -168,7 +176,8 @@ export type AssistantTurnRecorderOptions = {
  * Every `update` is compare-and-set on the text this turn last wrote. A turn
  * whose row was replaced (another tab's regenerate took it over) or deleted is
  * superseded: it stops writing and reports no row id, so the client links no
- * images or embedding to a row it no longer owns. A rejected `update` (a DB
+ * embedding to a row it no longer owns, and `ownedRow()` is null, so the route
+ * links none of the turn's generated images to it. A rejected `update` (a DB
  * error) is not supersession — it is the failed-write path above.
  *
  * So that a take-over after the turn's last write is noticed too, `persist()`
@@ -182,7 +191,7 @@ export type AssistantTurnRecorderOptions = {
  *   supersession);
  * - the take-over or Delete lands after the final compare-and-set.
  */
-export function createAssistantTurnRecorder({ save, update, checkpointMs = 3000, now = Date.now }: AssistantTurnRecorderOptions) {
+export function createAssistantTurnRecorder({ save, update, onWrite, checkpointMs = 3000, now = Date.now }: AssistantTurnRecorderOptions) {
   let text = ''
   let hasMedia = false
   let assistantMessageDbId: number | null = null
@@ -198,21 +207,36 @@ export function createAssistantTurnRecorder({ save, update, checkpointMs = 3000,
   // The persist rule — mirrored on the client by `replyHasSavedContent`.
   const hasSavableContent = () => text.trim().length > 0 || hasMedia
 
+  // A write landed: tell the hook, outside the write's own error handling.
+  const landed = (id: number) => {
+    try {
+      onWrite?.({ id, text: writtenText })
+    } catch (e) {
+      console.error('[chat] onWrite hook failed:', e instanceof Error ? e.message : e)
+    }
+  }
+
   // One write of `snapshot`: insert when no row exists yet (a `save` that
   // resolved null left none), rewrite it afterwards. Never rejects.
   const writeRow = async (snapshot: string) => {
+    let landedId: number | null = null
     try {
       if (assistantMessageDbId == null) {
         assistantMessageDbId = await save(snapshot)
-        if (assistantMessageDbId != null) writtenText = snapshot
+        if (assistantMessageDbId != null) {
+          writtenText = snapshot
+          landedId = assistantMessageDbId
+        }
       } else if (await update(assistantMessageDbId, snapshot, writtenText)) {
         writtenText = snapshot
+        landedId = assistantMessageDbId
       } else {
         superseded = true
       }
     } catch (e) {
       console.error('[chat] failed to save the assistant message:', e instanceof Error ? e.message : e)
     }
+    if (landedId != null) landed(landedId)
   }
 
   // Fire-and-forget: the transform never awaits it.
@@ -283,5 +307,14 @@ export function createAssistantTurnRecorder({ save, update, checkpointMs = 3000,
      * to save, or once it is superseded (its row was taken over or deleted).
      */
     assistantMessageDbId: () => (superseded ? null : assistantMessageDbId),
+    /**
+     * The row this turn holds and the text it last wrote there (the last write
+     * that landed), or null when it wrote no row or was superseded. Read once
+     * `persist()` has settled: the route links the turn's generated images to
+     * this row, compare-and-set on this text (`linkGeneratedImages`). Read-only:
+     * it changes nothing the recorder writes.
+     */
+    ownedRow: (): { id: number; text: string } | null =>
+      superseded || assistantMessageDbId == null ? null : { id: assistantMessageDbId, text: writtenText },
   }
 }

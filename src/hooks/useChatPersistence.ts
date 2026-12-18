@@ -2,7 +2,6 @@ import { useCallback, useMemo, useRef, type RefObject } from 'react'
 import type { UIMessage } from 'ai'
 import { toast } from 'sonner'
 import {
-  saveGeneratedImage,
   saveMessageAttachments,
   incrementUsageMessageCount,
   getMessageCount,
@@ -101,11 +100,12 @@ export interface UseChatPersistenceOpts {
  *   attachments and embed the user's message, right away. (Doing these only at
  *   the end would lose the attachments if the tab closed mid-reply.)
  * - `onTurnFinish` — the turn ended (finished, stopped or failed):
- *   generated-image linking → file-part attachments → embed → persona usage →
- *   summarize → memory-suggest → title → artifact-refetch. It also runs the
- *   user-message steps if the start never reported.
+ *   file-part attachments → embed → persona usage → summarize → memory-suggest →
+ *   title → artifact-refetch. It also runs the user-message steps if the start
+ *   never reported.
  *
- * The client no longer writes message TEXT at all. Every step that needs a chat,
+ * The client no longer writes message TEXT at all, nor the attachment rows of
+ * `generate_image` images (the server links those to the reply). Every step that needs a chat,
  * a project or a message row takes its id from the server's turn metadata
  * (`readTurnMetadata`) — the chat the turn was SENT from and that chat's DB
  * project. Nothing here reads the active chat or project for an id: the user may
@@ -213,7 +213,8 @@ export function useChatPersistence(opts: UseChatPersistenceOpts) {
       // ---- The assistant's reply (saved by the server from its first savable content, finalised at finish/abort) ----
       // Extract text content from message parts
       const textContent = extractText(message.parts)
-      // Images produced by the generate_image tool (surfaced as tool-result parts).
+      // Images produced by the generate_image tool (surfaced as tool-result parts;
+      // the server links them to the reply row — they only count as reply content here).
       const imageOutputs = extractGeneratedImageOutputs(message.parts)
       // Artifacts produced by the generate_artifact tool surface as tool-result parts
       // (not file parts). Detect them so an artifact-only turn (no prose) still counts.
@@ -249,21 +250,8 @@ export function useChatPersistence(opts: UseChatPersistenceOpts) {
       }
 
       if (assistantMessageDbId != null) {
-        // Persist + inline-render images from the generate_image tool. The bytes are
-        // already in storage (uploaded by the tool); link them to the reply's row, then
-        // optimistically append file parts so they show without a reload.
-        if (imageOutputs.length > 0) {
-          try {
-            await saveGeneratedImage(assistantMessageDbId, chatId, imageOutputs.map(o => ({
-              storagePath: o.storagePath, mediaType: o.mediaType, filename: o.filename ?? 'generated-image.png', fileSize: o.fileSize ?? 0,
-            })))
-          } catch (err) {
-            console.error('[post-turn] Failed to save generated image:', err)
-          }
-          updateChatMessages(chatId, prev => prev.map(m => m.id === message.id
-            ? { ...m, parts: [...m.parts, ...imageOutputs.map(o => ({ type: 'file' as const, mediaType: o.mediaType, url: o.url }))] }
-            : m))
-        }
+        // Images from the generate_image tool need nothing here: /api/chat links
+        // them to the reply row itself, and the tool card renders them live.
 
         // Save AI-generated images (file parts) to messageAttachments
         if (fileParts.length > 0) {

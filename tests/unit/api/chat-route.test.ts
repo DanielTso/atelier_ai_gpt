@@ -3,7 +3,7 @@ import { asc, eq } from 'drizzle-orm'
 import { MockLanguageModelV3 } from 'ai/test'
 import { z } from 'zod'
 import { createTestDb, testDb } from '../../helpers/test-db'
-import { documents, messages as messagesTable } from '@/db/schema'
+import { documents, messageAttachments, messages as messagesTable } from '@/db/schema'
 
 // Mock db
 vi.mock('@/db', () => ({
@@ -937,14 +937,35 @@ describe('POST /api/chat — server-side turn persistence', () => {
     }
   }
 
+  // Storage and Nano Banana, for the turns that run the real generate_image tool
+  // (`storage: true`): the route only wires the tool when Storage is configured.
+  const mockUploadBuffer = vi.fn<(path: string, bytes: Buffer, mediaType: string) => Promise<void>>()
+  const mockRemoveObjects = vi.fn<(paths: string[]) => Promise<void>>()
+  const mockGenerateImageBytes = vi.fn<() => Promise<{ bytes: Buffer; mediaType: string; ext: string }>>()
+
   async function postTurn(
     body: Record<string, unknown>,
-    opts: { model?: unknown; signal?: AbortSignal; tools?: Record<string, unknown> } = {},
+    opts: { model?: unknown; signal?: AbortSignal; tools?: Record<string, unknown>; storage?: boolean } = {},
   ) {
     vi.resetModules()
     vi.doMock('@/db', () => ({
       get db() { return testDb },
     }))
+    if (opts.storage) {
+      vi.doMock('@/lib/storage', async () => ({
+        ...(await vi.importActual<typeof import('@/lib/storage')>('@/lib/storage')),
+        isStorageConfigured: () => true,
+        uploadBuffer: (...a: Parameters<typeof mockUploadBuffer>) => mockUploadBuffer(...a),
+        createSignedDownloadUrl: async (path: string) => `https://storage.test/${path}`,
+        removeObjects: (...a: Parameters<typeof mockRemoveObjects>) => mockRemoveObjects(...a),
+      }))
+      vi.doMock('@/lib/image/generate', () => ({
+        generateImageBytes: () => mockGenerateImageBytes(),
+      }))
+    } else {
+      vi.doUnmock('@/lib/storage')
+      vi.doUnmock('@/lib/image/generate')
+    }
     vi.doMock('ai', async () => await vi.importActual<typeof import('ai')>('ai'))
     mockCreateProvider.mockResolvedValue({ model: opts.model ?? scriptedModel(), tools: opts.tools, providerOptions: undefined })
     vi.doMock('@/lib/providers', () => ({
@@ -1296,6 +1317,204 @@ describe('POST /api/chat — server-side turn persistence', () => {
       } finally {
         warn.mockRestore()
       }
+    })
+  })
+
+  // Audit B20 / E1 follow-up: the server links generate_image results to the
+  // reply row it wrote, once the turn has ended — the client writes no row.
+  describe('links-generated-images-on-the-server', () => {
+    const IMAGE = { bytes: Buffer.from([1, 2, 3]), mediaType: 'image/png', ext: 'png' }
+    const imageCall: StreamPart = { type: 'tool-call', toolCallId: 'c1', toolName: 'generate_image', input: JSON.stringify({ prompt: 'a cat' }) }
+    const toolStepEnd: StreamPart = { type: 'finish', finishReason: { unified: 'tool-calls', raw: 'tool_use' }, usage }
+    const stop: StreamPart = { type: 'finish', finishReason: { unified: 'stop', raw: 'stop' }, usage }
+    const text = (id: string, delta: string): StreamPart[] => [{ type: 'text-start', id }, { type: 'text-delta', id, delta }, { type: 'text-end', id }]
+    const step = (...parts: StreamPart[]): StreamPart[] => [{ type: 'stream-start', warnings: [] }, ...parts]
+
+    /** One scripted stream per step; `hangLast` keeps the last one open until the request aborts. */
+    function stepsModel(steps: StreamPart[][], opts: { hangLast?: boolean } = {}) {
+      let call = 0
+      return new MockLanguageModelV3({
+        doStream: async ({ abortSignal }) => {
+          const chunks = steps[call++] ?? []
+          const hang = opts.hangLast === true && call === steps.length
+          return {
+            stream: new ReadableStream<StreamPart>({
+              start(c) {
+                for (const p of chunks) c.enqueue(p)
+                if (!hang) return c.close()
+                // Like a real provider's fetch: an AbortError once the request aborts,
+                // including when it aborted before this step started.
+                const abort = () => { try { c.error(new DOMException('This operation was aborted', 'AbortError')) } catch { /* closed */ } }
+                if (abortSignal?.aborted) abort()
+                else abortSignal?.addEventListener('abort', abort)
+              },
+            }),
+          }
+        },
+      })
+    }
+
+    const attachmentsFor = (chatId: number) =>
+      testDb.select({ messageId: messageAttachments.messageId, storagePath: messageAttachments.storagePath, dataUrl: messageAttachments.dataUrl, mediaType: messageAttachments.mediaType, fileSize: messageAttachments.fileSize })
+        .from(messageAttachments).where(eq(messageAttachments.chatId, chatId)).orderBy(asc(messageAttachments.id))
+    const uploadedPath = () => (mockUploadBuffer.mock.calls[0] as unknown as [string])[0]
+
+    beforeEach(() => {
+      mockUploadBuffer.mockReset().mockResolvedValue(undefined)
+      mockRemoveObjects.mockReset().mockResolvedValue(undefined)
+      mockGenerateImageBytes.mockReset().mockResolvedValue(IMAGE)
+    })
+
+    /** Hold the image generation until the test releases it. */
+    function holdImage() {
+      let release!: () => void
+      mockGenerateImageBytes.mockImplementation(() => new Promise(resolve => { release = () => resolve(IMAGE) }))
+      return () => release()
+    }
+
+    it('links-on-the-server: a reply with text and an image ends with the image linked to its row, with no client call', async () => {
+      const [chat] = await createStandaloneChat('Chat')
+      const model = stepsModel([step(...text('t1', 'Here is a cat. '), imageCall, toolStepEnd), step(...text('t2', 'Enjoy.'), stop)])
+
+      const response = await postTurn({ messages: [userMessage('Draw a cat')], chatId: chat.id }, { model, storage: true })
+      const chunks = await readChunks(response) as Array<{ type: string; output?: { storagePath?: string } }>
+      const rows = await rowsWithReply(chat.id, 'Here is a cat. Enjoy.')
+
+      const reported = chunks.find(c => c.type === 'tool-output-available')?.output?.storagePath
+      expect(reported).toMatch(new RegExp(`^attachments/${chat.id}/generated/[0-9a-f-]+\\.png$`))
+      await vi.waitFor(async () => {
+        expect(await attachmentsFor(chat.id)).toEqual([{ messageId: rows[1].id, storagePath: reported, dataUrl: null, mediaType: 'image/png', fileSize: 3 }])
+      }, { timeout: 5000, interval: 20 })
+      expect(mockRemoveObjects).not.toHaveBeenCalled()
+    })
+
+    it('links-media-only-turn: an image-only reply (empty text) gets its image linked to its row', async () => {
+      const [chat] = await createStandaloneChat('Chat')
+      const model = stepsModel([step(imageCall, toolStepEnd), step(stop)])
+
+      const response = await postTurn({ messages: [userMessage('Draw a cat')], chatId: chat.id }, { model, storage: true })
+      const chunks = await readChunks(response)
+      const rows = await settledRows(chat.id)
+
+      expect(rows.map(r => [r.role, r.content])).toEqual([['user', 'Draw a cat'], ['assistant', '']])
+      expect(chunks.find(c => c.type === 'finish')?.messageMetadata).toMatchObject({ assistantMessageDbId: rows[1].id })
+      await vi.waitFor(async () => {
+        expect(await attachmentsFor(chat.id)).toEqual([{ messageId: rows[1].id, storagePath: uploadedPath(), dataUrl: null, mediaType: 'image/png', fileSize: 3 }])
+      }, { timeout: 5000, interval: 20 })
+    })
+
+    it('superseded-links-nothing: a reply another tab regenerated while the image ran gets none of this turn\'s images, keeps its own, and the orphan is removed', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const [chat] = await createStandaloneChat('Chat')
+        const release = holdImage()
+        const model = stepsModel([step(...text('t1', 'Mine. '), imageCall, toolStepEnd), step(...text('t2', 'Done.'), stop)])
+        const response = await postTurn({ messages: [userMessage('Draw a cat')], chatId: chat.id }, { model, storage: true })
+
+        let rowId = 0
+        await vi.waitFor(async () => {
+          const reply = (await rowsFor(chat.id)).find(r => r.role === 'assistant')
+          expect(reply?.content).toBe('Mine. ')
+          rowId = reply!.id
+          expect(mockGenerateImageBytes).toHaveBeenCalled()
+        }, { timeout: 5000, interval: 20 })
+
+        // Another tab regenerates the reply, and its own image is linked to it.
+        await replaceAssistantReply(chat.id, rowId, 'The other tab\'s reply')
+        const theirs = `attachments/${chat.id}/generated/theirs.png`
+        await testDb.insert(messageAttachments).values({ messageId: rowId, chatId: chat.id, filename: 'generated-image.png', mediaType: 'image/png', storagePath: theirs, dataUrl: null, fileSize: 1 })
+
+        release()
+        const chunks = await readChunks(response)
+        await vi.waitFor(() => expect(mockRemoveObjects).toHaveBeenCalled(), { timeout: 5000, interval: 20 })
+
+        expect(mockRemoveObjects).toHaveBeenCalledExactlyOnceWith([uploadedPath()])
+        expect(await attachmentsFor(chat.id)).toEqual([{ messageId: rowId, storagePath: theirs, dataUrl: null, mediaType: 'image/png', fileSize: 1 }])
+        expect((await rowsFor(chat.id)).find(r => r.id === rowId)?.content).toBe('The other tab\'s reply')
+        expect(chunks.find(c => c.type === 'finish')?.messageMetadata?.assistantMessageDbId).toBeNull()
+      } finally {
+        warn.mockRestore()
+      }
+    })
+
+    it('deleted-links-nothing: a reply deleted while the image ran gets no attachment row, and the orphan is removed', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const [chat] = await createStandaloneChat('Chat')
+        const release = holdImage()
+        const model = stepsModel([step(...text('t1', 'Mine. '), imageCall, toolStepEnd), step(...text('t2', 'Done.'), stop)])
+        const response = await postTurn({ messages: [userMessage('Draw a cat')], chatId: chat.id }, { model, storage: true })
+
+        let rowId = 0
+        await vi.waitFor(async () => {
+          const reply = (await rowsFor(chat.id)).find(r => r.role === 'assistant')
+          expect(reply?.content).toBe('Mine. ')
+          rowId = reply!.id
+          expect(mockGenerateImageBytes).toHaveBeenCalled()
+        }, { timeout: 5000, interval: 20 })
+        await deleteMessage(rowId)
+
+        release()
+        await readChunks(response)
+        await vi.waitFor(() => expect(mockRemoveObjects).toHaveBeenCalled(), { timeout: 5000, interval: 20 })
+
+        expect(mockRemoveObjects).toHaveBeenCalledExactlyOnceWith([uploadedPath()])
+        expect(await attachmentsFor(chat.id)).toEqual([])
+        expect((await rowsFor(chat.id)).map(r => r.role)).toEqual(['user'])
+      } finally {
+        warn.mockRestore()
+      }
+    })
+
+    // A function killed mid-stream (maxDuration, a crash, a deploy) never drains:
+    // the image is linked as soon as the turn's row holds it, like the R2 checkpoints.
+    it('image-survives-server-death: the image is linked while the reply still streams, once its row exists', async () => {
+      const [chat] = await createStandaloneChat('Chat')
+      const model = stepsModel([step(...text('t1', 'Here is a cat. '), imageCall, toolStepEnd), step()], { hangLast: true })
+      await postTurn({ messages: [userMessage('Draw a cat')], chatId: chat.id }, { model, storage: true })
+
+      // No finish, no abort, no drain: the stream stays open.
+      await vi.waitFor(async () => {
+        const reply = (await rowsFor(chat.id)).find(r => r.role === 'assistant')
+        expect(await attachmentsFor(chat.id)).toEqual([{ messageId: reply?.id, storagePath: uploadedPath(), dataUrl: null, mediaType: 'image/png', fileSize: 3 }])
+      }, { timeout: 5000, interval: 20 })
+    })
+
+    it('image-survives-server-death: a media-only reply links its image once its (empty-text) row is written', async () => {
+      const [chat] = await createStandaloneChat('Chat')
+      const model = stepsModel([step(imageCall, toolStepEnd), step()], { hangLast: true })
+      await postTurn({ messages: [userMessage('Draw a cat')], chatId: chat.id }, { model, storage: true })
+
+      await vi.waitFor(async () => {
+        const reply = (await rowsFor(chat.id)).find(r => r.role === 'assistant')
+        expect(reply?.content).toBe('')
+        expect(await attachmentsFor(chat.id)).toEqual([{ messageId: reply?.id, storagePath: uploadedPath(), dataUrl: null, mediaType: 'image/png', fileSize: 3 }])
+      }, { timeout: 5000, interval: 20 })
+    })
+
+    it('stopped-after-the-image-links-it: a turn stopped once the image appeared keeps it on its partial reply', async () => {
+      const [chat] = await createStandaloneChat('Chat')
+      const client = new AbortController()
+      const model = stepsModel([step(...text('t1', 'Drawing. '), imageCall, toolStepEnd), step()], { hangLast: true })
+      const response = await postTurn({ messages: [userMessage('Draw a cat')], chatId: chat.id }, { model, signal: client.signal, storage: true })
+
+      // Read until the image has reached the client, then Stop.
+      const reader = response.body!.getReader()
+      const decoder = new TextDecoder()
+      let received = ''
+      while (!received.includes('tool-output-available')) {
+        const { done, value } = await reader.read()
+        if (done) break
+        received += decoder.decode(value, { stream: true })
+      }
+      client.abort()
+      reader.cancel().catch(() => {})
+
+      const rows = await rowsWithReply(chat.id, 'Drawing. ')
+      await vi.waitFor(async () => {
+        expect(await attachmentsFor(chat.id)).toEqual([{ messageId: rows[1].id, storagePath: uploadedPath(), dataUrl: null, mediaType: 'image/png', fileSize: 3 }])
+      }, { timeout: 5000, interval: 20 })
+      expect(mockRemoveObjects).not.toHaveBeenCalled()
     })
   })
 
