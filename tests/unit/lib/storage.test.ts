@@ -39,6 +39,17 @@ describe('storage', () => {
     expect(out).toEqual({ path: 'documents/1/2/f.pdf', token: 'tok' })
   })
 
+  it('uploadBuffer upserts by default and does not when told not to', async () => {
+    setup()
+    mockFrom.upload.mockResolvedValue({ data: {}, error: null })
+    const { uploadBuffer } = await import('@/lib/storage')
+    const buf = Buffer.from('x')
+    await uploadBuffer('a/b.png', buf, 'image/png')
+    expect(mockFrom.upload).toHaveBeenLastCalledWith('a/b.png', buf, { contentType: 'image/png', upsert: true })
+    await uploadBuffer('a/b.png', buf, 'image/png', { upsert: false })
+    expect(mockFrom.upload).toHaveBeenLastCalledWith('a/b.png', buf, { contentType: 'image/png', upsert: false })
+  })
+
   it('downloadToBuffer unwraps the Blob', async () => {
     setup()
     mockFrom.download.mockResolvedValue({ data: new Blob([new Uint8Array([1, 2, 3])]), error: null })

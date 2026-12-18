@@ -47,6 +47,18 @@ describe('DocumentPreviewDialog', () => {
     expect(screen.queryByRole('tab', { name: /preview/i })).toBeNull()
   })
 
+  // Phase E review A3: the link to the original showed for any status.
+  it('links the original of a ready document', async () => {
+    render(<DocumentPreviewDialog open document={pdf} onOpenChange={() => {}} />)
+    expect((await screen.findByRole('link', { name: /open original/i })).getAttribute('href')).toBe('signed:plan')
+  })
+
+  it.each(['uploading', 'processing', 'error'] as const)('does not link the original of a %s document', async (status) => {
+    render(<DocumentPreviewDialog open document={{ ...pdf, status }} onOpenChange={() => {}} />)
+    expect(await screen.findByText(/EXTRACTED BODY TEXT/)).toBeTruthy()
+    expect(screen.queryByRole('link', { name: /open original/i })).toBeNull()
+  })
+
   it('does not show the image of a document that is not ready', async () => {
     render(<DocumentPreviewDialog open document={{ ...pdf, status: 'uploading', mimeType: 'image/png', filename: 'site.png' }} onOpenChange={() => {}} />)
     expect(await screen.findByText(/EXTRACTED BODY TEXT/)).toBeTruthy()

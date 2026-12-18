@@ -712,17 +712,24 @@ export async function saveMessageAttachments(
   attachments: { filename: string; mediaType: string; dataUrl: string; fileSize: number }[]
 ) {
   if (attachments.length === 0) return []
+  // The Storage path is built from these ids, so the message must be this chat's
+  // (Phase E review A2): otherwise a caller could write under another chat's path.
+  const [owned] = await db.select({ id: messages.id }).from(messages)
+    .where(and(eq(messages.id, messageId), eq(messages.chatId, chatId)))
+  if (!owned) throw new Error('Message not found in this chat')
   if (isStorageConfigured()) {
     // Upload serially and track what landed, so a mid-batch failure cleans up the
     // already-uploaded objects instead of orphaning them (the insert below is
-    // all-or-nothing, so a partial upload must not leave stray blobs).
+    // all-or-nothing, so a partial upload must not leave stray blobs). Never
+    // upsert: an object already at a path is refused, not replaced, so the
+    // clean-up can only ever remove objects this call created.
     const rows: typeof messageAttachments.$inferInsert[] = []
     const uploaded: string[] = []
     let inserted: typeof messageAttachments.$inferSelect[]
     try {
       for (const [i, a] of attachments.entries()) {
         const path = `attachments/${chatId}/${messageId}/${i}-${sanitizeAttachmentName(a.filename)}`
-        await uploadBuffer(path, dataUrlToBuffer(a.dataUrl), a.mediaType)
+        await uploadBuffer(path, dataUrlToBuffer(a.dataUrl), a.mediaType, { upsert: false })
         uploaded.push(path)
         rows.push({ messageId, chatId, filename: a.filename, mediaType: a.mediaType, storagePath: path, dataUrl: null, fileSize: a.fileSize })
       }

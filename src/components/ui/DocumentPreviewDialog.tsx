@@ -167,7 +167,8 @@ export const DocumentPreviewDialog = memo(function DocumentPreviewDialog({
               <button role="tab" aria-selected={activeTab === 'text'} onClick={() => setTab('text')}
                 className={cn('px-3 py-1.5 rounded-lg', activeTab === 'text' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/50')}>Extracted text</button>
             </div>
-            {doc.url && <a href={doc.url} target="_blank" rel="noreferrer" className="ml-auto px-3 py-1.5 text-xs text-primary hover:underline">Open original ↗</a>}
+            {/* Like the preview: only a READY document's original was checked. */}
+            {doc.status === 'ready' && doc.url && <a href={doc.url} target="_blank" rel="noreferrer" className="ml-auto px-3 py-1.5 text-xs text-primary hover:underline">Open original ↗</a>}
           </div>
 
           {/* Content panel */}

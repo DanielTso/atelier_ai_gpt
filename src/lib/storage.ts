@@ -38,8 +38,10 @@ export async function createSignedUploadUrl(path: string, opts: { upsert?: boole
   return { path: data.path, token: data.token }
 }
 
-export async function uploadBuffer(path: string, buffer: Buffer, contentType: string): Promise<void> {
-  const { error } = await bucket().upload(path, buffer, { contentType, upsert: true })
+// `upsert: false` refuses to replace an object already at `path` (the upload
+// fails instead), for a caller whose path is built from caller-supplied ids.
+export async function uploadBuffer(path: string, buffer: Buffer, contentType: string, opts: { upsert?: boolean } = {}): Promise<void> {
+  const { error } = await bucket().upload(path, buffer, { contentType, upsert: opts.upsert ?? true })
   if (error) throw error
 }
 

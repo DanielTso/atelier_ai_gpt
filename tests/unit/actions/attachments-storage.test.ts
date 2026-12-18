@@ -194,6 +194,42 @@ describe('attachment storage lifecycle', () => {
     expect(rows).toHaveLength(0)
   })
 
+  // Phase E review A2: the path comes from the caller's ids, so a message of
+  // another chat must be refused before anything is uploaded or written.
+  it.each([true, false])('refuses a message id that is not in the chat, and writes nothing (Storage %s)', async (configured) => {
+    mockIsStorageConfigured.mockReturnValue(configured)
+    const [otherChat] = await createChat((await createProject('Other'))[0].id, 'Other chat')
+    const [foreign] = await saveMessage(otherChat.id, 'user', 'Not yours')
+    await expect(saveMessageAttachments(foreign.id, chatId, [
+      { filename: 'a.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
+    ])).rejects.toThrow('Message not found in this chat')
+    expect(mockUploadBuffer).not.toHaveBeenCalled()
+    expect(mockRemoveObjects).not.toHaveBeenCalled()
+    expect(await testDb.select().from(messageAttachments)).toHaveLength(0)
+  })
+
+  it('never replaces an existing object: a second save of the same message and index leaves the first object and row alone', async () => {
+    // Storage that refuses to overwrite when asked not to upsert, as Supabase does.
+    const stored = new Map<string, Buffer>()
+    mockUploadBuffer.mockImplementation((async (path: string, buffer: Buffer, _type: string, opts?: { upsert?: boolean }) => {
+      if (stored.has(path) && opts?.upsert !== true) throw new Error('The resource already exists')
+      stored.set(path, buffer)
+    }) as never)
+    const path = `attachments/${chatId}/${messageId}/0-a.png`
+    await saveMessageAttachments(messageId, chatId, [
+      { filename: 'a.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
+    ])
+    expect(mockUploadBuffer).toHaveBeenLastCalledWith(path, Buffer.from('ABC'), 'image/png', { upsert: false })
+
+    await expect(saveMessageAttachments(messageId, chatId, [
+      { filename: 'a.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,WFla', fileSize: 3 },
+    ])).rejects.toThrow('already exists')
+    expect(stored.get(path)).toEqual(Buffer.from('ABC'))
+    expect(mockRemoveObjects).not.toHaveBeenCalled()
+    const rows = await testDb.select().from(messageAttachments)
+    expect(rows.map(r => r.storagePath)).toEqual([path])
+  })
+
   it('rejects an attachment whose decoded size exceeds the cap', async () => {
     const huge = 'A'.repeat(Math.ceil((20 * 1024 * 1024 * 4) / 3) + 8)
     await expect(saveMessageAttachments(messageId, chatId, [
