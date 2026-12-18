@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach } from 'vitest'
-import { renderHook, act } from '@testing-library/react'
+import { StrictMode, useEffect, type ReactNode } from 'react'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { render, renderHook, act } from '@testing-library/react'
 import { useLocalStorage } from '@/hooks/useLocalStorage'
 
 describe('useLocalStorage', () => {
@@ -123,5 +124,168 @@ describe('useLocalStorage', () => {
     const settled = b.result.current[0]
     await act(async () => { await new Promise(r => setTimeout(r, 10)) })
     expect(b.result.current[0]).toBe(settled)
+  })
+
+  // A value is persisted only when set() was called: adopting from storage (mount, key
+  // change, `storage` event, in-tab sync) never writes back and never re-broadcasts.
+  describe('writes only what set() was called with', () => {
+    const syncEvents = (spy: ReturnType<typeof vi.spyOn>) =>
+      spy.mock.calls.filter(([e]) => (e as Event).type === 'local-storage')
+    let setItemSpy: ReturnType<typeof vi.spyOn>
+    let dispatchSpy: ReturnType<typeof vi.spyOn>
+
+    // Seed first, THEN spy, so the seeding write is not counted.
+    const spyOnWrites = () => {
+      setItemSpy = vi.spyOn(Storage.prototype, 'setItem')
+      dispatchSpy = vi.spyOn(window, 'dispatchEvent')
+    }
+    const storageEvent = (key: string, newValue: string) =>
+      act(() => {
+        window.dispatchEvent(new StorageEvent('storage', { key, newValue }))
+      })
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('mounting over a stored value performs no write and no broadcast', () => {
+      window.localStorage.setItem('port', JSON.stringify(700))
+      spyOnWrites()
+      const { result } = renderHook(() => useLocalStorage('port', 448))
+      expect(result.current[0]).toBe(700)
+      expect(setItemSpy).not.toHaveBeenCalled()
+      expect(syncEvents(dispatchSpy)).toHaveLength(0)
+    })
+
+    it('mounting over a stored object performs no write and no broadcast', () => {
+      window.localStorage.setItem('o', JSON.stringify({ n: 700 }))
+      spyOnWrites()
+      const { result } = renderHook(() => useLocalStorage('o', { n: 448 }))
+      expect(result.current[0]).toEqual({ n: 700 })
+      expect(setItemSpy).not.toHaveBeenCalled()
+      expect(syncEvents(dispatchSpy)).toHaveLength(0)
+    })
+
+    it('mounting over an empty bucket performs no write', () => {
+      spyOnWrites()
+      renderHook(() => useLocalStorage('empty', 448))
+      expect(setItemSpy).not.toHaveBeenCalled()
+      expect(window.localStorage.getItem('empty')).toBeNull()
+    })
+
+    it('two instances of one key mounted together over a stored value perform no write', () => {
+      window.localStorage.setItem('twin', JSON.stringify(700))
+      spyOnWrites()
+      const a = renderHook(() => useLocalStorage('twin', 448))
+      const b = renderHook(() => useLocalStorage('twin', 448))
+      expect(a.result.current[0]).toBe(700)
+      expect(b.result.current[0]).toBe(700)
+      expect(setItemSpy).not.toHaveBeenCalled()
+      expect(syncEvents(dispatchSpy)).toHaveLength(0)
+    })
+
+    it('after such a mount, one set() produces exactly one write and one broadcast', () => {
+      window.localStorage.setItem('port', JSON.stringify(700))
+      spyOnWrites()
+      const { result } = renderHook(() => useLocalStorage('port', 448))
+      act(() => result.current[1](500))
+      expect(result.current[0]).toBe(500)
+      expect(setItemSpy).toHaveBeenCalledTimes(1)
+      expect(setItemSpy).toHaveBeenCalledWith('port', JSON.stringify(500))
+      expect(syncEvents(dispatchSpy)).toHaveLength(1)
+    })
+
+    it('adopting a `storage` event from another tab performs no write', () => {
+      window.localStorage.setItem('port', JSON.stringify(700))
+      const { result } = renderHook(() => useLocalStorage('port', 448))
+      spyOnWrites()
+      storageEvent('port', JSON.stringify(900))
+      expect(result.current[0]).toBe(900)
+      expect(setItemSpy).not.toHaveBeenCalled()
+      expect(syncEvents(dispatchSpy)).toHaveLength(0)
+    })
+
+    it('a set() Object.is-equal to the state (no render) does not make a later adopted value get written', () => {
+      const { result } = renderHook(() => useLocalStorage('port', 448))
+      spyOnWrites()
+      act(() => result.current[1](448))
+      storageEvent('port', JSON.stringify(900))
+      expect(result.current[0]).toBe(900)
+      expect(setItemSpy).not.toHaveBeenCalled()
+      expect(syncEvents(dispatchSpy)).toHaveLength(0)
+    })
+
+    it('a functional updater returning the same primitive writes nothing, and a later adoption is not written', () => {
+      window.localStorage.setItem('port', JSON.stringify(700))
+      const { result } = renderHook(() => useLocalStorage('port', 448))
+      spyOnWrites()
+      act(() => result.current[1](prev => prev))
+      expect(setItemSpy).not.toHaveBeenCalled()
+      storageEvent('port', JSON.stringify(900))
+      expect(result.current[0]).toBe(900)
+      expect(setItemSpy).not.toHaveBeenCalled()
+    })
+
+    it('a set() batched with a key change never lands under the new key, and does not leak a flag to it', () => {
+      window.localStorage.setItem('k-b', JSON.stringify('bee'))
+      const { result, rerender } = renderHook(
+        ({ k }: { k: string }) => useLocalStorage(k, 'init'),
+        { initialProps: { k: 'k-a' } },
+      )
+      spyOnWrites()
+      act(() => {
+        result.current[1]('touched')
+        rerender({ k: 'k-b' })
+      })
+      expect(result.current[0]).toBe('bee')
+      expect(window.localStorage.getItem('k-b')).toBe(JSON.stringify('bee'))
+      expect(setItemSpy).not.toHaveBeenCalled()
+      // Nothing is left raised: an adoption on the new key is still not written.
+      storageEvent('k-b', JSON.stringify('sea'))
+      expect(result.current[0]).toBe('sea')
+      expect(setItemSpy).not.toHaveBeenCalled()
+    })
+
+    // A child's mount effect runs BEFORE the parent hook's effects in the same flush,
+    // so its set() is raised while the hook is still on its initial committed state.
+    const SetOnMount = ({ set, value }: { set: (v: number) => void; value: number }) => {
+      useEffect(() => {
+        set(value)
+      }, [set, value])
+      return null
+    }
+    const Parent = ({ value }: { value: number }) => {
+      const [, set] = useLocalStorage('k', 448)
+      return <SetOnMount set={set} value={value} />
+    }
+
+    it("a set() from a child's mount effect over an empty bucket is persisted (once, one broadcast)", () => {
+      spyOnWrites()
+      render(<Parent value={500} />)
+      expect(window.localStorage.getItem('k')).toBe(JSON.stringify(500))
+      expect(setItemSpy).toHaveBeenCalledTimes(1)
+      expect(syncEvents(dispatchSpy)).toHaveLength(1)
+    })
+
+    it("a set() from a child's mount effect over a stored value: the stored value wins, nothing is written", () => {
+      window.localStorage.setItem('k', JSON.stringify(700))
+      spyOnWrites()
+      render(<Parent value={500} />)
+      expect(window.localStorage.getItem('k')).toBe(JSON.stringify(700))
+      expect(setItemSpy).not.toHaveBeenCalled()
+      expect(syncEvents(dispatchSpy)).toHaveLength(0)
+    })
+
+    it('mounting over a stored value under StrictMode (double-invoked effects) performs no write', () => {
+      window.localStorage.setItem('port', JSON.stringify(700))
+      spyOnWrites()
+      const wrapper = ({ children }: { children: ReactNode }) => <StrictMode>{children}</StrictMode>
+      const { result } = renderHook(() => useLocalStorage('port', 448), { wrapper })
+      expect(result.current[0]).toBe(700)
+      expect(setItemSpy).not.toHaveBeenCalled()
+      expect(syncEvents(dispatchSpy)).toHaveLength(0)
+      act(() => result.current[1](500))
+      expect(setItemSpy).toHaveBeenCalledTimes(1)
+    })
   })
 })
