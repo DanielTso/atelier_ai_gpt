@@ -26,6 +26,7 @@ vi.mock('@/lib/storage', () => ({
 }))
 
 import { createGeneratedImage, getGeneratedImages, deleteGeneratedImage, createProject } from '@/app/actions'
+import { isImagePathSaved } from '@/lib/image/imageRows'
 
 const BASE_IMAGE = {
   projectId: null,
@@ -135,5 +136,17 @@ describe('generated images actions (PGlite)', () => {
   it('is a no-op when the id does not exist', async () => {
     await expect(deleteGeneratedImage(99999)).resolves.not.toThrow()
     expect(mockRemoveObjects).not.toHaveBeenCalled()
+  })
+})
+
+// POST /api/images/generate asks this before removing an upload whose insert
+// threw (review fix round 1): a COMMIT that landed must keep its object.
+describe('isImagePathSaved (PGlite)', () => {
+  beforeEach(async () => { await createTestDb() })
+
+  it('is true only when a generated_images row names the path', async () => {
+    await createGeneratedImage(BASE_IMAGE)
+    expect(await isImagePathSaved('images/standalone/abc.png')).toBe(true)
+    expect(await isImagePathSaved('images/standalone/other.png')).toBe(false)
   })
 })

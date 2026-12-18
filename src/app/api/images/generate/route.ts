@@ -6,6 +6,7 @@ import { generateImageBytes } from '@/lib/image/generate'
 import { isStorageConfigured, uploadBuffer, createSignedDownloadUrl, removeObjects } from '@/lib/storage'
 import { getGeminiApiKey } from '@/lib/settings'
 import { createGeneratedImage } from '@/app/actions'
+import { isImagePathSaved } from '@/lib/image/imageRows'
 
 const IMAGE_URL_TTL_SECONDS = 60 * 60 // 1h
 
@@ -45,7 +46,9 @@ export async function POST(req: Request) {
     await uploadBuffer(storagePath, bytes, mediaType)
 
     // The object exists before its row: if the row cannot be written, remove the
-    // object too, or nothing would ever name it again (audit B20).
+    // object too, or nothing would ever name it again (audit B20) — unless a row
+    // does name it (an insert whose COMMIT landed but whose acknowledgement was
+    // lost throws too). If that check fails, the object is kept.
     let row: Awaited<ReturnType<typeof createGeneratedImage>> | null = null
     let insertError: unknown = null
     try {
@@ -61,8 +64,14 @@ export async function POST(req: Request) {
       insertError = e
     }
     if (!row) {
-      await removeObjects([storagePath]).catch(e =>
-        console.warn('[images/generate] could not remove the unsaved image:', storagePath, e instanceof Error ? e.message : e))
+      const saved = await isImagePathSaved(storagePath).catch(e => {
+        console.warn('[images/generate] could not check the image row; keeping the object:', storagePath, e instanceof Error ? e.message : e)
+        return true
+      })
+      if (!saved) {
+        await removeObjects([storagePath]).catch(e =>
+          console.warn('[images/generate] could not remove the unsaved image:', storagePath, e instanceof Error ? e.message : e))
+      }
       return apiError(insertError, 'Failed to save image record', 500)
     }
 

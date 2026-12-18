@@ -9,6 +9,7 @@ const m = {
   removeObjects: vi.fn(),
   generateImageBytes: vi.fn(),
   createGeneratedImage: vi.fn(),
+  isImagePathSaved: vi.fn(),
 }
 
 async function importRoute() {
@@ -22,6 +23,7 @@ async function importRoute() {
   }))
   vi.doMock('@/lib/image/generate', () => ({ generateImageBytes: m.generateImageBytes }))
   vi.doMock('@/app/actions', () => ({ createGeneratedImage: m.createGeneratedImage }))
+  vi.doMock('@/lib/image/imageRows', () => ({ isImagePathSaved: m.isImagePathSaved }))
   const { POST } = await import('@/app/api/images/generate/route')
   return POST
 }
@@ -47,6 +49,7 @@ describe('POST /api/images/generate', () => {
     })
     m.uploadBuffer.mockResolvedValue(undefined)
     m.removeObjects.mockResolvedValue(undefined)
+    m.isImagePathSaved.mockResolvedValue(false)
     m.createSignedDownloadUrl.mockResolvedValue('https://storage.example.com/signed-url')
     m.createGeneratedImage.mockResolvedValue({
       id: 42,
@@ -192,5 +195,42 @@ describe('POST /api/images/generate', () => {
     const POST = await importRoute()
     await POST(req({ prompt: 'a sunset' }))
     expect(m.removeObjects).not.toHaveBeenCalled()
+  })
+
+  // Review fix round 1, Important 1: an insert whose COMMIT landed but whose
+  // acknowledgement was lost throws here too — the gallery row then names the
+  // object, and removing it would break the image.
+  it('keeps-the-object-when-its-row-was-written: a throwing insert whose row exists removes nothing', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      m.createGeneratedImage.mockRejectedValue(new Error('connection reset after COMMIT'))
+      m.isImagePathSaved.mockResolvedValue(true)
+      const POST = await importRoute()
+      const res = await POST(req({ prompt: 'a sunset' }))
+
+      expect(res.status).toBe(500)
+      const [uploadPath] = m.uploadBuffer.mock.calls[0] as [string, ...unknown[]]
+      expect(m.isImagePathSaved).toHaveBeenCalledExactlyOnceWith(uploadPath)
+      expect(m.removeObjects).not.toHaveBeenCalled()
+    } finally {
+      err.mockRestore()
+    }
+  })
+
+  it('keeps the object when the row check itself fails', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      m.createGeneratedImage.mockRejectedValue(new Error('db down'))
+      m.isImagePathSaved.mockRejectedValue(new Error('db down'))
+      const POST = await importRoute()
+      const res = await POST(req({ prompt: 'a sunset' }))
+
+      expect(res.status).toBe(500)
+      expect(m.removeObjects).not.toHaveBeenCalled()
+    } finally {
+      err.mockRestore()
+      warn.mockRestore()
+    }
   })
 })
