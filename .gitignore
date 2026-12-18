@@ -70,3 +70,11 @@ sqlite.db
 /atelier_brand_board.html
 /scripts/smoke-*.mjs
 docs/plans/*.pdf
+
+# chat-turn-persistence formal check: the TLC jar (run.sh downloads the pinned
+# v1.7.4 and checks its SHA-256) and TLC output
+.claude/skills/chat-turn-persistence/tools/tla2tools.jar
+.claude/skills/chat-turn-persistence/tools/tla2tools.jar.part
+.claude/skills/chat-turn-persistence/model/out/
+.claude/skills/chat-turn-persistence/model/states/
+.claude/skills/chat-turn-persistence/model/ChatTurn_TTrace_*

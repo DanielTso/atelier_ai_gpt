@@ -1,0 +1,10 @@
+--- a/src/lib/chatTurn.ts
++++ b/src/lib/chatTurn.ts
+@@ -226,6 +226,7 @@
+     persisting ??= (async () => {
+       await inFlight
+       if (superseded || !hasSavableContent()) return
++      if (assistantMessageDbId != null && text === writtenText) return
+       await writeRow(text)
+     })()
+     return persisting
