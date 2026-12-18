@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { imageGenerateRequestSchema } from '@/lib/validation'
 import { apiError } from '@/lib/errors'
 import { generateImageBytes } from '@/lib/image/generate'
-import { isStorageConfigured, uploadBuffer, createSignedDownloadUrl } from '@/lib/storage'
+import { isStorageConfigured, uploadBuffer, createSignedDownloadUrl, removeObjects } from '@/lib/storage'
 import { getGeminiApiKey } from '@/lib/settings'
 import { createGeneratedImage } from '@/app/actions'
 
@@ -44,15 +44,27 @@ export async function POST(req: Request) {
     const storagePath = `images/${projectId ?? 'standalone'}/${randomUUID()}.${ext}`
     await uploadBuffer(storagePath, bytes, mediaType)
 
-    const row = await createGeneratedImage({
-      projectId: projectId ?? null,
-      prompt,
-      aspectRatio: aspectRatio ?? null,
-      mediaType,
-      storagePath,
-      fileSize: bytes.byteLength,
-    })
-    if (!row) return apiError(null, 'Failed to save image record', 500)
+    // The object exists before its row: if the row cannot be written, remove the
+    // object too, or nothing would ever name it again (audit B20).
+    let row: Awaited<ReturnType<typeof createGeneratedImage>> | null = null
+    let insertError: unknown = null
+    try {
+      row = await createGeneratedImage({
+        projectId: projectId ?? null,
+        prompt,
+        aspectRatio: aspectRatio ?? null,
+        mediaType,
+        storagePath,
+        fileSize: bytes.byteLength,
+      })
+    } catch (e) {
+      insertError = e
+    }
+    if (!row) {
+      await removeObjects([storagePath]).catch(e =>
+        console.warn('[images/generate] could not remove the unsaved image:', storagePath, e instanceof Error ? e.message : e))
+      return apiError(insertError, 'Failed to save image record', 500)
+    }
 
     const url = await createSignedDownloadUrl(storagePath, IMAGE_URL_TTL_SECONDS).catch(e => {
       console.warn('[images/generate] signed url failed:', e instanceof Error ? e.message : e)

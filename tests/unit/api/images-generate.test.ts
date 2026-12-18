@@ -6,6 +6,7 @@ const m = {
   isStorageConfigured: vi.fn(),
   uploadBuffer: vi.fn(),
   createSignedDownloadUrl: vi.fn(),
+  removeObjects: vi.fn(),
   generateImageBytes: vi.fn(),
   createGeneratedImage: vi.fn(),
 }
@@ -17,6 +18,7 @@ async function importRoute() {
     isStorageConfigured: m.isStorageConfigured,
     uploadBuffer: m.uploadBuffer,
     createSignedDownloadUrl: m.createSignedDownloadUrl,
+    removeObjects: m.removeObjects,
   }))
   vi.doMock('@/lib/image/generate', () => ({ generateImageBytes: m.generateImageBytes }))
   vi.doMock('@/app/actions', () => ({ createGeneratedImage: m.createGeneratedImage }))
@@ -44,6 +46,7 @@ describe('POST /api/images/generate', () => {
       ext: 'png',
     })
     m.uploadBuffer.mockResolvedValue(undefined)
+    m.removeObjects.mockResolvedValue(undefined)
     m.createSignedDownloadUrl.mockResolvedValue('https://storage.example.com/signed-url')
     m.createGeneratedImage.mockResolvedValue({
       id: 42,
@@ -135,5 +138,59 @@ describe('POST /api/images/generate', () => {
 
     const [uploadPath] = m.uploadBuffer.mock.calls[0] as [string, ...unknown[]]
     expect(uploadPath).toMatch(/^images\/3\//)
+  })
+
+  // Audit B20: the image is uploaded before its row exists, so a failed insert
+  // must take the object with it — no row would ever name it again.
+  it('insert-failure-removes-the-object: a throwing insert removes the upload and returns a 500', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      m.createGeneratedImage.mockRejectedValue(new Error('db down'))
+      const POST = await importRoute()
+      const res = await POST(req({ prompt: 'a sunset' }))
+
+      expect(res.status).toBe(500)
+      const [uploadPath] = m.uploadBuffer.mock.calls[0] as [string, ...unknown[]]
+      expect(m.removeObjects).toHaveBeenCalledExactlyOnceWith([uploadPath])
+      expect(m.createSignedDownloadUrl).not.toHaveBeenCalled()
+    } finally {
+      err.mockRestore()
+    }
+  })
+
+  it('insert-failure-removes-the-object: an insert that returns no row removes the upload too', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      m.createGeneratedImage.mockResolvedValue(null)
+      const POST = await importRoute()
+      const res = await POST(req({ prompt: 'a sunset', projectId: 3 }))
+
+      expect(res.status).toBe(500)
+      const [uploadPath] = m.uploadBuffer.mock.calls[0] as [string, ...unknown[]]
+      expect(m.removeObjects).toHaveBeenCalledExactlyOnceWith([uploadPath])
+    } finally {
+      err.mockRestore()
+    }
+  })
+
+  it('still answers 500 when removing the orphan fails too', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      m.createGeneratedImage.mockRejectedValue(new Error('db down'))
+      m.removeObjects.mockRejectedValue(new Error('storage down'))
+      const POST = await importRoute()
+      const res = await POST(req({ prompt: 'a sunset' }))
+      expect(res.status).toBe(500)
+    } finally {
+      err.mockRestore()
+      warn.mockRestore()
+    }
+  })
+
+  it('removes nothing on success', async () => {
+    const POST = await importRoute()
+    await POST(req({ prompt: 'a sunset' }))
+    expect(m.removeObjects).not.toHaveBeenCalled()
   })
 })
