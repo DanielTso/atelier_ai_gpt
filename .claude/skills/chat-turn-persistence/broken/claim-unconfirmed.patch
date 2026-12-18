@@ -1,0 +1,11 @@
+--- a/src/lib/chatTurn.ts
++++ b/src/lib/chatTurn.ts
+@@ -365,7 +365,7 @@
+      * to save, once it is superseded (its row was taken over or deleted), or when
+      * its final write was never acknowledged (`unconfirmed`).
+      */
+-    assistantMessageDbId: () => (superseded || unconfirmed ? null : assistantMessageDbId),
++    assistantMessageDbId: () => (superseded ? null : assistantMessageDbId),
+     /**
+      * The row this turn holds and the text it last wrote there (the last write
+      * that was acknowledged), or null when it wrote no row or was superseded. An

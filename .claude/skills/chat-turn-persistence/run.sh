@@ -46,11 +46,11 @@ mkdir -p out
 
 configs=("$@")
 if [ ${#configs[@]} -eq 0 ]; then
-  configs=(clobber claim claim-delete claim-dberror-only claim-dberror reach broken-nocas broken-skipconfirm sametext chart)
+  configs=(clobber claim claim-delete claim-dberror uncertain reach broken-nocas broken-skipconfirm broken-forget broken-claimunconfirmed sametext duprow nodup-noacks chart)
 fi
 
 status=0
-printf '%-19s %-9s %-9s %-10s %-6s %s\n' CONFIG EXPECTED GOT DISTINCT SECS NOTE
+printf '%-24s %-9s %-9s %-10s %-6s %s\n' CONFIG EXPECTED GOT DISTINCT SECS NOTE
 for c in "${configs[@]}"; do
   cfg="$c.cfg"
   [ -f "$cfg" ] || { echo "no such config: $cfg" >&2; status=1; continue; }
@@ -79,12 +79,12 @@ for c in "${configs[@]}"; do
   else
     got=ERROR; note="TLC did not finish - see model/out/$c.out"
   fi
-  distinct="$(grep -m1 'distinct states found' "out/$c.out" | sed 's/.* \([0-9][0-9]*\) distinct states found.*/\1/')"
+  distinct="$(grep 'distinct states found' "out/$c.out" | tail -1 | sed 's/.* \([0-9,][0-9,]*\) distinct states found.*/\1/' | tr -d ,)"
   if [ "$got" != "$expected" ]; then
     status=1; note="UNEXPECTED. $note"
   elif [ "$got" = FAIL ] && [ "$violated" != "$want_inv" ]; then
     status=1; note="UNEXPECTED: expected $want_inv violated, got $violated"
   fi
-  printf '%-19s %-9s %-9s %-10s %-6s %s\n' "$c" "$expected" "$got" "${distinct:-?}" "$secs" "$note"
+  printf '%-24s %-9s %-9s %-10s %-6s %s\n' "$c" "$expected" "$got" "${distinct:-?}" "$secs" "$note"
 done
 exit $status

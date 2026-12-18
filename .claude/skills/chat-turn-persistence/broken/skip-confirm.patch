@@ -1,10 +1,10 @@
 --- a/src/lib/chatTurn.ts
 +++ b/src/lib/chatTurn.ts
-@@ -261,6 +261,7 @@
+@@ -308,6 +308,7 @@
      persisting ??= (async () => {
        await inFlight
        if (superseded || !hasSavableContent()) return
-+      if (assistantMessageDbId != null && text === writtenText) return
-       await writeRow(text)
-     })()
-     return persisting
++      if (assistantMessageDbId != null && text === writtenText && uncertain.length === 0) return
+       let outcome = await writeRow(text)
+       if (outcome === 'failed' && assistantMessageDbId != null) outcome = await writeRow(text)
+       if (outcome === 'failed' && assistantMessageDbId != null) {

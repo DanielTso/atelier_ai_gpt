@@ -1,10 +1,10 @@
 --- a/src/lib/chatTurnDb.ts
 +++ b/src/lib/chatTurnDb.ts
-@@ -158,7 +158,6 @@
+@@ -163,7 +163,6 @@
        eq(messages.id, id),
        eq(messages.chatId, chatId),
        eq(messages.role, 'assistant'),
--      eq(messages.content, previous.slice(0, MAX_MESSAGE_LEN)),
+-      inArray(messages.content, previous.map(p => p.slice(0, MAX_MESSAGE_LEN))),
      ))
      .returning({ id: messages.id })
    if (!updated) console.warn(`[chat] assistant message ${id} of chat ${chatId} was deleted or taken over by another turn; reply text not updated`)

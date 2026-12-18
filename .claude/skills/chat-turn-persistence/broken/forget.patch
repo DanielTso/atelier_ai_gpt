@@ -1,0 +1,11 @@
+--- a/src/lib/chatTurn.ts
++++ b/src/lib/chatTurn.ts
+@@ -267,7 +267,7 @@
+         } else {
+           outcome = 'no-row'
+         }
+-      } else if (await update(id, snapshot, [writtenText, ...uncertain])) {
++      } else if (await update(id, snapshot, [writtenText])) {
+         writtenText = snapshot
+         uncertain = []
+         outcome = 'landed'
