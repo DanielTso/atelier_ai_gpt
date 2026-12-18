@@ -1,6 +1,7 @@
-// Argument parsing for scripts/backfill-embeddings.ts. Kept apart from
-// embeddingBackfill.ts so `--help` and bad flags are handled before anything
-// imports the database client (which throws without DATABASE_URL).
+// Argument parsing for scripts/backfill-embeddings.ts and its sibling
+// scripts/backfill-chunk-embeddings.ts (same flags). Kept apart from the backfill
+// modules so `--help` and bad flags are handled before anything imports the
+// database client (which throws without DATABASE_URL).
 
 export interface BackfillArgs {
   since: Date | undefined
@@ -9,7 +10,8 @@ export interface BackfillArgs {
   help: boolean
 }
 
-// Same bound as BACKFILL_MAX_LIMIT in embeddingBackfill.ts (not imported, see above).
+// Same bound as BACKFILL_MAX_LIMIT in embeddingBackfill.ts and
+// CHUNK_BACKFILL_MAX_LIMIT in chunkEmbeddingBackfill.ts (not imported, see above).
 const MAX_LIMIT = 1000
 
 export const BACKFILL_USAGE = `Usage: npx -y tsx --env-file=.env.local scripts/backfill-embeddings.ts [options]
@@ -20,6 +22,18 @@ Options:
   --since <ISO date>  only messages created at or after this time
   --limit <N>         messages to embed this run, 1-${MAX_LIMIT} (default 200)
   --dry-run           report how many messages are missing; no embedding calls
+  -h, --help          show this help`
+
+export const CHUNK_BACKFILL_USAGE = `Usage: npx -y tsx --env-file=.env.local scripts/backfill-chunk-embeddings.ts [options]
+
+Embeds document chunks stored without an embedding (keyword-only), of documents
+that are ready, oldest first, and clears a document's "Embedding stopped early"
+note once none of its chunks is keyword-only.
+
+Options:
+  --since <ISO date>  only chunks created at or after this time
+  --limit <N>         chunks to embed this run, 1-${MAX_LIMIT} (default 200)
+  --dry-run           report how many chunks (and documents) are missing; no embedding calls
   -h, --help          show this help`
 
 export function parseBackfillArgs(argv: string[]): BackfillArgs {

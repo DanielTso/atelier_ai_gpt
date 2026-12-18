@@ -96,6 +96,28 @@ describe('ingestText', () => {
     expect(updates.errorMessage).toMatch(/embedding provider/i)
   })
 
+  // C2 review: a new upload whose embed pool tripped the breaker after embedding
+  // some chunks is 'ready' with the rest keyword-only; the document says so.
+  it('notes on a ready document that embedding stopped early, with how many chunks are keyword-only', async () => {
+    mockEmbedContents.mockResolvedValue(embedResult(1, true))
+    const { ingestText } = await load()
+    const res = await ingestText({ id: 9, projectId: 1 }, 'text', { extractionMethod: 'text' })
+    const [, status, updates] = mockCommitDocumentIngest.mock.calls[0]
+    expect(res.status).toBe('ready')
+    expect(status).toBe('ready')
+    expect(updates.errorMessage).toMatch(/^Embedding stopped early/)
+    expect(updates.errorMessage).toContain('2 of 3')
+    expect(updates.extractionPartial).toBe(true)
+  })
+
+  it('does not add the note when some embeds failed but the pool did not stop', async () => {
+    mockEmbedContents.mockResolvedValue(embedResult(2))
+    const { ingestText } = await load()
+    await ingestText({ id: 9, projectId: 1 }, 'text', { extractionMethod: 'text' })
+    const [, , updates] = mockCommitDocumentIngest.mock.calls[0]
+    expect(updates.errorMessage ?? null).toBeNull()
+  })
+
   it('does not set an errorMessage on a ready document', async () => {
     mockEmbedContents.mockResolvedValue(embedResult(3))
     const { ingestText } = await load()

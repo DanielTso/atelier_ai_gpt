@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createTestDb, testDb } from '../../helpers/test-db'
-import { projects, documents } from '@/db/schema'
+import { projects, documents, documentChunks } from '@/db/schema'
 
 vi.mock('@/db', () => ({
   get db() {
@@ -37,6 +37,23 @@ describe('reapStaleProcessing', () => {
     expect(staleAfter?.errorMessage).toBe('Processing timed out')
     expect((await getDocumentById(fresh.id))?.status).toBe('processing')
     expect((await getDocumentById(ready.id))?.status).toBe('ready')
+  })
+
+  // C4 review: a killed replace of a healthy document goes back to 'ready' (its old
+  // revision is intact); only a document with nothing searchable becomes 'error'.
+  it('restores ready when the document still has an embedded chunk set, error when its chunks are keyword-only', async () => {
+    const [p] = await testDb.insert(projects).values({ name: 'P' }).returning()
+    const healthy = await insertDoc(p.id, { status: 'processing', updatedAt: OLD, chunkCount: 1 })
+    const keywordOnly = await insertDoc(p.id, { status: 'processing', updatedAt: OLD, chunkCount: 1 })
+    await testDb.insert(documentChunks).values([
+      { documentId: healthy.id, projectId: p.id, chunkIndex: 0, content: 'a', embedding: new Array(768).fill(0.1) },
+      { documentId: keywordOnly.id, projectId: p.id, chunkIndex: 0, content: 'b', embedding: null },
+    ])
+
+    await reapStaleProcessing()
+
+    expect(await getDocumentById(healthy.id)).toMatchObject({ status: 'ready', errorMessage: null })
+    expect(await getDocumentById(keywordOnly.id)).toMatchObject({ status: 'error', errorMessage: 'Processing timed out' })
   })
 
   it('reaps a legacy row with null updated_at via the created_at fallback', async () => {

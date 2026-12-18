@@ -142,6 +142,7 @@ describe('POST /api/documents/web-ingest', () => {
     const POST = await importRoute()
     const res = await POST(req({ url: 'https://x.com/a', projectId: 1 }) as never)
     expect(res.status).toBe(500)
-    expect(m.updateDocumentStatus).toHaveBeenCalledWith(42, 'error', expect.objectContaining({ errorMessage: expect.any(String) }))
+    // Only while the row is still unsettled: a commit that landed is never overwritten.
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(42, 'error', expect.objectContaining({ errorMessage: expect.any(String) }), { status: ['uploading', 'processing'] })
   })
 })

@@ -69,7 +69,10 @@ export const DocumentCard = memo(function DocumentCard({ doc, onOpen, onDelete, 
           {doc.extractionPartial && (
             <span
               className="flex items-center gap-0.5 text-[10px] text-amber-500"
-              title={doc.failedPages && doc.failedPages.length > 0
+              title={doc.status === 'ready' && doc.errorMessage
+                // A ready document's note (e.g. embedding stopped early)
+                ? doc.errorMessage
+                : doc.failedPages && doc.failedPages.length > 0
                 ? `Vision failed on pages ${formatPageList(doc.failedPages)}`
                 : doc.pagesExtracted != null && doc.pageCount != null && doc.pagesExtracted < doc.pageCount
                   ? `Extracted ${doc.pagesExtracted} of ${doc.pageCount} pages`

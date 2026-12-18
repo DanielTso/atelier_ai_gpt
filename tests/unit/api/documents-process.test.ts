@@ -158,7 +158,7 @@ describe('POST /api/documents/process', () => {
     const POST = await importRoute()
     const res = await POST(req(12) as never)
     expect(res.status).toBe(400)
-    expect(m.updateDocumentStatus).toHaveBeenCalledWith(12, 'error', expect.objectContaining({ errorMessage: expect.any(String) }))
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(12, 'error', expect.objectContaining({ errorMessage: expect.any(String) }), { status: 'processing' })
   })
 
   it('thin-text PDF that falls back to vision records extractionMethod vision', async () => {
@@ -173,7 +173,6 @@ describe('POST /api/documents/process', () => {
   it('replace path: embeds first, then atomically commits (no pre-delete of old chunks)', async () => {
     m.getDocumentById.mockResolvedValue({ id: 20, projectId: 1, revision: 1, filename: 'old.pdf', mimeType: 'application/pdf', fileSize: 5, storagePath: 'documents/1/20/old.pdf', thumbnailPath: null, charCount: 10, chunkCount: 1, extractionMethod: 'text' })
     m.extractTextFromBuffer.mockResolvedValue(extRes('A'.repeat(300)))
-    m.createDocumentRevision.mockResolvedValue([{ id: 1 }])
     m.commitDocumentReplacement.mockResolvedValue(undefined)
     const POST = await importRoute()
     const res = await POST(new Request('http://localhost/api/documents/process', {
@@ -184,8 +183,9 @@ describe('POST /api/documents/process', () => {
     expect(res.status).toBe(200)
     expect(data.status).toBe('ready')
     expect(data.revision).toBe(2)
-    // snapshot of the old revision is taken, and the swap is the transactional commit
-    expect(m.createDocumentRevision).toHaveBeenCalled()
+    // The swap is the transactional commit, which also snapshots the old revision
+    // (C4 review): the route no longer writes the snapshot outside it.
+    expect(m.createDocumentRevision).not.toHaveBeenCalled()
     expect(m.commitDocumentReplacement).toHaveBeenCalledWith(20, 1, expect.any(Array), expect.objectContaining({
       revision: 2, status: 'ready', storagePath: 'documents/1/20/rev2/new.pdf',
     }))
@@ -208,7 +208,7 @@ describe('POST /api/documents/process', () => {
     expect(m.createDocumentRevision).not.toHaveBeenCalled()
     expect(m.commitDocumentReplacement).not.toHaveBeenCalled()
     // The processing flag is rolled back so the doc doesn't sit stuck until the reaper.
-    expect(m.updateDocumentStatus).toHaveBeenCalledWith(21, 'ready')
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(21, 'ready', undefined, { status: 'processing' })
   })
 
   // The embed pool's fail-fast (audit B11) skips the rest of a batch once the provider
@@ -226,7 +226,7 @@ describe('POST /api/documents/process', () => {
     expect(res.status).toBe(502)
     expect(m.createDocumentRevision).not.toHaveBeenCalled()
     expect(m.commitDocumentReplacement).not.toHaveBeenCalled()
-    expect(m.updateDocumentStatus).toHaveBeenCalledWith(23, 'ready')
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(23, 'ready', undefined, { status: 'processing' })
   })
 
   it('replace path: rejects an unsupported declared file type before downloading', async () => {
@@ -257,7 +257,7 @@ describe('POST /api/documents/process', () => {
     const POST = await importRoute()
     const res = await POST(req(13) as never)
     expect(res.status).toBe(500)
-    expect(m.updateDocumentStatus).toHaveBeenCalledWith(13, 'error', expect.objectContaining({ errorMessage: expect.any(String) }))
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(13, 'error', expect.objectContaining({ errorMessage: expect.any(String) }), { status: 'processing' })
   })
 
   it('uploads the full extracted text as extracted.txt (best-effort)', async () => {
@@ -290,7 +290,6 @@ describe('POST /api/documents/process', () => {
       { index: 0, content: anchored.slice(0, 14), start: 0, end: 14 },
       { index: 1, content: anchored.slice(10, 29), start: 10, end: 29 },
     ])
-    m.createDocumentRevision.mockResolvedValue([{ id: 1 }])
     m.commitDocumentReplacement.mockResolvedValue(undefined)
     const POST = await importRoute()
     await POST(new Request('http://localhost/api/documents/process', {
@@ -320,7 +319,6 @@ describe('POST /api/documents/process', () => {
     m.getDocumentById.mockResolvedValue({ id: 34, projectId: 1, revision: 1, filename: 'old.pdf', mimeType: 'application/pdf', fileSize: 5, storagePath: 'documents/1/34/old.pdf', thumbnailPath: null, charCount: 10, chunkCount: 1, extractionMethod: 'text' })
     m.extractTextFromBuffer.mockResolvedValue(extRes(''))
     m.extractViaVision.mockResolvedValue(extRes('V'.repeat(300), { pageCount: 20, pagesExtracted: 18, partial: true, failedPages: [5] }))
-    m.createDocumentRevision.mockResolvedValue([{ id: 1 }])
     m.commitDocumentReplacement.mockResolvedValue(undefined)
     const POST = await importRoute()
     await POST(new Request('http://localhost/api/documents/process', {
@@ -436,7 +434,7 @@ describe('POST /api/documents/process', () => {
     const POST = await importRoute()
     const res = await POST(replaceReq(50) as never)
     expect(res.status).toBe(503)
-    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready')
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready', undefined, { status: 'processing' })
     expect(statusesWritten()).not.toContain('error')
   })
 
@@ -446,7 +444,7 @@ describe('POST /api/documents/process', () => {
     const POST = await importRoute()
     const res = await POST(replaceReq(50) as never)
     expect(res.status).toBe(500)
-    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready')
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready', undefined, { status: 'processing' })
     expect(statusesWritten()).not.toContain('error')
   })
 
@@ -456,7 +454,7 @@ describe('POST /api/documents/process', () => {
     const POST = await importRoute()
     const res = await POST(replaceReq(50) as never)
     expect(res.status).toBe(500)
-    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready')
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready', undefined, { status: 'processing' })
     expect(statusesWritten()).not.toContain('error')
   })
 
@@ -467,7 +465,7 @@ describe('POST /api/documents/process', () => {
     const POST = await importRoute()
     const res = await POST(replaceReq(50) as never)
     expect(res.status).toBe(400)
-    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready')
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready', undefined, { status: 'processing' })
     expect(statusesWritten()).not.toContain('error')
   })
 
@@ -480,7 +478,7 @@ describe('POST /api/documents/process', () => {
     const POST = await importRoute()
     const res = await POST(replaceReq(50) as never)
     expect(res.status).toBe(502)
-    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'error', expect.objectContaining({ errorMessage: expect.any(String) }))
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'error', expect.objectContaining({ errorMessage: expect.any(String) }), { status: 'processing' })
     expect(statusesWritten()).not.toContain('ready')
   })
 
@@ -491,7 +489,7 @@ describe('POST /api/documents/process', () => {
     m.downloadToBuffer.mockRejectedValue(new Error('404'))
     const POST = await importRoute()
     await POST(replaceReq(50) as never)
-    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'error', expect.objectContaining({ errorMessage: expect.any(String) }))
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'error', expect.objectContaining({ errorMessage: expect.any(String) }), { status: 'processing' })
   })
 
   it('replace: a legacy uploading row with chunks falls back to ready', async () => {
@@ -499,7 +497,7 @@ describe('POST /api/documents/process', () => {
     m.downloadToBuffer.mockRejectedValue(new Error('404'))
     const POST = await importRoute()
     await POST(replaceReq(50) as never)
-    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready')
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready', undefined, { status: 'processing' })
   })
 
   // X8: nothing caught a throw after 'processing', so the row sat until the
@@ -507,12 +505,14 @@ describe('POST /api/documents/process', () => {
   it('replace: a throw mid-tail restores the prior status', async () => {
     m.getDocumentById.mockResolvedValue(readyDoc())
     m.extractTextFromBuffer.mockResolvedValue(extRes('A'.repeat(300)))
-    m.createDocumentRevision.mockRejectedValue(new Error('db hiccup'))
+    // A throw in the replace tail before the commit (the chunker, here; the route
+    // no longer writes the revision snapshot that used to throw in this test).
+    m.chunkText.mockImplementation(() => { throw new Error('chunker hiccup') })
     const POST = await importRoute()
     const res = await POST(replaceReq(50) as never)
     expect(res.status).toBe(500)
     expect(m.commitDocumentReplacement).not.toHaveBeenCalled()
-    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready')
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready', undefined, { status: 'processing' })
   })
 
   it('new upload: a throw mid-tail sets error instead of leaving processing', async () => {
@@ -522,7 +522,7 @@ describe('POST /api/documents/process', () => {
     const POST = await importRoute()
     const res = await POST(req(51) as never)
     expect(res.status).toBe(500)
-    expect(m.updateDocumentStatus).toHaveBeenCalledWith(51, 'error', expect.objectContaining({ errorMessage: expect.any(String) }))
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(51, 'error', expect.objectContaining({ errorMessage: expect.any(String) }), { status: 'processing' })
   })
 
   // X12: the abort used to leave the new rev<N> objects behind.
@@ -548,7 +548,7 @@ describe('POST /api/documents/process', () => {
     const POST = await importRoute()
     const res = await POST(replaceReq(50) as never)
     expect(res.status).toBe(500)
-    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready')
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready', undefined, { status: 'processing' })
   })
 
   it('new upload: a failure does not remove the uploaded original', async () => {
@@ -568,7 +568,7 @@ describe('POST /api/documents/process', () => {
     const POST = await importRoute()
     const res = await POST(req(53) as never)
     expect(res.status).toBe(400)
-    expect(m.updateDocumentStatus).toHaveBeenCalledWith(53, 'error', expect.objectContaining({ errorMessage: expect.stringMatching(/does not match/) }))
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(53, 'error', expect.objectContaining({ errorMessage: expect.stringMatching(/does not match/) }), { status: 'processing' })
     expect(m.extractTextFromBuffer).not.toHaveBeenCalled()
     expect(m.commitDocumentIngest).not.toHaveBeenCalled()
   })
@@ -589,7 +589,7 @@ describe('POST /api/documents/process', () => {
     const POST = await importRoute()
     const res = await POST(replaceReq(50) as never)
     expect(res.status).toBe(400)
-    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready')
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready', undefined, { status: 'processing' })
     expect(m.removeObjects).toHaveBeenCalledWith(['documents/1/50/rev3/new.pdf'])
     expect(m.commitDocumentReplacement).not.toHaveBeenCalled()
   })
@@ -610,7 +610,6 @@ describe('POST /api/documents/process', () => {
   it('claims against the status and revision it read', async () => {
     m.getDocumentById.mockResolvedValue(readyDoc())
     m.extractTextFromBuffer.mockResolvedValue(extRes('A'.repeat(300)))
-    m.createDocumentRevision.mockResolvedValue([{ id: 1 }])
     const POST = await importRoute()
     await POST(replaceReq(50) as never)
     expect(m.claimDocumentForProcessing).toHaveBeenCalledWith(50, { status: 'ready', revision: 2 })

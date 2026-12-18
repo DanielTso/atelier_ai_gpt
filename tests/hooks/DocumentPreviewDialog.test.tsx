@@ -25,6 +25,13 @@ describe('DocumentPreviewDialog', () => {
     vi.mocked(getDocumentChunks).mockResolvedValue([{ id: 1, chunkIndex: 0, content: 'EXTRACTED BODY TEXT' }])
   })
 
+  // C2 review: a ready document whose embedding stopped early carries a note.
+  it('shows a ready document\'s note in the partial banner', async () => {
+    const note = 'Embedding stopped early: 12 of 40 chunks are searchable by keyword only until they are re-embedded.'
+    render(<DocumentPreviewDialog open document={{ ...pdf, extractionPartial: true, errorMessage: note }} onOpenChange={() => {}} />)
+    expect(await screen.findByText(note)).toBeTruthy()
+  })
+
   it('shows a Preview tab with the original for a PDF', async () => {
     render(<DocumentPreviewDialog open document={pdf} onOpenChange={() => {}} />)
     expect(await screen.findByRole('tab', { name: /preview/i })).toBeTruthy()

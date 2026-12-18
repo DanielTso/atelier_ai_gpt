@@ -63,7 +63,8 @@ Hooks (`src/hooks/`):
 Libraries (`src/lib/`):
 - `artifactFilter.ts` — `filterArtifacts(list, { query, type })` for the gallery search and type chips.
 - `artifacts/templates.ts` — `blankArtifactTemplate(type)`: the starter content behind "New artifact".
-- `embeddingBackfillArgs.ts` — flag parsing and `--help` text for `scripts/backfill-embeddings.ts`, kept apart so a bad flag never imports the DB client.
+- `embeddingBackfillArgs.ts` — flag parsing and `--help` text for `scripts/backfill-embeddings.ts` and `scripts/backfill-chunk-embeddings.ts`, kept apart so a bad flag never imports the DB client.
+- `chunkEmbeddingBackfill.ts` — the document-chunk sibling of `embeddingBackfill.ts`: embeds keyword-only (NULL-embedding) chunks of ready documents and clears their "Embedding stopped early" note (`documents/embeddingNote.ts`); run by `scripts/backfill-chunk-embeddings.ts`.
 - `fileUtils.ts` — `formatFileSize` and `getFileTypeBadge` (label + colour classes for a file type chip).
 - `formatTime.ts` — `formatMessageTime` ("Just now", "5m ago", …).
 - `messageParts.ts` — `extractText` / `messageText`: the one place that pulls text out of an AI SDK message's `parts`.

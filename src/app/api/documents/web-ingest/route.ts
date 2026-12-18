@@ -80,7 +80,10 @@ export async function POST(request: NextRequest) {
     const signedUrl = await createSignedDownloadUrl(storagePath, DOCUMENT_URL_TTL_SECONDS).catch(() => null)
     return NextResponse.json({ document: { ...fresh, url: signedUrl, thumbnailUrl: null }, status })
   } catch (error) {
-    if (docId) await updateDocumentStatus(docId, 'error', { errorMessage: 'Failed to ingest URL.' }).catch(() => {})
+    // Only a row this request has not settled: an ingest commit that landed and
+    // then threw has already written 'ready' (or its own 'error'), and a later
+    // throw (the re-read below) must not overwrite it (C4 review).
+    if (docId) await updateDocumentStatus(docId, 'error', { errorMessage: 'Failed to ingest URL.' }, { status: ['uploading', 'processing'] }).catch(() => {})
     return apiError(error, 'Failed to ingest URL', 500)
   }
 }

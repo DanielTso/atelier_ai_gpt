@@ -31,6 +31,39 @@ export function visionRunHeader(first: number, last: number): string {
 
 const LEADING_ANCHOR_RE = /^# Page (\d+)[ \t]*(?:\r?\n|$)/
 
+// An anchor line as PAGE_ANCHOR_RE finds one (a whole line "# Page n" plus
+// trailing whitespace), with its line break, so a dropped anchor takes its line.
+const ANCHOR_LINE_RE = /^# Page (\d+)[^\S\n]*(?:\n|$)/gm
+
+/** A run's anchors made absolute and strictly increasing inside [first, last]
+ * (C5 review). The model is told each page's absolute number, but some runs
+ * come back numbered from 1 (or 0): when the leading anchor is outside the run,
+ * every anchor is shifted so it lands on `first`. Any anchor still outside the
+ * run, or not above the one before it (a duplicate, a step back), is dropped
+ * and its text joins the page before. Monotonic runs in page order keep the
+ * whole document's anchors monotonic, which read_document's fromPage lookup
+ * (the first anchor at or past N) and pageMap's chunk stamping rely on. */
+function normalizeRunAnchors(first: number, last: number, text: string): string {
+  const lines = [...text.matchAll(ANCHOR_LINE_RE)]
+  if (lines.length === 0) return text
+  const lead = Number(lines[0][1])
+  const shift = lead < first || lead > last ? first - lead : 0
+  let previous = first - 1
+  let out = ''
+  let pos = 0
+  for (const m of lines) {
+    const index = m.index ?? 0
+    const page = Number(m[1]) + shift
+    out += text.slice(pos, index)
+    if (page >= first && page <= last && page > previous) {
+      out += `# Page ${page}${m[0].endsWith('\n') ? '\n' : ''}`
+      previous = page
+    }
+    pos = index + m[0].length
+  }
+  return out + text.slice(pos)
+}
+
 /** A vision run as it goes into the document text: its page anchor first, then
  * the provenance header, then the transcription. The model is prompted to open
  * each page with "# Page <n>"; that leading heading is moved above the header,
@@ -39,8 +72,10 @@ const LEADING_ANCHOR_RE = /^# Page (\d+)[ \t]*(?:\r?\n|$)/
  * header leads, so no page is anchored twice (a duplicate would inflate
  * read_document's anchor count). With the anchor first, the header belongs to
  * its own page for pageMap and for read_document windows, which start and end
- * on anchors. */
-export function visionRunText(first: number, last: number, text: string): string {
+ * on anchors. The run's anchors are first made absolute and increasing
+ * (normalizeRunAnchors). */
+export function visionRunText(first: number, last: number, rawText: string): string {
+  const text = normalizeRunAnchors(first, last, rawText)
   const header = visionRunHeader(first, last)
   const lead = LEADING_ANCHOR_RE.exec(text)
   if (lead) return `# Page ${lead[1]}\n${header}\n${text.slice(lead[0].length)}`

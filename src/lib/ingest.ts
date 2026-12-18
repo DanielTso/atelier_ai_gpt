@@ -4,6 +4,7 @@ import { commitDocumentIngest } from '@/app/actions'
 import { chunkText } from '@/lib/chunking'
 import { embedContents } from '@/lib/embedChunks'
 import { buildPageMap, pageRangeFor } from '@/lib/pageMap'
+import { embeddingStoppedNote } from '@/lib/documents/embeddingNote'
 
 export async function ingestText(
   doc: { id: number; projectId: number },
@@ -24,13 +25,18 @@ export async function ingestText(
   // A partial extraction (char-truncation / page-capping) OR any post-retry embed failure
   // is a fidelity hole — surface it, never hide it.
   const extractionPartial = Boolean(opts.partial) || failed > 0
-  // An error row always says why (audit B21); a ready row gets no message, and
-  // the commit clears any stale one left by an earlier failure.
+  // An error row always says why (audit B21). A ready row gets no message, and
+  // the commit clears any stale one left by an earlier failure — except when the
+  // embed pool stopped early after embedding some chunks: then the rest are
+  // keyword-only until the chunk backfill re-embeds them, and the row says so
+  // (C2 review).
   const errorMessage = status === 'error'
     ? aborted
       ? 'Embedding failed: the embedding provider is not responding. Try again later.'
       : 'Embedding failed for every chunk.'
-    : undefined
+    : aborted && failed > 0
+      ? embeddingStoppedNote(failed, textChunks.length)
+      : undefined
   // Chunks whose embed failed are still stored (embedding null), as before.
   const chunkRows = textChunks.map((c, i) => ({
     projectId: doc.projectId, chunkIndex: c.index, content: c.content, embedding: embeddings[i] ?? null,

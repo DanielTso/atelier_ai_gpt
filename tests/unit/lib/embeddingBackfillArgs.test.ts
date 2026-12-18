@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { parseBackfillArgs } from '@/lib/embeddingBackfillArgs'
+import { parseBackfillArgs, BACKFILL_USAGE, CHUNK_BACKFILL_USAGE } from '@/lib/embeddingBackfillArgs'
+
+describe('backfill usage', () => {
+  it('names each script and the same flags', () => {
+    expect(BACKFILL_USAGE).toContain('scripts/backfill-embeddings.ts')
+    expect(CHUNK_BACKFILL_USAGE).toContain('scripts/backfill-chunk-embeddings.ts')
+    for (const flag of ['--since', '--limit', '--dry-run', '--help']) expect(CHUNK_BACKFILL_USAGE).toContain(flag)
+  })
+})
 
 describe('parseBackfillArgs', () => {
   it('defaults to limit 200, no since, a real run', () => {

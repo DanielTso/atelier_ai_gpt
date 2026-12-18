@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { buildPageMap, pageRangeFor, spliceHybridPages, visionRunText } from '@/lib/pageMap'
 import { chunkText } from '@/lib/chunking'
+import { sliceWindow } from '@/lib/documents/windowing'
 
 describe('buildPageMap', () => {
   it('returns empty array for anchor-less text', () => {
@@ -103,5 +104,46 @@ describe('visionRunText', () => {
     const out = visionRunText(4, 5, 'Intro\n# Page 4\nbody\n# Page 5\nmore')
     expect(out).toBe('[pages 4–5 · vision]\nIntro\n# Page 4\nbody\n# Page 5\nmore')
     expect(buildPageMap(out).map(a => a.page)).toEqual([4, 5])
+  })
+
+  // C5 review: a segment's model sometimes numbers its pages from 1 instead of
+  // the absolute page the prompt gives it. Those anchors went backwards, and
+  // read_document's fromPage lookup (the first anchor >= N) skipped the run.
+  it('renumbers a run whose leading anchor is relative (numbered from 1)', () => {
+    expect(visionRunText(21, 23, '# Page 1\nA\n# Page 2\nB\n# Page 3\nC'))
+      .toBe('# Page 21\n[pages 21–23 · vision]\nA\n# Page 22\nB\n# Page 23\nC')
+  })
+
+  it('renumbers a run numbered from 0', () => {
+    expect(buildPageMap(visionRunText(5, 6, '# Page 0\nA\n# Page 1\nB')).map(a => a.page)).toEqual([5, 6])
+  })
+
+  it('drops anchors that stay outside the run or go backwards, keeping their text', () => {
+    expect(visionRunText(5, 6, '# Page 5\nA\n# Page 9\nB\n# Page 6\nC\n# Page 6\nD'))
+      .toBe('# Page 5\n[pages 5–6 · vision]\nA\nB\n# Page 6\nC\nD')
+  })
+
+  it('keeps anchors monotonic across runs, so fromPage finds a relatively numbered run', () => {
+    const doc = [
+      visionRunText(1, 2, '# Page 1\nfirst\n# Page 2\nsecond'),
+      visionRunText(3, 4, '# Page 1\nthird\n# Page 2\nfourth'),
+    ].join('\n\n')
+    expect(buildPageMap(doc).map(a => a.page)).toEqual([1, 2, 3, 4])
+    expect(sliceWindow(doc, { fromPage: 3, maxChars: 10_000 }).text.startsWith('# Page 3\n')).toBe(true)
+  })
+
+  it.each([
+    [21, 40, '# Page 1\na\n# Page 2\nb\n# Page 3\nc'],
+    [21, 40, '# Page 21\na\n# Page 2\nb\n# Page 22\nc'],
+    [21, 40, 'Intro\n# Page 1\na\n# Page 50\nb'],
+    [7, 7, '# Page 3\nx\n# Page 3\ny'],
+    [10, 12, '# Page 12\nx\n# Page 11\ny\n# Page 10\nz'],
+    [10, 12, 'no anchors at all'],
+    [1, 1, '# Page 1\n# Page 1'],
+  ])('anchors of run %i-%i stay inside it and strictly increase (%#)', (first, last, text) => {
+    const pages = buildPageMap(visionRunText(first, last, text)).map(a => a.page)
+    expect(pages.length).toBeGreaterThan(0)
+    expect(pages.every(p => p >= first && p <= last)).toBe(true)
+    expect(pages.every((p, i) => i === 0 || p > pages[i - 1])).toBe(true)
   })
 })

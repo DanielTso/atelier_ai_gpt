@@ -779,14 +779,25 @@ function documentStatusSet(status: 'uploading' | 'processing' | 'ready' | 'error
   return { status, ...clearStaleError, ...defined, updatedAt: new Date() }
 }
 
+type DocumentStatus = 'uploading' | 'processing' | 'ready' | 'error'
+
+/**
+ * Write a document's status. With `onlyIf`, a compare-and-set: the row is
+ * written only while it still has that status (or one of those statuses), and
+ * nothing is written (an empty result) otherwise.
+ */
 export async function updateDocumentStatus(
   id: number,
-  status: 'uploading' | 'processing' | 'ready' | 'error',
-  updates?: DocumentStatusUpdates
+  status: DocumentStatus,
+  updates?: DocumentStatusUpdates,
+  onlyIf?: { status: DocumentStatus | DocumentStatus[] },
 ) {
+  const expected = onlyIf
+    ? Array.isArray(onlyIf.status) ? inArray(documents.status, onlyIf.status) : eq(documents.status, onlyIf.status)
+    : undefined
   return await db.update(documents)
     .set(documentStatusSet(status, updates))
-    .where(eq(documents.id, id))
+    .where(and(eq(documents.id, id), expected))
     .returning()
 }
 
@@ -838,13 +849,28 @@ const STALE_PROCESSING_MINUTES = 20
 // call that follows a completed PUT rewrites status and the row self-heals.
 const STALE_UPLOADING_MINUTES = 60
 
-// Opportunistic lazy sweep (no cron infra): flip genuinely-stuck 'processing' and
-// 'uploading' rows to a terminal 'error' so a killed function or abandoned browser
-// upload never leaves a row stuck forever. Called from GET /api/documents before
-// listing; two indexed UPDATEs, negligible cost.
+// Opportunistic lazy sweep (no cron infra): settle genuinely-stuck 'processing' and
+// 'uploading' rows so a killed function or abandoned browser upload never leaves a
+// row stuck forever. Called from GET /api/documents before listing; two indexed
+// UPDATEs, negligible cost.
+//
+// A killed process never committed (its commit is one transaction), so the row
+// still holds the revision it had before the claim. When that revision has a
+// searchable chunk set (at least one embedded chunk) the document goes back to
+// 'ready' — a replace or re-process of a healthy document that timed out — and
+// otherwise to 'error' "Processing timed out" (a first upload, or a document
+// that had nothing searchable). C4 review: it used to be 'error' either way.
+// There is no column for the status before the claim, so a document that was
+// 'error' but still had embedded chunks (a failed re-process of a ready one)
+// comes back 'ready', which is what its chunks support.
 export async function reapStaleProcessing(projectId?: number) {
+  const searchable = sql`exists (select 1 from ${documentChunks} where ${documentChunks.documentId} = ${documents.id} and ${documentChunks.embedding} is not null)`
   const reaped = await db.update(documents)
-    .set({ status: 'error', errorMessage: 'Processing timed out', updatedAt: new Date() })
+    .set({
+      status: sql`case when ${searchable} then 'ready' else 'error' end`,
+      errorMessage: sql`case when ${searchable} then null else 'Processing timed out' end`,
+      updatedAt: new Date(),
+    })
     .where(and(
       eq(documents.status, 'processing'),
       sql`coalesce(${documents.updatedAt}, ${documents.createdAt}) < now() - make_interval(mins => ${STALE_PROCESSING_MINUTES})`,
@@ -868,7 +894,11 @@ export async function deleteDocument(id: number) {
 
 // --- Re-versioning ---
 
-/** Snapshot a superseded revision (file retained in Storage; no chunks copied). */
+/**
+ * Snapshot a superseded revision (file retained in Storage; no chunks copied).
+ * The replace flow no longer calls this: commitDocumentReplacement takes the
+ * snapshot inside its own transaction.
+ */
 export async function createDocumentRevision(data: {
   documentId: number
   projectId: number
@@ -931,11 +961,14 @@ export async function commitDocumentIngest(
 }
 
 /**
- * Atomically commit a document replacement: delete the old chunks, insert the new
- * (already-embedded) chunks, and swap the document's metadata + revision — all in
- * one transaction. Embeddings are computed BEFORE calling this, so a failure can
- * never leave the document with old metadata and zero chunks (the prior revision
- * stays intact until this commit succeeds).
+ * Atomically commit a document replacement: snapshot the revision being replaced
+ * into document_revisions, delete the old chunks, insert the new (already-embedded)
+ * chunks, and swap the document's metadata + revision — all in one transaction.
+ * Embeddings are computed BEFORE calling this, so a failure can never leave the
+ * document with old metadata and zero chunks (the prior revision stays intact
+ * until this commit succeeds). The snapshot is taken from the locked row inside
+ * the transaction, so a commit that rolls back leaves no revision row behind and
+ * its retry writes exactly one (C4 review).
  */
 export async function commitDocumentReplacement(
   documentId: number,
@@ -962,7 +995,14 @@ export async function commitDocumentReplacement(
   return await db.transaction(async (tx) => {
     // Lock the document row before touching its chunks: the same order as
     // commitDocumentIngest, so the two can never deadlock on one document.
-    await tx.select({ id: documents.id }).from(documents).where(eq(documents.id, documentId)).for('update')
+    const [current] = await tx.select().from(documents).where(eq(documents.id, documentId)).for('update')
+    if (!current) throw new Error(`document ${documentId} does not exist`)
+    await tx.insert(documentRevisions).values({
+      documentId, projectId: current.projectId, revision: current.revision,
+      filename: current.filename, mimeType: current.mimeType, fileSize: current.fileSize,
+      storagePath: current.storagePath, thumbnailPath: current.thumbnailPath,
+      charCount: current.charCount, chunkCount: current.chunkCount, extractionMethod: current.extractionMethod,
+    })
     await tx.delete(documentChunks).where(eq(documentChunks.documentId, documentId))
     await insertChunkRows(tx, chunks.map(c => ({
       documentId, projectId, chunkIndex: c.chunkIndex, content: c.content, embedding: c.embedding,

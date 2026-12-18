@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getDocumentById, updateDocumentStatus, claimDocumentForProcessing, createDocumentRevision, commitDocumentReplacement } from '@/app/actions'
+import { getDocumentById, updateDocumentStatus, claimDocumentForProcessing, commitDocumentReplacement } from '@/app/actions'
 import { ensureEmbeddingModel } from '@/lib/embeddings'
 import { chunkText } from '@/lib/chunking'
 import { buildPageMap, pageRangeFor, spliceHybridPages } from '@/lib/pageMap'
@@ -91,8 +91,13 @@ export async function POST(request: NextRequest) {
     const revObjects: string[] = isReplace ? [sourcePath] : []
     let commitStarted = false
     const fail = async (errorMessage: string) => {
-      if (fallbackStatus === 'ready') await updateDocumentStatus(doc.id, 'ready')
-      else await updateDocumentStatus(doc.id, 'error', { errorMessage })
+      // Only while the row is still this call's claim ('processing'): a commit
+      // that landed and then threw (a lost acknowledgement) has already written
+      // the real outcome, and the reaper may have settled a stale row; neither
+      // is overwritten (C4 review).
+      const onlyIf = { status: 'processing' } as const
+      if (fallbackStatus === 'ready') await updateDocumentStatus(doc.id, 'ready', undefined, onlyIf)
+      else await updateDocumentStatus(doc.id, 'error', { errorMessage }, onlyIf)
       // Once the commit was sent its outcome is unknown, and the rev objects may
       // now be the live revision: never delete them then.
       if (isReplace && !commitStarted) {
@@ -260,12 +265,8 @@ export async function POST(request: NextRequest) {
         // failure is a fidelity hole — surface it, never hide it.
         const extractionPartial = extraction.partial || failed > 0
 
-        await createDocumentRevision({
-          documentId: doc.id, projectId: doc.projectId, revision: doc.revision,
-          filename: doc.filename, mimeType: doc.mimeType, fileSize: doc.fileSize,
-          storagePath: doc.storagePath, thumbnailPath: doc.thumbnailPath,
-          charCount: doc.charCount, chunkCount: doc.chunkCount, extractionMethod: doc.extractionMethod,
-        })
+        // The commit snapshots the revision it replaces into document_revisions in
+        // its own transaction, so a rolled-back commit leaves no revision row.
         // Reaching here means at least one chunk embedded (or the doc is empty), so the
         // committed revision is always usable: status 'ready', partial covers the rest.
         commitStarted = true

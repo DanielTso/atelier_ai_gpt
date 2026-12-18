@@ -22,14 +22,9 @@ describe('document re-versioning actions', () => {
     const before = await a.getDocumentById(doc.id)
     expect(before!.revision).toBe(1)
 
-    // Replace → Rev 2: snapshot old, clear old chunks, save new, apply.
-    await a.createDocumentRevision({
-      documentId: doc.id, projectId: p.id, revision: before!.revision,
-      filename: before!.filename, mimeType: before!.mimeType, fileSize: before!.fileSize,
-      storagePath: before!.storagePath, thumbnailPath: before!.thumbnailPath,
-      charCount: before!.charCount, chunkCount: before!.chunkCount, extractionMethod: before!.extractionMethod,
-    })
-    // Live flow: one transactional commit swaps chunks + metadata + revision in place.
+    // Replace → Rev 2. Live flow: one transactional commit snapshots the old
+    // revision, swaps chunks + metadata + revision in place (C4 review: the
+    // snapshot is no longer a separate call before the commit).
     await a.commitDocumentReplacement(doc.id, p.id,
       [{ chunkIndex: 0, content: 'rev B chunk 0', embedding: null }],
       {

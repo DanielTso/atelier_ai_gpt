@@ -48,6 +48,13 @@ describe('DocumentCard', () => {
     expect(badge.closest('[title]')?.getAttribute('title')).toBe('Extracted 60 of 80 pages')
   })
 
+  // C2 review: a ready document whose embedding stopped early carries a note.
+  it('shows a ready document\'s note as the Partial tooltip', () => {
+    const note = 'Embedding stopped early: 12 of 40 chunks are searchable by keyword only until they are re-embedded.'
+    render(<DocumentCard doc={{ ...base, extractionPartial: true, errorMessage: note }} onOpen={() => {}} onDelete={() => {}} />)
+    expect(screen.getByText(/partial/i).closest('[title]')?.getAttribute('title')).toBe(note)
+  })
+
   it('uses the generic Partial tooltip when page counts are unknown', () => {
     render(<DocumentCard doc={{ ...base, extractionPartial: true }} onOpen={() => {}} onDelete={() => {}} />)
     expect(screen.getByText(/partial/i).closest('[title]')?.getAttribute('title')).toMatch(/some content may be missing/i)
