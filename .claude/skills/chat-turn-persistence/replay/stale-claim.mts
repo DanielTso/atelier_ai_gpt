@@ -18,15 +18,15 @@ type Row = { content: string }
 const rows = new Map<number, Row>()
 let nextId = 1
 
-// saveMessage(chat, 'assistant', text): an insert (route.ts:368).
+// saveMessage(chat, 'assistant', text): an insert (route.ts:384; saveMessage is chatTurnDb.ts:27-36).
 const insert = async (text: string) => { const id = nextId++; rows.set(id, { content: text }); return id }
-// replaceAssistantReply (chatTurnDb.ts:61-102), the regenerate's first write.
+// replaceAssistantReply (chatTurnDb.ts:93-139), the regenerate's first write.
 const replace = (target: number) => async (text: string) => {
   const row = rows.get(target)
   if (row) { row.content = text; return target }
   return insert(text)
 }
-// updateAssistantReplyContent (chatTurnDb.ts:117-129).
+// updateAssistantReplyContent (chatTurnDb.ts:154-166).
 const update = async (id: number, text: string, previous: string) => {
   const row = rows.get(id)
   if (!row || row.content !== previous) return false
@@ -58,7 +58,7 @@ async function takeOver(): Promise<boolean> {
   await B.write({ type: 'text-delta', id: 't', text: 'A different answer' })  // TextDelta(B): replaceAssistantReply
   await tick()                                                                 // DbCommit(B), WriteReturns(B)
   await A.write({ type: 'finish', finishReason: 'stop', totalUsage: {} })     // StreamEnds(A), PersistDecides(A): confirm
-  const reportedByA = A.recorder.assistantMessageDbId()                        // FinishIsSent(A): route.ts:377
+  const reportedByA = A.recorder.assistantMessageDbId()                        // FinishIsSent(A): route.ts:397
   const row = rows.get(rowOfA!)!
   console.log(`take-over: A reports assistantMessageDbId=${reportedByA}; row ${rowOfA} holds ${JSON.stringify(row.content)} (B's reply)`)
   await A.close()

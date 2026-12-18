@@ -1,6 +1,6 @@
 --- a/src/lib/chatTurn.ts
 +++ b/src/lib/chatTurn.ts
-@@ -232,6 +232,7 @@
+@@ -261,6 +261,7 @@
      persisting ??= (async () => {
        await inFlight
        if (superseded || !hasSavableContent()) return
