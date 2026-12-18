@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { asc, eq } from 'drizzle-orm'
 import { MockLanguageModelV3 } from 'ai/test'
+import { z } from 'zod'
 import { createTestDb, testDb } from '../../helpers/test-db'
 import { documents, messages as messagesTable } from '@/db/schema'
 
@@ -938,14 +939,14 @@ describe('POST /api/chat — server-side turn persistence', () => {
 
   async function postTurn(
     body: Record<string, unknown>,
-    opts: { model?: unknown; signal?: AbortSignal } = {},
+    opts: { model?: unknown; signal?: AbortSignal; tools?: Record<string, unknown> } = {},
   ) {
     vi.resetModules()
     vi.doMock('@/db', () => ({
       get db() { return testDb },
     }))
     vi.doMock('ai', async () => await vi.importActual<typeof import('ai')>('ai'))
-    mockCreateProvider.mockResolvedValue({ model: opts.model ?? scriptedModel(), tools: undefined, providerOptions: undefined })
+    mockCreateProvider.mockResolvedValue({ model: opts.model ?? scriptedModel(), tools: opts.tools, providerOptions: undefined })
     vi.doMock('@/lib/providers', () => ({
       createProvider: (...args: unknown[]) => mockCreateProvider(...args),
     }))
@@ -1242,6 +1243,47 @@ describe('POST /api/chat — server-side turn persistence', () => {
       } finally {
         warn.mockRestore()
       }
+    })
+
+    it('confirmed-claim: a finished turn whose checkpoint wrote the final text, with no take-over, reports its row id', async () => {
+      const { chat, rowId, finish } = await checkpointThenFinish(async () => {})
+      expect((await rowsFor(chat.id)).map(r => [r.id, r.role, r.content]))
+        .toEqual([[expect.any(Number), 'user', 'Question'], [rowId, 'assistant', 'Here is the chart.']])
+      expect(finish).toMatchObject({ chatId: chat.id, assistantMessageDbId: rowId })
+    })
+
+    it('media-only-turn-keeps-its-row: an image-only reply (empty text) confirms its row and reports the id', async () => {
+      // A false supersession here would drop the id, and the client would link
+      // none of the reply's generated images. The confirm compares '' with ''.
+      const [chat] = await createStandaloneChat('Chat')
+      const steps: StreamPart[][] = [
+        [
+          { type: 'stream-start', warnings: [] },
+          { type: 'tool-call', toolCallId: 'c1', toolName: 'generate_image', input: '{}' },
+          { type: 'finish', finishReason: { unified: 'tool-calls', raw: 'tool_use' }, usage },
+        ],
+        [{ type: 'stream-start', warnings: [] }, { type: 'finish', finishReason: { unified: 'stop', raw: 'stop' }, usage }],
+      ]
+      let call = 0
+      const model = new MockLanguageModelV3({
+        doStream: async () => {
+          const chunks = steps[call++]
+          return { stream: new ReadableStream<StreamPart>({ start(c) { for (const p of chunks) c.enqueue(p); c.close() } }) }
+        },
+      })
+      const generate_image = {
+        description: 'Generate an image',
+        inputSchema: z.object({}),
+        execute: async () => ({ storagePath: `attachments/${chat.id}/generated/a.png`, url: 'https://example.test/a.png', mediaType: 'image/png' }),
+      }
+
+      const response = await postTurn({ messages: [userMessage('Draw a cat')], chatId: chat.id }, { model, tools: { generate_image } })
+      const chunks = await readChunks(response)
+      const rows = await settledRows(chat.id)
+
+      expect(call).toBe(2)
+      expect(rows.map(r => [r.role, r.content])).toEqual([['user', 'Draw a cat'], ['assistant', '']])
+      expect(chunks.find(c => c.type === 'finish')?.messageMetadata).toMatchObject({ chatId: chat.id, assistantMessageDbId: rows[1].id })
     })
 
     it('stale-claim-after-delete: a finished turn with unchanged text reports no row id once its row was deleted', async () => {
