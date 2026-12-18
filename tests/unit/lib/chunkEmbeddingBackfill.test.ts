@@ -136,6 +136,18 @@ describe('backfillChunkEmbeddings', () => {
     expect(byId.get(other.id)?.errorMessage).toBe('Some other note')
   })
 
+  // Review fix round 1: a run interrupted between its chunk writes and the clear,
+  // or chunks embedded some other way, left the note with nothing left to select.
+  it('clears the note of a document it did not touch this run once none of its chunks is keyword-only', async () => {
+    const d = await doc({ errorMessage: embeddingStoppedNote(2, 3), extractionPartial: true })
+    await chunks(d.id, [true, true, true])
+
+    expect(await backfillChunkEmbeddings({})).toEqual({ embedded: 0, failed: 0, skipped: 0, superseded: 0, remaining: 0, notesCleared: 1 })
+    const [after] = await testDb.select().from(documents).where(eq(documents.id, d.id))
+    expect(after.errorMessage).toBeNull()
+    expect(mockGenerateEmbedding).not.toHaveBeenCalled()
+  })
+
   it('only considers chunks created at or after `since`', async () => {
     const d = await doc()
     const [old, recent] = await chunks(d.id, [false, false])
@@ -170,5 +182,15 @@ describe('countChunksMissingEmbeddings', () => {
     expect(await countChunksMissingEmbeddings()).toEqual({ chunks: 3, documents: 2 })
     expect(await countChunksMissingEmbeddings(new Date(Date.now() + 60_000))).toEqual({ chunks: 0, documents: 0 })
     expect(mockGenerateEmbedding).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing, not even a note clear (the --dry-run path)', async () => {
+    const d = await doc({ errorMessage: embeddingStoppedNote(1, 1) })
+    await chunks(d.id, [true])
+
+    await countChunksMissingEmbeddings()
+
+    const [after] = await testDb.select().from(documents).where(eq(documents.id, d.id))
+    expect(after.errorMessage).toBe(embeddingStoppedNote(1, 1))
   })
 })

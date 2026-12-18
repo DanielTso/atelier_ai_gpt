@@ -28,8 +28,9 @@ export type SignedUrlRefreshRequest =
 
 export interface RefreshedSignedUrl {
   id: number
-  /** The fresh URL of the row's file (an attachment, or a document's original). */
-  url: string | null
+  /** The fresh URL of the row's file (an attachment, or a document's original).
+   *  A row that could not be signed is left out of the result, never null here. */
+  url: string
   /** A document's thumbnail; absent for attachments. */
   thumbnailUrl?: string | null
   /** When the fresh URLs expire (epoch ms, server clock, rounded down). */

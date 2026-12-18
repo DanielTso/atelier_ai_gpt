@@ -9,7 +9,7 @@
 // chunks per run, so it is an operator step, run with
 // scripts/backfill-chunk-embeddings.ts (`--dry-run` first). Running it against
 // production is owner-approved.
-import { and, asc, count, countDistinct, eq, gte, inArray, isNull, like, sql } from 'drizzle-orm'
+import { and, asc, count, countDistinct, eq, gte, isNull, like, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import { documentChunks, documents } from '@/db/schema'
 import { embedContents } from '@/lib/embedChunks'
@@ -60,8 +60,10 @@ export async function countChunksMissingEmbeddings(since?: Date): Promise<{ chun
  * never overwritten (`superseded`), and a stopped run keeps what it wrote. A
  * chunk that fails stays keyword-only for the next run. When the provider fails
  * several times in a row the run stops and the untried chunks come back as
- * `skipped`. Then, for each document it touched, the "embedding stopped early"
- * note is cleared once none of the document's chunks is keyword-only.
+ * `skipped`. Then the "embedding stopped early" note is cleared on every ready
+ * document none of whose chunks is keyword-only any more — whichever run (or
+ * other path) embedded them, so an interrupted run's notes are cleared by the
+ * next one. `countChunksMissingEmbeddings` (the --dry-run path) writes nothing.
  */
 export async function backfillChunkEmbeddings(
   { since, limit = 200 }: { since?: Date; limit?: number } = {}
@@ -82,7 +84,6 @@ export async function backfillChunkEmbeddings(
   let failed = 0
   let skipped = 0
   let superseded = 0
-  let notesCleared = 0
   if (rows.length > 0) {
     const result = await embedContents(rows.map(r => r.content))
     skipped = result.skipped
@@ -103,19 +104,21 @@ export async function backfillChunkEmbeddings(
         failed++
       }
     }
-
-    const touched = [...new Set(rows.map(r => r.documentId))]
-    const cleared = await db.update(documents)
-      .set({ errorMessage: null, updatedAt: new Date() })
-      .where(and(
-        inArray(documents.id, touched),
-        eq(documents.status, 'ready'),
-        like(documents.errorMessage, `${EMBEDDING_STOPPED_NOTE_PREFIX}%`),
-        sql`not exists (select 1 from ${documentChunks} where ${documentChunks.documentId} = ${documents.id} and ${documentChunks.embedding} is null)`,
-      ))
-      .returning({ id: documents.id })
-    notesCleared = cleared.length
   }
+
+  // Every ready document whose note no longer holds, not only those this run
+  // touched: a run killed before this point, or chunks embedded some other way,
+  // would otherwise leave a note nothing selects again. Exact without a scope:
+  // ready, the note's prefix, and no keyword-only chunk left.
+  const cleared = await db.update(documents)
+    .set({ errorMessage: null, updatedAt: new Date() })
+    .where(and(
+      eq(documents.status, 'ready'),
+      like(documents.errorMessage, `${EMBEDDING_STOPPED_NOTE_PREFIX}%`),
+      sql`not exists (select 1 from ${documentChunks} where ${documentChunks.documentId} = ${documents.id} and ${documentChunks.embedding} is null)`,
+    ))
+    .returning({ id: documents.id })
+  const notesCleared = cleared.length
 
   return { embedded, failed, skipped, superseded, remaining: (await countChunksMissingEmbeddings(since)).chunks, notesCleared }
 }

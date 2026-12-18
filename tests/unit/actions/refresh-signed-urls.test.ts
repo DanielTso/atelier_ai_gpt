@@ -87,6 +87,29 @@ describe('refreshSignedUrls', () => {
     }])
   })
 
+  // Review fix round 1: a document whose original fails to sign is left out, so a
+  // caller replacing URLs by the result keeps the one it has.
+  it('leaves out a document whose original could not be signed', async () => {
+    const [signed] = await testDb.insert(documents).values({
+      projectId: projectA, filename: 'ok.pdf', mimeType: 'application/pdf', fileSize: 10, charCount: 0,
+      status: 'ready', storagePath: `documents/${projectA}/1/ok.pdf`,
+    }).returning()
+    const [unsigned] = await testDb.insert(documents).values({
+      projectId: projectA, filename: 'gone.pdf', mimeType: 'application/pdf', fileSize: 10, charCount: 0,
+      status: 'ready', storagePath: `documents/${projectA}/2/gone.pdf`,
+    }).returning()
+    mockCreateSignedDownloadUrls.mockImplementationOnce(async (paths: string[], ttl?: number) =>
+      new Map(paths.filter(p => !p.endsWith('gone.pdf')).map(p => [p, `fresh:${p}:${ttl}`])))
+
+    const out = await refreshSignedUrls({ kind: 'document', projectId: projectA, ids: [signed.id, unsigned.id] })
+
+    expect(out.map(r => r.id)).toEqual([signed.id])
+    // What a caller does with the result: replace by id. The unsigned document keeps its URL.
+    const shown = new Map([[signed.id, 'old:ok'], [unsigned.id, 'old:gone']])
+    for (const r of out) if (r.url) shown.set(r.id, r.url)
+    expect(shown.get(unsigned.id)).toBe('old:gone')
+  })
+
   it('returns nothing, and calls Storage for nothing, for malformed or oversized requests', async () => {
     expect(await refreshSignedUrls({ kind: 'attachment', chatId: chatA, ids: [] })).toEqual([])
     expect(await refreshSignedUrls({ kind: 'attachment', chatId: -1, ids: [ownAttachment] })).toEqual([])

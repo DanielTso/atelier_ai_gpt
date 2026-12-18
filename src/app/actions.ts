@@ -1171,12 +1171,14 @@ export async function refreshSignedUrls(request: SignedUrlRefreshRequest): Promi
     const expiresAt = Date.now() + DOCUMENT_URL_TTL_SECONDS * 1000
     const paths = rows.flatMap(r => [r.storagePath, r.thumbnailPath]).filter((p): p is string => Boolean(p))
     const urls = await createSignedDownloadUrls(paths, DOCUMENT_URL_TTL_SECONDS)
-    return rows.map(r => ({
-      id: r.id,
-      url: r.storagePath ? (urls.get(r.storagePath) ?? null) : null,
-      thumbnailUrl: r.thumbnailPath ? (urls.get(r.thumbnailPath) ?? null) : null,
-      expiresAt,
-    }))
+    // A document whose original did not sign (or has no Storage object) is left
+    // out, like an attachment, so a caller never replaces a working URL with null.
+    // A missing thumbnail alone keeps the row, with thumbnailUrl null.
+    return rows.flatMap(r => {
+      const url = r.storagePath ? urls.get(r.storagePath) : undefined
+      if (!url) return []
+      return [{ id: r.id, url, thumbnailUrl: r.thumbnailPath ? (urls.get(r.thumbnailPath) ?? null) : null, expiresAt }]
+    })
   }
 
   return []
