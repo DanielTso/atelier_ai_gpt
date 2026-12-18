@@ -13,9 +13,8 @@ import {
   getChatMessages,
   deleteMessage,
   getAssistantReplyId,
-  getRegenerateTarget,
 } from '@/app/actions'
-import { saveMessage } from '@/lib/chatTurnDb'
+import { saveMessage, getRegenerateTarget } from '@/lib/chatTurnDb'
 
 describe('message actions', () => {
   let chatId: number

@@ -2,9 +2,9 @@
 // browser. Deliberately not in the 'use server' actions module (every export
 // there is a network endpoint); import it from route handlers and other server
 // modules only (the actions module may import it; it must not re-export it).
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, lte, sql } from 'drizzle-orm'
 import { db } from '@/db'
-import { chats, messages, messageAttachments, messageEmbeddings, artifacts, artifactVersions } from '@/db/schema'
+import { projects, chats, messages, messageAttachments, messageEmbeddings, artifacts, artifactVersions } from '@/db/schema'
 import { isStorageConfigured, removeObjects } from '@/lib/storage'
 
 // The cap every write of a message's text applies (saveMessage and the reply
@@ -241,4 +241,44 @@ export async function attachmentPathsInUse(paths: string[]): Promise<string[]> {
     .from(messageAttachments)
     .where(inArray(messageAttachments.storagePath, paths))
   return rows.map(r => r.storagePath).filter((p): p is string => Boolean(p))
+}
+
+/**
+ * Regenerate guard for `/api/chat`: the user row that `assistantMessageId` answers,
+ * or null when that reply may not be replaced. Only the chat's NEWEST message can
+ * be regenerated; it must be an assistant reply in this chat, and the row right
+ * before it must be the user message it answers. A stale client (another tab added
+ * a turn, or the reply was already replaced) gets null instead of deleting the
+ * wrong row.
+ */
+export async function getRegenerateTarget(chatId: number, assistantMessageId: number): Promise<number | null> {
+  const [newest, previous] = await db.select({ id: messages.id, role: messages.role })
+    .from(messages)
+    .where(eq(messages.chatId, chatId))
+    .orderBy(desc(messages.id))
+    .limit(2)
+  if (!newest || newest.id !== assistantMessageId || newest.role !== 'assistant') return null
+  return previous?.role === 'user' ? previous.id : null
+}
+
+export async function getMessagesForSummarization(chatId: number, upToMessageId: number, fromMessageId = 0) {
+  // Fold only messages in (fromMessageId, upToMessageId]. `fromMessageId` defaults to
+  // 0 (backwards-compatible: 0 < every identity PK) so existing callers are unchanged;
+  // the summarize route passes chat.summaryUpToMessageId so each fold is incremental.
+  return await db.select()
+    .from(messages)
+    .where(and(
+      eq(messages.chatId, chatId),
+      gt(messages.id, fromMessageId),
+      lte(messages.id, upToMessageId),
+    ))
+    .orderBy(asc(messages.createdAt))
+}
+
+export async function getProjectContext(id: number) {
+  const [row] = await db
+    .select({ memory: projects.memory, instructions: projects.instructions })
+    .from(projects)
+    .where(eq(projects.id, id))
+  return row ?? null
 }

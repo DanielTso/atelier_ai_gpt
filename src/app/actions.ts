@@ -2,8 +2,8 @@
 
 import { randomUUID } from 'node:crypto'
 import { db } from '@/db'
-import { projects, chats, messages, settings, messageEmbeddings, personaUsage, documents, documentChunks, documentRevisions, messageAttachments, artifacts, artifactVersions, memorySuggestions, generatedImages, usageEvents } from '@/db/schema'
-import { eq, desc, isNull, isNotNull, and, or, lte, gt, gte, asc, count, inArray, notInArray, like, sql } from 'drizzle-orm'
+import { projects, chats, messages, settings, messageEmbeddings, personaUsage, documents, documentChunks, messageAttachments, artifacts, artifactVersions, memorySuggestions, generatedImages, usageEvents } from '@/db/schema'
+import { eq, desc, isNull, isNotNull, and, or, gt, gte, asc, count, inArray, notInArray, like, sql } from 'drizzle-orm'
 import type { AnyColumn } from 'drizzle-orm'
 import { isStorageConfigured, uploadBuffer, createSignedDownloadUrls, removeObjects, signedArtifactUrl, signedArtifactUrls, DOCUMENT_URL_TTL_SECONDS } from '@/lib/storage'
 import { blankArtifactTemplate } from '@/lib/artifacts/templates'
@@ -195,14 +195,6 @@ export async function updateProjectContext(
   return await db.update(projects).set(set).where(eq(projects.id, id)).returning()
 }
 
-export async function getProjectContext(id: number) {
-  const [row] = await db
-    .select({ memory: projects.memory, instructions: projects.instructions })
-    .from(projects)
-    .where(eq(projects.id, id))
-  return row ?? null
-}
-
 // Chat LIST payloads deliberately exclude the heavy columns (summary, systemPrompt):
 // the client Chat type reads only id/projectId/title/archived, and the system prompt
 // is loaded per-chat via getChatWithContext when a chat opens.
@@ -212,13 +204,6 @@ const chatListColumns = {
   title: chats.title,
   archived: chats.archived,
   createdAt: chats.createdAt,
-}
-
-// Kept (no src caller): a project-scoped chat list exercised by the chat/project action tests.
-export async function getChats(projectId: number) {
-  return await db.select(chatListColumns).from(chats).where(
-    and(eq(chats.projectId, projectId), eq(chats.archived, false))
-  ).orderBy(desc(chats.createdAt))
 }
 
 export async function getProjectChatPreviews(projectId: number) {
@@ -339,24 +324,6 @@ export async function getAssistantReplyId(chatId: number, userMessageId: number)
   return next?.role === 'assistant' ? next.id : null
 }
 
-/**
- * Regenerate guard for `/api/chat`: the user row that `assistantMessageId` answers,
- * or null when that reply may not be replaced. Only the chat's NEWEST message can
- * be regenerated; it must be an assistant reply in this chat, and the row right
- * before it must be the user message it answers. A stale client (another tab added
- * a turn, or the reply was already replaced) gets null instead of deleting the
- * wrong row.
- */
-export async function getRegenerateTarget(chatId: number, assistantMessageId: number): Promise<number | null> {
-  const [newest, previous] = await db.select({ id: messages.id, role: messages.role })
-    .from(messages)
-    .where(eq(messages.chatId, chatId))
-    .orderBy(desc(messages.id))
-    .limit(2)
-  if (!newest || newest.id !== assistantMessageId || newest.role !== 'assistant') return null
-  return previous?.role === 'user' ? previous.id : null
-}
-
 // A chat's children carry their own project_id (for project-scoped retrieval,
 // listings and spend). Re-tag them with the chat in one transaction: left on the
 // old project they are invisible from the new one, and deleting the old project
@@ -407,20 +374,6 @@ export async function getMessageCount(chatId: number) {
   return result?.count ?? 0
 }
 
-export async function getMessagesForSummarization(chatId: number, upToMessageId: number, fromMessageId = 0) {
-  // Fold only messages in (fromMessageId, upToMessageId]. `fromMessageId` defaults to
-  // 0 (backwards-compatible: 0 < every identity PK) so existing callers are unchanged;
-  // the summarize route passes chat.summaryUpToMessageId so each fold is incremental.
-  return await db.select()
-    .from(messages)
-    .where(and(
-      eq(messages.chatId, chatId),
-      gt(messages.id, fromMessageId),
-      lte(messages.id, upToMessageId),
-    ))
-    .orderBy(asc(messages.createdAt))
-}
-
 // Settings Actions
 
 export async function getSetting(key: string) {
@@ -429,18 +382,6 @@ export async function getSetting(key: string) {
   }
   const [result] = await db.select().from(settings).where(eq(settings.key, key))
   return result?.value ?? null
-}
-
-// Kept (no src caller): the bulk sensitive-key filter is covered by the settings-security tests.
-export async function getSettings(keys: string[]) {
-  const safeKeys = keys.filter(k => !SENSITIVE_KEYS.has(k))
-  if (safeKeys.length === 0) return {}
-  const results = await db.select().from(settings).where(inArray(settings.key, safeKeys))
-  const map: Record<string, string> = {}
-  for (const row of results) {
-    map[row.key] = row.value
-  }
-  return map
 }
 
 // The registry's last good live catalog was fetched under the current
@@ -486,23 +427,6 @@ export async function setSettings(entries: { key: string; value: string }[]) {
   const { clearModelRegistryCache } = await import('@/lib/models/registry')
   clearModelRegistryCache({ includeLastGood: entries.some(e => e.key === ANTHROPIC_KEY_SETTING) })
   return results
-}
-
-// ── Embedding Actions ──
-
-export async function getEmbeddingCount(scope?: { chatId?: number; projectId?: number }) {
-  if (scope?.projectId) {
-    const result = await db.select({ value: count() }).from(messageEmbeddings)
-      .where(eq(messageEmbeddings.projectId, scope.projectId))
-    return result[0]?.value ?? 0
-  }
-  if (scope?.chatId) {
-    const result = await db.select({ value: count() }).from(messageEmbeddings)
-      .where(eq(messageEmbeddings.chatId, scope.chatId))
-    return result[0]?.value ?? 0
-  }
-  const result = await db.select({ value: count() }).from(messageEmbeddings)
-  return result[0]?.value ?? 0
 }
 
 // ── Project Defaults Actions ──
@@ -676,26 +600,6 @@ export async function getChatCost(chatId: number): Promise<{ costUsd: number; es
 
 // ── Document RAG Actions ──
 
-export async function getDocumentById(id: number) {
-  const [doc] = await db.select().from(documents).where(eq(documents.id, id))
-  return doc ?? null
-}
-
-export async function getProjectDocuments(projectId: number) {
-  return await db.select().from(documents)
-    .where(eq(documents.projectId, projectId))
-    .orderBy(desc(documents.createdAt))
-}
-
-// --- Re-versioning ---
-
-/** Superseded revisions for a document, newest first (for a future history UI). */
-export async function getDocumentRevisions(documentId: number) {
-  return await db.select().from(documentRevisions)
-    .where(eq(documentRevisions.documentId, documentId))
-    .orderBy(desc(documentRevisions.revision))
-}
-
 export async function getDocumentChunks(documentId: number) {
   return await db.select({
     id: documentChunks.id,
@@ -857,11 +761,6 @@ export async function getApiKeyStatus(): Promise<{ gemini: boolean; anthropic: b
 
 // ── Artifact Actions ──
 
-export async function getArtifactById(id: number) {
-  const [a] = await db.select().from(artifacts).where(eq(artifacts.id, id))
-  return a ?? null
-}
-
 /** Versions for an artifact, newest first, each with a signed download URL. */
 export async function getArtifactVersions(artifactId: number) {
   const rows = await db.select().from(artifactVersions)
@@ -886,23 +785,6 @@ export async function restoreArtifactVersion(artifactId: number, version: number
     }).where(eq(artifacts.id, artifactId))
     return { version: v.version }
   })
-}
-
-// Row → API shape with a signed download URL (best-effort). Uses the generous
-// artifact TTL so the link doesn't expire before the user clicks Download.
-// HTML downloads go through the same-origin raw route instead: Supabase's storage
-// endpoint refuses to serve text/html as HTML, so its signed URLs arrive named .txt.
-async function toArtifactSummary(r: typeof artifacts.$inferSelect) {
-  return {
-    id: r.id, chatId: r.chatId, type: r.type, title: r.title, status: r.status, createdAt: r.createdAt,
-    format: r.format, content: r.content, version: r.currentVersion,
-    downloadUrl: r.type === 'html' ? `/api/artifacts/${r.id}/raw?download=1` : await signedArtifactUrl(r.storagePath),
-  }
-}
-
-export async function getChatArtifacts(chatId: number) {
-  const rows = await db.select().from(artifacts).where(eq(artifacts.chatId, chatId)).orderBy(asc(artifacts.createdAt))
-  return await Promise.all(rows.map(toArtifactSummary))
 }
 
 // Bounded gallery list: recent artifacts + source metadata (chat title, project name)
@@ -981,20 +863,6 @@ export async function getPendingSuggestions(projectId: number) {
   return await db.select().from(memorySuggestions)
     .where(and(eq(memorySuggestions.projectId, projectId), eq(memorySuggestions.status, 'pending')))
     .orderBy(desc(memorySuggestions.createdAt))
-}
-
-export async function countPendingSuggestions(projectId: number) {
-  const [row] = await db.select({ value: count() }).from(memorySuggestions)
-    .where(and(eq(memorySuggestions.projectId, projectId), eq(memorySuggestions.status, 'pending')))
-  return row?.value ?? 0
-}
-
-export async function getRecentlyDismissed(projectId: number, limit = 50) {
-  const rows = await db.select({ text: memorySuggestions.text }).from(memorySuggestions)
-    .where(and(eq(memorySuggestions.projectId, projectId), eq(memorySuggestions.status, 'dismissed')))
-    .orderBy(desc(memorySuggestions.createdAt))
-    .limit(limit)
-  return rows.map(r => r.text)
 }
 
 export async function acceptSuggestion(id: number, overrideText?: string) {

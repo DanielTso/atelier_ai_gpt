@@ -1,6 +1,6 @@
 import { generateText } from 'ai';
-import { getMessagesForSummarization, getChatWithContext } from '@/app/actions';
-import { updateChatSummary } from '@/lib/chatTurnDb';
+import { getChatWithContext } from '@/app/actions';
+import { getMessagesForSummarization, updateChatSummary } from '@/lib/chatTurnDb';
 import { createProvider } from '@/lib/providers';
 import { apiError } from '@/lib/errors';
 import { summarizeRequestSchema } from '@/lib/validation';

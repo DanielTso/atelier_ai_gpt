@@ -40,17 +40,17 @@ describe('project actions', () => {
   })
 
   it('cascade-deletes chats when project is deleted', async () => {
-    const { createChat, getChats } = await import('@/app/actions')
+    const { createChat, getAllProjectChats } = await import('@/app/actions')
     const [project] = await createProject('With Chats')
     await createChat(project.id, 'Chat 1')
     await createChat(project.id, 'Chat 2')
     // Verify chats exist
-    const chatsBefore = await getChats(project.id)
+    const chatsBefore = await getAllProjectChats()
     expect(chatsBefore).toHaveLength(2)
     // Delete project
     await deleteProject(project.id)
     // Chats should be gone
-    const chatsAfter = await getChats(project.id)
+    const chatsAfter = await getAllProjectChats()
     expect(chatsAfter).toHaveLength(0)
   })
 

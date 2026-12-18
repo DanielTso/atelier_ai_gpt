@@ -16,7 +16,7 @@ describe('document storage actions', () => {
   })
 
   it('creates an uploading doc, sets storage path, reads it back, updates status with thumbnail', async () => {
-    const { getDocumentById } = await import('@/app/actions')
+    const { getDocumentById } = await import('@/lib/documentRows')
     const [project] = await createProject('Test Project')
     const projectId = project.id
 
@@ -45,7 +45,7 @@ describe('document storage actions', () => {
   })
 
   it('updateDocumentStatus bumps updated_at', async () => {
-    const { getDocumentById } = await import('@/app/actions')
+    const { getDocumentById } = await import('@/lib/documentRows')
     const [project] = await createProject('Bump Project')
     const [doc] = await createUploadingDocument({ projectId: project.id, filename: 'b.pdf', mimeType: 'application/pdf', fileSize: 10 })
 
@@ -60,7 +60,7 @@ describe('document storage actions', () => {
   // Audit B21: "Upload never completed" / "Processing timed out" used to stay on a
   // row that later became ready, because nothing could set error_message to null.
   it('a later ready clears a stale error_message', async () => {
-    const { getDocumentById } = await import('@/app/actions')
+    const { getDocumentById } = await import('@/lib/documentRows')
     const [project] = await createProject('Stale Error Project')
     const [doc] = await createUploadingDocument({ projectId: project.id, filename: 's.pdf', mimeType: 'application/pdf', fileSize: 10 })
 
@@ -75,7 +75,7 @@ describe('document storage actions', () => {
   })
 
   it('an explicit errorMessage: undefined does not stop ready from clearing a stale error', async () => {
-    const { getDocumentById } = await import('@/app/actions')
+    const { getDocumentById } = await import('@/lib/documentRows')
     const [project] = await createProject('Undefined Key Project')
     const [doc] = await createUploadingDocument({ projectId: project.id, filename: 'u.pdf', mimeType: 'application/pdf', fileSize: 10 })
 
@@ -87,7 +87,7 @@ describe('document storage actions', () => {
   })
 
   it('ready keeps an errorMessage the caller sets explicitly', async () => {
-    const { getDocumentById } = await import('@/app/actions')
+    const { getDocumentById } = await import('@/lib/documentRows')
     const [project] = await createProject('Explicit Message Project')
     const [doc] = await createUploadingDocument({ projectId: project.id, filename: 'k.pdf', mimeType: 'application/pdf', fileSize: 10 })
 
@@ -96,7 +96,7 @@ describe('document storage actions', () => {
   })
 
   it('errorMessage can be cleared explicitly with null', async () => {
-    const { getDocumentById } = await import('@/app/actions')
+    const { getDocumentById } = await import('@/lib/documentRows')
     const [project] = await createProject('Explicit Clear Project')
     const [doc] = await createUploadingDocument({ projectId: project.id, filename: 'e.pdf', mimeType: 'application/pdf', fileSize: 10 })
 

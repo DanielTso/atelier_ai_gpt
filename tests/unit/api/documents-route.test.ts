@@ -9,7 +9,7 @@ const mockGetDocumentRevisions = vi.fn(async (): Promise<unknown[]> => [])
 
 async function importRoute() {
   vi.resetModules()
-  vi.doMock('@/app/actions', () => ({
+  vi.doMock('@/lib/documentRows', () => ({
     getProjectDocuments: mockGetProjectDocuments,
     getDocumentById: mockGetDocumentById,
     getDocumentRevisions: mockGetDocumentRevisions,

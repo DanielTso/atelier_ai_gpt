@@ -38,8 +38,8 @@ describe('getAllArtifacts', () => {
   })
 
   it('stores source content + format + version, and seeds version 1', async () => {
-    const { createProject, createChat, getChatArtifacts, getArtifactVersions } = await import('@/app/actions')
-    const { createArtifact } = await import('@/lib/artifacts/artifactRows')
+    const { createProject, createChat, getArtifactVersions } = await import('@/app/actions')
+    const { createArtifact, getChatArtifacts } = await import('@/lib/artifacts/artifactRows')
     const [p] = await createProject('P')
     const [c] = await createChat(p.id, 'C')
     const [row] = await createArtifact({
@@ -60,8 +60,8 @@ describe('getAllArtifacts', () => {
   })
 
   it('addArtifactVersion appends v2 and bumps the current pointer', async () => {
-    const { createProject, createChat, getChatArtifacts, getArtifactVersions } = await import('@/app/actions')
-    const { createArtifact, addArtifactVersion } = await import('@/lib/artifacts/artifactRows')
+    const { createProject, createChat, getArtifactVersions } = await import('@/app/actions')
+    const { createArtifact, addArtifactVersion, getChatArtifacts } = await import('@/lib/artifacts/artifactRows')
     const [p] = await createProject('P')
     const [c] = await createChat(p.id, 'C')
     const [row] = await createArtifact({ chatId: c.id, type: 'docx', title: 'Doc', storagePath: 'a/1.docx', format: 'markdown', content: '# v1' })
@@ -76,8 +76,8 @@ describe('getAllArtifacts', () => {
   })
 
   it('restoreArtifactVersion re-points current to an older version', async () => {
-    const { createProject, createChat, restoreArtifactVersion, getChatArtifacts } = await import('@/app/actions')
-    const { createArtifact, addArtifactVersion } = await import('@/lib/artifacts/artifactRows')
+    const { createProject, createChat, restoreArtifactVersion } = await import('@/app/actions')
+    const { createArtifact, addArtifactVersion, getChatArtifacts } = await import('@/lib/artifacts/artifactRows')
     const [p] = await createProject('P')
     const [c] = await createChat(p.id, 'C')
     const [row] = await createArtifact({ chatId: c.id, type: 'docx', title: 'Doc', storagePath: 'a/1.docx', format: 'markdown', content: '# v1' })
@@ -133,8 +133,8 @@ describe('addArtifactVersion under a concurrent save', () => {
   }
 
   it('a save that read a stale version is retried as the next version, keeping both', async () => {
-    const { getArtifactVersions, getChatArtifacts } = await import('@/app/actions')
-    const { addArtifactVersion } = await import('@/lib/artifacts/artifactRows')
+    const { getArtifactVersions } = await import('@/app/actions')
+    const { addArtifactVersion, getChatArtifacts } = await import('@/lib/artifacts/artifactRows')
     const { artifactId, chatId } = await artifactWithCompetingV2()
     const stale = readStaleVersion(1, 1)
     try {

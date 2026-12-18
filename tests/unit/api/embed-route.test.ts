@@ -8,7 +8,8 @@ const mockGetChat = vi.fn()
 async function importRoute() {
   vi.resetModules()
   vi.doMock('@/lib/embeddings', () => ({ ensureEmbeddingModel: mockEnsure, embedAndStore: mockEmbedAndStore }))
-  vi.doMock('@/app/actions', () => ({ getEmbeddingCount: mockGetCount, getChatWithContext: mockGetChat }))
+  vi.doMock('@/lib/embeddingRows', () => ({ getEmbeddingCount: mockGetCount }))
+  vi.doMock('@/app/actions', () => ({ getChatWithContext: mockGetChat }))
   return await import('@/app/api/embed/route')
 }
 

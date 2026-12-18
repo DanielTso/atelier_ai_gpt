@@ -7,7 +7,8 @@ describe('project context actions', () => {
   beforeEach(async () => { await createTestDb() })
 
   it('updates and reads back memory + instructions', async () => {
-    const { createProject, updateProjectContext, getProjectContext } = await import('@/app/actions')
+    const { createProject, updateProjectContext } = await import('@/app/actions')
+    const { getProjectContext } = await import('@/lib/chatTurnDb')
     const [p] = await createProject('Drover')
     await updateProjectContext(p.id, { memory: 'Vernon, TX hub', instructions: 'Be terse.' })
     const ctx = await getProjectContext(p.id)
@@ -15,7 +16,8 @@ describe('project context actions', () => {
   })
 
   it('updates only the provided field', async () => {
-    const { createProject, updateProjectContext, getProjectContext } = await import('@/app/actions')
+    const { createProject, updateProjectContext } = await import('@/app/actions')
+    const { getProjectContext } = await import('@/lib/chatTurnDb')
     const [p] = await createProject('Drover')
     await updateProjectContext(p.id, { memory: 'A' })
     await updateProjectContext(p.id, { instructions: 'B' })
@@ -23,7 +25,7 @@ describe('project context actions', () => {
   })
 
   it('returns null for a missing project', async () => {
-    const { getProjectContext } = await import('@/app/actions')
+    const { getProjectContext } = await import('@/lib/chatTurnDb')
     expect(await getProjectContext(9999)).toBeNull()
   })
 })

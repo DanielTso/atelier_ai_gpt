@@ -10,7 +10,7 @@ async function importRoute() {
   vi.resetModules()
   vi.doMock('@/lib/tavily', () => ({ isTavilyConfigured: m.isTavilyConfigured, extractUrl: m.extractUrl }))
   vi.doMock('@/lib/ingest', () => ({ ingestText: m.ingestText }))
-  vi.doMock('@/app/actions', () => ({ getDocumentById: m.getDocumentById }))
+  vi.doMock('@/lib/documentRows', () => ({ getDocumentById: m.getDocumentById }))
   vi.doMock('@/lib/documentIngestDb', () => ({
     createUploadingDocument: m.createUploadingDocument, updateDocumentStatus: m.updateDocumentStatus,
     updateDocumentStoragePath: m.updateDocumentStoragePath,

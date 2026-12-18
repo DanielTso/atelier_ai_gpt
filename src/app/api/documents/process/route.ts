@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getDocumentById } from '@/app/actions'
+import { getDocumentById } from '@/lib/documentRows'
 import { updateDocumentStatus, claimDocumentForProcessing, commitDocumentReplacement } from '@/lib/documentIngestDb'
 import { ensureEmbeddingModel } from '@/lib/embeddings'
 import { chunkText } from '@/lib/chunking'

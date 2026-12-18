@@ -1,7 +1,7 @@
 import { tool } from 'ai'
 import { z } from 'zod'
 import { downloadToBuffer } from '@/lib/storage'
-import { getDocumentById } from '@/app/actions'
+import { getDocumentById } from '@/lib/documentRows'
 import { sliceWindow } from './windowing'
 import { promptSafeLabel, neutralizeForgedMarkers } from '@/lib/promptSafe'
 

@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getChatArtifacts, getArtifactById } from '@/app/actions'
-import { getArtifactVersionPaths, deleteArtifact } from '@/lib/artifacts/artifactRows'
+import { getChatArtifacts, getArtifactById, getArtifactVersionPaths, deleteArtifact } from '@/lib/artifacts/artifactRows'
 import { removeObjects } from '@/lib/storage'
 import { apiError } from '@/lib/errors'
 

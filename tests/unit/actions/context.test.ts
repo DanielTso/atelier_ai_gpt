@@ -13,9 +13,8 @@ import {
   getChatWithContext,
   updateChatSystemPrompt,
   getMessageCount,
-  getMessagesForSummarization,
 } from '@/app/actions'
-import { saveMessage, updateChatSummary } from '@/lib/chatTurnDb'
+import { saveMessage, updateChatSummary, getMessagesForSummarization } from '@/lib/chatTurnDb'
 
 describe('context actions', () => {
   let chatId: number

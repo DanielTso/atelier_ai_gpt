@@ -3,10 +3,11 @@
 // not in the 'use server' actions module (every export there is a network
 // endpoint); import it from route handlers and other server modules only (the
 // actions module may import it; it must not re-export it).
-import { desc, eq } from 'drizzle-orm'
+import { asc, desc, eq } from 'drizzle-orm'
 import { db } from '@/db'
 import { artifacts, artifactVersions } from '@/db/schema'
 import { chatProjectIdAtWrite } from '@/lib/chatProject'
+import { signedArtifactUrl } from '@/lib/storage'
 
 export async function createArtifact(data: {
   chatId: number; type: string; title: string; storagePath: string
@@ -98,4 +99,26 @@ export async function addArtifactVersion(artifactId: number, data: {
       if (attempt >= ARTIFACT_VERSION_ATTEMPTS || !isUniqueViolation(e)) throw e
     }
   }
+}
+
+export async function getArtifactById(id: number) {
+  const [a] = await db.select().from(artifacts).where(eq(artifacts.id, id))
+  return a ?? null
+}
+
+// Row → API shape with a signed download URL (best-effort). Uses the generous
+// artifact TTL so the link doesn't expire before the user clicks Download.
+// HTML downloads go through the same-origin raw route instead: Supabase's storage
+// endpoint refuses to serve text/html as HTML, so its signed URLs arrive named .txt.
+async function toArtifactSummary(r: typeof artifacts.$inferSelect) {
+  return {
+    id: r.id, chatId: r.chatId, type: r.type, title: r.title, status: r.status, createdAt: r.createdAt,
+    format: r.format, content: r.content, version: r.currentVersion,
+    downloadUrl: r.type === 'html' ? `/api/artifacts/${r.id}/raw?download=1` : await signedArtifactUrl(r.storagePath),
+  }
+}
+
+export async function getChatArtifacts(chatId: number) {
+  const rows = await db.select().from(artifacts).where(eq(artifacts.chatId, chatId)).orderBy(asc(artifacts.createdAt))
+  return await Promise.all(rows.map(toArtifactSummary))
 }

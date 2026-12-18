@@ -3,7 +3,7 @@ import { createTestDb, testDb } from '../../helpers/test-db'
 
 vi.mock('@/db', () => ({ get db() { return testDb } }))
 
-import { getSetting, getSettings } from '@/app/actions'
+import { getSetting } from '@/app/actions'
 
 describe('sensitive settings are not client-readable', () => {
   beforeEach(async () => {
@@ -16,11 +16,6 @@ describe('sensitive settings are not client-readable', () => {
 
   it('getSetting throws for gemini-api-key', async () => {
     await expect(getSetting('gemini-api-key')).rejects.toThrow('Access denied')
-  })
-
-  it('getSettings filters out sensitive keys', async () => {
-    const result = await getSettings(['anthropic-api-key', 'gemini-api-key'])
-    expect(result).toEqual({})
   })
 
   // Prior audit S6: the write side had no allow-list, so any caller holding the

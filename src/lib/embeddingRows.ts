@@ -2,6 +2,7 @@
 // browser. Deliberately not in the 'use server' actions module (every export
 // there is a network endpoint); import it from route handlers and other server
 // modules only (the actions module may import it; it must not re-export it).
+import { count, eq } from 'drizzle-orm'
 import { db } from '@/db'
 import { messageEmbeddings } from '@/db/schema'
 import { chatProjectIdAtWrite } from '@/lib/chatProject'
@@ -24,4 +25,19 @@ export async function saveMessageEmbedding(
     target: messageEmbeddings.messageId,
     set: { content, embedding, createdAt: new Date() },
   }).returning()
+}
+
+export async function getEmbeddingCount(scope?: { chatId?: number; projectId?: number }) {
+  if (scope?.projectId) {
+    const result = await db.select({ value: count() }).from(messageEmbeddings)
+      .where(eq(messageEmbeddings.projectId, scope.projectId))
+    return result[0]?.value ?? 0
+  }
+  if (scope?.chatId) {
+    const result = await db.select({ value: count() }).from(messageEmbeddings)
+      .where(eq(messageEmbeddings.chatId, scope.chatId))
+    return result[0]?.value ?? 0
+  }
+  const result = await db.select({ value: count() }).from(messageEmbeddings)
+  return result[0]?.value ?? 0
 }

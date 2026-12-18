@@ -3,12 +3,10 @@ import { generateText } from 'ai'
 import { getGeminiApiKey } from '@/lib/settings'
 import {
   getChatWithContext,
-  getProjectContext,
   getPendingSuggestions,
-  countPendingSuggestions,
-  getRecentlyDismissed,
 } from '@/app/actions'
-import { createMemorySuggestions } from '@/lib/memorySuggestionRows'
+import { getProjectContext } from '@/lib/chatTurnDb'
+import { createMemorySuggestions, countPendingSuggestions, getRecentlyDismissed } from '@/lib/memorySuggestionRows'
 import { apiError } from '@/lib/errors'
 import { memorySuggestRequestSchema } from '@/lib/validation'
 import { messageText } from '@/lib/messageParts'

@@ -10,6 +10,7 @@ describe('document re-versioning actions', () => {
   it('snapshots the old revision, clears old chunks, and bumps the revision in place', async () => {
     const a = await import('@/app/actions')
     const ingestDb = await import('@/lib/documentIngestDb')
+    const { getDocumentById, getDocumentRevisions } = await import('@/lib/documentRows')
     const [p] = await a.createProject('Drover')
 
     // Rev 1: a "ready" document with chunks.
@@ -21,7 +22,7 @@ describe('document re-versioning actions', () => {
     ])
     await ingestDb.updateDocumentStatus(doc.id, 'ready', { chunkCount: 2, charCount: 50, extractionMethod: 'text' })
 
-    const before = await a.getDocumentById(doc.id)
+    const before = await getDocumentById(doc.id)
     expect(before!.revision).toBe(1)
 
     // Replace → Rev 2. Live flow: one transactional commit snapshots the old
@@ -35,7 +36,7 @@ describe('document re-versioning actions', () => {
         charCount: 30, chunkCount: 1, extractionMethod: 'text', revision: 2, status: 'ready',
       })
 
-    const after = await a.getDocumentById(doc.id)
+    const after = await getDocumentById(doc.id)
     expect(after!.id).toBe(doc.id)            // same document identity
     expect(after!.revision).toBe(2)
     expect(after!.filename).toBe('grading-revB.pdf')
@@ -48,7 +49,7 @@ describe('document re-versioning actions', () => {
     expect(chunks[0].content).toBe('rev B chunk 0')
 
     // The superseded revision is retained as history.
-    const revisions = await a.getDocumentRevisions(doc.id)
+    const revisions = await getDocumentRevisions(doc.id)
     expect(revisions).toHaveLength(1)
     expect(revisions[0].revision).toBe(1)
     expect(revisions[0].filename).toBe('grading-revA.pdf')

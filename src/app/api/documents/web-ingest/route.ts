@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { isTavilyConfigured, extractUrl } from '@/lib/tavily'
 import { ingestText } from '@/lib/ingest'
-import { getDocumentById } from '@/app/actions'
+import { getDocumentById } from '@/lib/documentRows'
 import { createUploadingDocument, updateDocumentStatus, updateDocumentStoragePath } from '@/lib/documentIngestDb'
 import { ensureEmbeddingModel } from '@/lib/embeddings'
 import { isStorageConfigured, uploadBuffer, createSignedDownloadUrl, DOCUMENT_URL_TTL_SECONDS } from '@/lib/storage'

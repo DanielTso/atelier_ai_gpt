@@ -3,7 +3,7 @@ import { createTestDb, testDb } from '../../helpers/test-db'
 
 vi.mock('@/db', () => ({ get db() { return testDb } }))
 
-import { getSetting, getSettings } from '@/app/actions'
+import { getSetting } from '@/app/actions'
 
 describe('tavily-api-key is a sensitive, server-only setting', () => {
   beforeEach(async () => {
@@ -12,11 +12,6 @@ describe('tavily-api-key is a sensitive, server-only setting', () => {
 
   it('getSetting throws for tavily-api-key', async () => {
     await expect(getSetting('tavily-api-key')).rejects.toThrow('Access denied')
-  })
-
-  it('getSettings filters out tavily-api-key', async () => {
-    const result = await getSettings(['tavily-api-key'])
-    expect(result).toEqual({})
   })
 
   it('getApiKeyStatus reports tavily configured from the DB', async () => {

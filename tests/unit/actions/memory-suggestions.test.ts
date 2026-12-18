@@ -26,8 +26,8 @@ describe('memory suggestion actions', () => {
   })
 
   it('countPendingSuggestions counts only pending', async () => {
-    const { createProject, getPendingSuggestions, dismissSuggestion, countPendingSuggestions } = await import('@/app/actions')
-    const { createMemorySuggestions } = await import('@/lib/memorySuggestionRows')
+    const { createProject, getPendingSuggestions, dismissSuggestion } = await import('@/app/actions')
+    const { createMemorySuggestions, countPendingSuggestions } = await import('@/lib/memorySuggestionRows')
     const [p] = await createProject('Drover')
     await createMemorySuggestions(p.id, null, ['a', 'b', 'c'])
     const pending = await getPendingSuggestions(p.id)
@@ -36,7 +36,8 @@ describe('memory suggestion actions', () => {
   })
 
   it('acceptSuggestion appends to empty memory, then newline-joins', async () => {
-    const { createProject, getPendingSuggestions, acceptSuggestion, getProjectContext } = await import('@/app/actions')
+    const { createProject, getPendingSuggestions, acceptSuggestion } = await import('@/app/actions')
+    const { getProjectContext } = await import('@/lib/chatTurnDb')
     const { createMemorySuggestions } = await import('@/lib/memorySuggestionRows')
     const [p] = await createProject('Drover')
     await createMemorySuggestions(p.id, null, ['Fact one', 'Fact two'])
@@ -54,7 +55,8 @@ describe('memory suggestion actions', () => {
   })
 
   it('acceptSuggestion appends atomically onto pre-existing memory', async () => {
-    const { createProject, updateProjectContext, getPendingSuggestions, acceptSuggestion, getProjectContext } = await import('@/app/actions')
+    const { createProject, updateProjectContext, getPendingSuggestions, acceptSuggestion } = await import('@/app/actions')
+    const { getProjectContext } = await import('@/lib/chatTurnDb')
     const { createMemorySuggestions } = await import('@/lib/memorySuggestionRows')
     const [p] = await createProject('Drover')
     await updateProjectContext(p.id, { memory: 'Existing line' })
@@ -78,7 +80,8 @@ describe('memory suggestion actions', () => {
   // Audit B15: a second accept of the same suggestion (double click, two tabs)
   // used to append the fact twice, and accepting a dismissed row appended it.
   it('acceptSuggestion appends only for a pending suggestion', async () => {
-    const { createProject, getPendingSuggestions, acceptSuggestion, dismissSuggestion, getProjectContext } = await import('@/app/actions')
+    const { createProject, getPendingSuggestions, acceptSuggestion, dismissSuggestion } = await import('@/app/actions')
+    const { getProjectContext } = await import('@/lib/chatTurnDb')
     const { createMemorySuggestions } = await import('@/lib/memorySuggestionRows')
     const [p] = await createProject('Drover')
     await createMemorySuggestions(p.id, null, ['GC is Acme Builders', 'Dropped fact'])
@@ -111,8 +114,8 @@ describe('memory suggestion actions', () => {
   })
 
   it('getRecentlyDismissed returns dismissed texts only', async () => {
-    const { createProject, getPendingSuggestions, dismissSuggestion, getRecentlyDismissed } = await import('@/app/actions')
-    const { createMemorySuggestions } = await import('@/lib/memorySuggestionRows')
+    const { createProject, getPendingSuggestions, dismissSuggestion } = await import('@/app/actions')
+    const { createMemorySuggestions, getRecentlyDismissed } = await import('@/lib/memorySuggestionRows')
     const [p] = await createProject('Drover')
     await createMemorySuggestions(p.id, null, ['keep', 'drop'])
     const pending = await getPendingSuggestions(p.id)

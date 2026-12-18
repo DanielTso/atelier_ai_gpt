@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getArtifactById } from '@/app/actions'
+import { getArtifactById } from '@/lib/artifacts/artifactRows'
 import { isStorageConfigured, downloadToBuffer } from '@/lib/storage'
 
 const CONTENT_TYPES: Record<string, string> = {

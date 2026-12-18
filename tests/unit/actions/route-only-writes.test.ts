@@ -12,12 +12,15 @@ import * as embeddingRows from '@/lib/embeddingRows'
 import * as memorySuggestionRows from '@/lib/memorySuggestionRows'
 import * as imageRows from '@/lib/image/imageRows'
 import * as artifactRows from '@/lib/artifacts/artifactRows'
+import * as documentRows from '@/lib/documentRows'
 
 // Every export of the 'use server' actions module is a network endpoint any
 // browser can call. These writes are made only by route handlers and server
 // modules, so they live in server-only modules instead (the document-ingest
-// writes have the same guard in document-ingest-commit.test.ts).
-describe('the route-only writes are not server actions', () => {
+// writes have the same guard in document-ingest-commit.test.ts). The reads that
+// only route handlers make moved out the same way: three of them returned raw
+// Storage paths to any browser that called them.
+describe('the route-only writes and reads are not server actions', () => {
   it.each([
     ['saveMessage', chatTurnDb],
     ['updateChatSummary', chatTurnDb],
@@ -28,9 +31,25 @@ describe('the route-only writes are not server actions', () => {
     ['addArtifactVersion', artifactRows],
     ['deleteArtifact', artifactRows],
     ['getArtifactVersionPaths', artifactRows],
+    ['getDocumentById', documentRows],
+    ['getProjectDocuments', documentRows],
+    ['getDocumentRevisions', documentRows],
+    ['getArtifactById', artifactRows],
+    ['getChatArtifacts', artifactRows],
+    ['getRegenerateTarget', chatTurnDb],
+    ['getMessagesForSummarization', chatTurnDb],
+    ['getProjectContext', chatTurnDb],
+    ['getEmbeddingCount', embeddingRows],
+    ['countPendingSuggestions', memorySuggestionRows],
+    ['getRecentlyDismissed', memorySuggestionRows],
   ] as const)('%s is not exported from @/app/actions', (name, home) => {
     expect(Object.keys(actions)).not.toContain(name)
     expect(typeof (home as Record<string, unknown>)[name]).toBe('function')
+  })
+
+  // No caller anywhere in src/ (dynamic imports included), so they were deleted.
+  it.each(['getChats', 'getSettings'])('%s was deleted, not moved', (name) => {
+    expect(Object.keys(actions)).not.toContain(name)
   })
 })
 
@@ -43,26 +62,14 @@ const SRC = path.resolve(__dirname, '../../../src').replace(/\\/g, '/')
 const ACTIONS_FILE = `${SRC}/app/actions.ts`
 const ACTIONS_MODULE = `${SRC}/app/actions`
 
-// Exports with no browser caller that are reads, not writes. Each carries the
-// reason it is allowed to stay a server action. A WRITE never goes here: a
-// write with no browser caller moves to a server-only module. An entry that is
-// no longer flagged fails the stale-entry test below, so this list cannot rot.
-const ROUTE_READ = 'read used only by route handlers; moving it needs edits to its routes and their mocks'
-const ALLOWED_READS: Record<string, string> = {
-  getProjectContext: ROUTE_READ + ' (project context text the Projects UI already shows)',
-  getMessagesForSummarization: ROUTE_READ + ' (message rows of one chat)',
-  getRegenerateTarget: ROUTE_READ + ' (returns one message id)',
-  getEmbeddingCount: ROUTE_READ + ' (returns a count)',
-  getDocumentById: ROUTE_READ + ' (document row incl. storage_path; shared by four routes and read_document)',
-  getProjectDocuments: ROUTE_READ + ' (document rows of a project; the Files panel lists the same rows through /api/documents)',
-  getDocumentRevisions: ROUTE_READ + ' (revision rows incl. storage_path, listed by GET /api/documents)',
-  getArtifactById: ROUTE_READ + ' (artifact row incl. storage_path; shared by four artifact routes)',
-  getChatArtifacts: ROUTE_READ + ' (artifact summaries with signed URLs, like getAllArtifacts)',
-  countPendingSuggestions: ROUTE_READ + ' (returns a count)',
-  getRecentlyDismissed: ROUTE_READ + ' (memory suggestion rows)',
-  getChats: 'read with no production caller at all (tests only); a chat list, same rows as getAllProjectChats',
-  getSettings: 'read with no production caller (tests only); blocks the API-key settings (SENSITIVE_KEYS) like getSetting',
-}
+// Exports with no browser caller that are reads, not writes, and are argued in
+// one by one. Empty on purpose: every read an action module exposed to nobody in
+// the browser has moved to a server-only module, because an export of a 'use
+// server' file is a network endpoint (three of them returned raw Storage paths).
+// A WRITE never goes here: a write with no browser caller moves to a server-only
+// module. An entry that is no longer flagged fails the stale-entry test below, so
+// this list cannot rot.
+const ALLOWED_READS: Record<string, string> = {}
 
 function norm(p: string): string {
   return p.replace(/\\/g, '/')
@@ -341,8 +348,8 @@ describe('every server action has a browser caller (derived from the source)', (
     // a relative `from "./actions"` import and a multi-line import
     expect(importersOf('getProjects').map(i => i.file)).toContain('app/page.tsx')
     expect(importersOf('getChatMessages').map(i => i.file)).toContain('hooks/useChatPersistence.ts')
-    // a route-only caller is seen, and is not client code
-    expect(importersOf('getRegenerateTarget')).toEqual([{ file: 'app/api/chat/route.ts', client: false }])
+    // a route importer is seen, and is not client code
+    expect(importersOf('getChatWithContext')).toContainEqual({ file: 'app/api/chat/route.ts', client: false })
   })
 
   it('classifies client code by reachability from the browser entry points', () => {
@@ -350,12 +357,21 @@ describe('every server action has a browser caller (derived from the source)', (
     expect(CLIENT.has(`${SRC}/app/api/chat/route.ts`)).toBe(false)
     expect(CLIENT.has(`${SRC}/lib/documents/tool.ts`)).toBe(false)
     expect(CLIENT.has(ACTIONS_FILE)).toBe(false)
+    // The server-only row modules import @/db: none may reach the browser bundle.
+    for (const m of ['chatTurnDb', 'embeddingRows', 'memorySuggestionRows', 'documentRows', 'documentIngestDb', 'artifacts/artifactRows', 'image/imageRows']) {
+      expect(CLIENT.has(`${SRC}/lib/${m}.ts`), `${m} is reachable from client code`).toBe(false)
+    }
   })
 
-  it('has no export without a browser caller, except the allow-listed reads', () => {
+  it('has no export without a browser caller (the allow-list is empty)', () => {
     const unexplained = FLAGGED.filter(n => !(n in ALLOWED_READS))
     const detail = unexplained.map(n => `${n}: importers = ${JSON.stringify(importersOf(n).map(i => i.file))}`)
     expect(detail, 'a server action nothing in the browser calls: move it to a server-only module').toEqual([])
+  })
+
+  it('has no server-only module under src/lib that imports the actions module', () => {
+    const offenders = [...INFO].filter(([f, i]) => rel(f).startsWith('lib/') && i.actionNames.length > 0).map(([f]) => rel(f))
+    expect(offenders, 'a src/lib module reaching for a server action: move the function to a server-only module').toEqual([])
   })
 
   it('keeps the allow-list honest', () => {

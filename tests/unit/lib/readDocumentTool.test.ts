@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const downloadMock = vi.fn()
 const getDocMock = vi.fn()
 vi.mock('@/lib/storage', () => ({ downloadToBuffer: (...a: unknown[]) => downloadMock(...a) }))
-vi.mock('@/app/actions', () => ({ getDocumentById: (...a: unknown[]) => getDocMock(...a) }))
+vi.mock('@/lib/documentRows', () => ({ getDocumentById: (...a: unknown[]) => getDocMock(...a) }))
 
 import { createReadDocumentTool } from '@/lib/documents/tool'
 

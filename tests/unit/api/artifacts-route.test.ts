@@ -8,10 +8,8 @@ const mockRemoveObjects = vi.fn()
 
 async function importRoute() {
   vi.resetModules()
-  vi.doMock('@/app/actions', () => ({
-    getChatArtifacts: mockGetChatArtifacts, getArtifactById: mockGetArtifactById,
-  }))
   vi.doMock('@/lib/artifacts/artifactRows', () => ({
+    getChatArtifacts: mockGetChatArtifacts, getArtifactById: mockGetArtifactById,
     getArtifactVersionPaths: mockGetArtifactVersionPaths, deleteArtifact: mockDeleteArtifact,
   }))
   vi.doMock('@/lib/storage', () => ({ removeObjects: mockRemoveObjects }))

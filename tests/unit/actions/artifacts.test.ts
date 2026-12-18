@@ -27,9 +27,8 @@ vi.mock('@/lib/storage', () => ({
 import {
   createProject,
   createChat,
-  getChatArtifacts,
 } from '@/app/actions'
-import { createArtifact, addArtifactVersion, deleteArtifact, getArtifactVersionPaths } from '@/lib/artifacts/artifactRows'
+import { createArtifact, addArtifactVersion, deleteArtifact, getArtifactVersionPaths, getChatArtifacts } from '@/lib/artifacts/artifactRows'
 
 describe('artifact persistence actions', () => {
   beforeEach(async () => {

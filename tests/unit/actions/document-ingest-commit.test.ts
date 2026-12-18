@@ -6,7 +6,7 @@ import { projects, documents, documentChunks } from '@/db/schema'
 vi.mock('@/db', () => ({ get db() { return testDb } }))
 
 import * as actions from '@/app/actions'
-import { getDocumentById } from '@/app/actions'
+import { getDocumentById } from '@/lib/documentRows'
 import { claimDocumentForProcessing, commitDocumentIngest } from '@/lib/documentIngestDb'
 
 async function insertDoc(over: Partial<typeof documents.$inferInsert> = {}) {

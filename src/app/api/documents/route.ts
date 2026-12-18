@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getProjectDocuments, getDocumentById, getDocumentRevisions } from '@/app/actions'
+import { getProjectDocuments, getDocumentById, getDocumentRevisions } from '@/lib/documentRows'
 import { deleteDocument, reapStaleProcessing } from '@/lib/documentIngestDb'
 import { createSignedDownloadUrls, removeObjects, DOCUMENT_URL_TTL_SECONDS } from '@/lib/storage'
 import { apiError } from '@/lib/errors'

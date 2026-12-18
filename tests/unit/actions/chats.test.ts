@@ -13,7 +13,6 @@ import {
   createProject,
   createChat,
   createStandaloneChat,
-  getChats,
   getStandaloneChats,
   getAllProjectChats,
   archiveChat,
@@ -44,17 +43,6 @@ describe('chat actions', () => {
     const [chat] = await createStandaloneChat('Standalone')
     expect(chat.title).toBe('Standalone')
     expect(chat.projectId).toBeNull()
-  })
-
-  it('getChats filters by project and excludes archived', async () => {
-    const [project] = await createProject('P')
-    await createChat(project.id, 'Active')
-    const [chat2] = await createChat(project.id, 'Archived')
-    await archiveChat(chat2.id)
-
-    const chats = await getChats(project.id)
-    expect(chats).toHaveLength(1)
-    expect(chats[0].title).toBe('Active')
   })
 
   it('getStandaloneChats returns only non-archived chats without project', async () => {
@@ -198,7 +186,7 @@ describe('chat actions', () => {
     const [project] = await createProject('P')
     const [chat] = await createChat(project.id, 'To Delete')
     await deleteChat(chat.id)
-    const chats = await getChats(project.id)
+    const chats = await getAllProjectChats()
     expect(chats).toHaveLength(0)
   })
 })

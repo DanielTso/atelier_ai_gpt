@@ -1,5 +1,6 @@
 import { embedAndStore, ensureEmbeddingModel } from '@/lib/embeddings';
-import { getChatWithContext, getEmbeddingCount } from '@/app/actions';
+import { getChatWithContext } from '@/app/actions';
+import { getEmbeddingCount } from '@/lib/embeddingRows';
 import { apiError } from '@/lib/errors';
 import { embedRequestSchema } from '@/lib/validation';
 import { capEmbedText } from '@/lib/embedChunks';
