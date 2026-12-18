@@ -250,6 +250,23 @@ describe('Home — Escape in the composer (also noted)', () => {
     expect(confirm).not.toHaveBeenCalled()
     expect(textarea.value).toBe('にほんご')
   })
+
+  it('ignores an Escape that ends an IME composition in the project landing composer too', async () => {
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    action('getProjects').mockResolvedValue([PROJECT])
+    window.history.replaceState(null, '', '/?project=7')
+    render(<Home />)
+    expect(await screen.findByRole('heading', { name: 'Tower' })).toBeTruthy()
+    const textarea = await composer()
+    fireEvent.change(textarea, { target: { value: 'にほんご' } })
+    fireEvent.keyDown(textarea, { key: 'Escape', isComposing: true })
+    expect(confirm).not.toHaveBeenCalled()
+    expect(textarea.value).toBe('にほんご')
+    // The same composer's plain Escape still asks (this is the landing's handler).
+    fireEvent.keyDown(textarea, { key: 'Escape' })
+    expect(confirm).toHaveBeenCalledOnce()
+  })
 })
 
 describe('Home — opening chats from the artifact gallery', () => {

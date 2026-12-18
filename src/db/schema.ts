@@ -41,7 +41,7 @@ export const messages = pgTable('messages', {
   index('idx_messages_chat_id').on(table.chatId),
   index('idx_messages_created_at').on(table.createdAt),
   // Prior audit D4 (migration 0025): the roles saveMessage allows. Keep in sync
-  // with VALID_MESSAGE_ROLES in src/app/actions.ts.
+  // with VALID_MESSAGE_ROLES in src/lib/chatTurnDb.ts.
   check('messages_role_chk', sql`${table.role} in ('user', 'assistant', 'system')`),
 ]).enableRLS();
 
