@@ -5,7 +5,9 @@ import { projects, documents, documentChunks } from '@/db/schema'
 
 vi.mock('@/db', () => ({ get db() { return testDb } }))
 
-import { claimDocumentForProcessing, commitDocumentIngest, getDocumentById } from '@/app/actions'
+import * as actions from '@/app/actions'
+import { getDocumentById } from '@/app/actions'
+import { claimDocumentForProcessing, commitDocumentIngest } from '@/lib/documentIngestDb'
 
 async function insertDoc(over: Partial<typeof documents.$inferInsert> = {}) {
   const [p] = await testDb.insert(projects).values({ name: 'P' }).returning()
@@ -18,6 +20,18 @@ async function insertDoc(over: Partial<typeof documents.$inferInsert> = {}) {
 const chunkRows = (projectId: number, n: number) => Array.from({ length: n }, (_, i) => ({
   projectId, chunkIndex: i, content: `chunk ${i}`, embedding: new Array(768).fill(0.1), pageStart: null, pageEnd: null,
 }))
+
+// Every export of the 'use server' actions module is a network endpoint any
+// browser can call. The ingest writes live in src/lib/documentIngestDb.ts, which
+// only route handlers and server modules import.
+describe('the document-ingest writes are not server actions', () => {
+  it.each(['claimDocumentForProcessing', 'commitDocumentIngest', 'commitDocumentReplacement', 'updateDocumentStatus', 'createDocumentRevision'])(
+    '%s is not exported from @/app/actions',
+    (name) => {
+      expect(Object.keys(actions)).not.toContain(name)
+    },
+  )
+})
 
 // Audit D2: /process claims the document before doing any work, so a second
 // concurrent call (re-click, retry) is refused instead of ingesting twice. The

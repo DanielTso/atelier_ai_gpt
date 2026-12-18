@@ -3,7 +3,7 @@ import { asc, eq } from 'drizzle-orm'
 import { createTestDb, testDb } from '../../helpers/test-db'
 import { documents, documentChunks, documentRevisions, projects } from '@/db/schema'
 
-// The replace / ingest commit and its failure paths against the real actions on
+// The replace / ingest commit and its failure paths against the real DB functions on
 // PGlite (the C4 review): what status, revision rows and chunks a document is left
 // with after a successful replace, a commit that rolls back, a commit that lands
 // and then throws, and a process killed mid-way and reaped. Storage, extraction
@@ -18,8 +18,8 @@ const h = vi.hoisted(() => ({
   dims: 768,
 }))
 
-vi.mock('@/app/actions', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@/app/actions')>()
+vi.mock('@/lib/documentIngestDb', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/documentIngestDb')>()
   return {
     ...real,
     commitDocumentReplacement: (...args: unknown[]) => h.replacement

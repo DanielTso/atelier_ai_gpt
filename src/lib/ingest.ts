@@ -1,6 +1,6 @@
 // Shared post-extraction tail: chunk → embed → save chunks + status. Used by the
 // file upload pipeline (documents/process) and web ingestion (documents/web-ingest).
-import { commitDocumentIngest } from '@/app/actions'
+import { commitDocumentIngest } from '@/lib/documentIngestDb'
 import { chunkText } from '@/lib/chunking'
 import { embedContents } from '@/lib/embedChunks'
 import { buildPageMap, pageRangeFor } from '@/lib/pageMap'

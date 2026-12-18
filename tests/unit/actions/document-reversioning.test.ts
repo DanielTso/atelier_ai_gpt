@@ -8,6 +8,7 @@ describe('document re-versioning actions', () => {
 
   it('snapshots the old revision, clears old chunks, and bumps the revision in place', async () => {
     const a = await import('@/app/actions')
+    const ingestDb = await import('@/lib/documentIngestDb')
     const [p] = await a.createProject('Drover')
 
     // Rev 1: a "ready" document with chunks.
@@ -17,7 +18,7 @@ describe('document re-versioning actions', () => {
       { documentId: doc.id, projectId: p.id, chunkIndex: 0, content: 'rev A chunk 0' },
       { documentId: doc.id, projectId: p.id, chunkIndex: 1, content: 'rev A chunk 1' },
     ])
-    await a.updateDocumentStatus(doc.id, 'ready', { chunkCount: 2, charCount: 50, extractionMethod: 'text' })
+    await ingestDb.updateDocumentStatus(doc.id, 'ready', { chunkCount: 2, charCount: 50, extractionMethod: 'text' })
 
     const before = await a.getDocumentById(doc.id)
     expect(before!.revision).toBe(1)
@@ -25,7 +26,7 @@ describe('document re-versioning actions', () => {
     // Replace → Rev 2. Live flow: one transactional commit snapshots the old
     // revision, swaps chunks + metadata + revision in place (C4 review: the
     // snapshot is no longer a separate call before the commit).
-    await a.commitDocumentReplacement(doc.id, p.id,
+    await ingestDb.commitDocumentReplacement(doc.id, p.id,
       [{ chunkIndex: 0, content: 'rev B chunk 0', embedding: null }],
       {
         filename: 'grading-revB.pdf', mimeType: 'application/pdf', fileSize: 1200,

@@ -20,9 +20,9 @@ async function importRoute() {
     createUploadingDocument: mockCreateUploading,
     updateDocumentStoragePath: mockSetPath,
     getDocumentById: mockGetDocumentById,
-    updateDocumentStatus: mockUpdateDocumentStatus,
     deleteDocument: mockDeleteDocument,
   }))
+  vi.doMock('@/lib/documentIngestDb', () => ({ updateDocumentStatus: mockUpdateDocumentStatus }))
   const { POST } = await import('@/app/api/documents/upload-url/route')
   return POST
 }

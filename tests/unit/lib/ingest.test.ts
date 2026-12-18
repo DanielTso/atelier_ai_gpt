@@ -11,7 +11,7 @@ const vec = () => new Array(768).fill(0.1)
 
 async function load() {
   vi.resetModules()
-  vi.doMock('@/app/actions', () => ({
+  vi.doMock('@/lib/documentIngestDb', () => ({
     commitDocumentIngest: mockCommitDocumentIngest,
   }))
   vi.doMock('@/lib/embeddings', () => ({ generateEmbedding: vi.fn() }))
@@ -135,7 +135,7 @@ describe('ingestText page stamping (PGlite)', () => {
     vi.resetModules()
     // The mock-based describe above registers doMocks for these — undo them so the
     // real chunker/actions/embed pipeline runs against the in-process Postgres.
-    vi.doUnmock('@/app/actions')
+    vi.doUnmock('@/lib/documentIngestDb')
     vi.doUnmock('@/lib/chunking')
     vi.doUnmock('@/lib/embedChunks')
     vi.doMock('@/db', () => ({ get db() { return testDb } }))

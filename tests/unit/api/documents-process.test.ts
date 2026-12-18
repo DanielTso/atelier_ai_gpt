@@ -13,8 +13,9 @@ const m = {
 
 async function importRoute() {
   vi.resetModules()
-  vi.doMock('@/app/actions', () => ({
-    getDocumentById: m.getDocumentById, updateDocumentStatus: m.updateDocumentStatus,
+  vi.doMock('@/app/actions', () => ({ getDocumentById: m.getDocumentById }))
+  vi.doMock('@/lib/documentIngestDb', () => ({
+    updateDocumentStatus: m.updateDocumentStatus,
     claimDocumentForProcessing: m.claimDocumentForProcessing, commitDocumentIngest: m.commitDocumentIngest,
     createDocumentRevision: m.createDocumentRevision, commitDocumentReplacement: m.commitDocumentReplacement,
   }))
