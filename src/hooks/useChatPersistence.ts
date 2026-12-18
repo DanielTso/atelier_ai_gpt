@@ -14,6 +14,7 @@ import { isDbMessageId, readTurnMetadata, type TurnMetadata } from '@/lib/chatTu
 import { SUMMARIZATION_THRESHOLD, SUMMARIZE_EVERY, SUMMARIZE_RETRY_AFTER } from '@/hooks/useSummarization'
 import type { AttachedImage } from '@/lib/fileAttachments'
 import { replaceFilePartUrls } from '@/lib/chatRequestSize'
+import { rememberAttachmentUrls } from '@/hooks/useAttachmentUrlRefresh'
 import { EMBED_CONTENT_MAX_CHARS } from '@/lib/validation'
 import type { ArtifactSummary } from '@/types'
 
@@ -165,6 +166,8 @@ export function useChatPersistence(opts: UseChatPersistenceOpts) {
           saved.forEach((row, i) => {
             if (row?.url && pendingImages[i]) urls.set(pendingImages[i].dataUrl, row.url)
           })
+          // The signed URLs expire after 24 h; a long-open tab re-signs them.
+          rememberAttachmentUrls(chatId, saved.map(row => ({ id: row.id, url: row.url, expiresAt: row.urlExpiresAt })))
         }
         if (urls.size > 0) updateChatMessages(chatId, prev => replaceFilePartUrls(prev, urls))
       }, err => {

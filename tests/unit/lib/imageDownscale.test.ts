@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { downscaleImage, DOWNSCALE_THRESHOLD_BYTES, MAX_IMAGE_EDGE } from '@/lib/imageDownscale'
+import { downscaleImage, DOWNSCALE_THRESHOLD_BYTES, MAX_IMAGE_EDGE, MAX_SOURCE_EDGE } from '@/lib/imageDownscale'
 
 // jsdom has neither createImageBitmap nor a canvas encoder: both are faked so the
 // downscaler's own logic (threshold, scale, format fallback, keep-if-not-smaller)
@@ -54,10 +54,12 @@ afterEach(() => {
 })
 
 describe('downscaleImage', () => {
-  it('returns a file at or under the 1 MB threshold untouched, without decoding it', async () => {
+  it('returns a file at or under the 1 MB threshold untouched when its long edge is within 8000 px', async () => {
+    bitmap = { width: MAX_SOURCE_EDGE, height: 3000, close: vi.fn() }
     const file = big('image/png', DOWNSCALE_THRESHOLD_BYTES)
     expect(await downscaleImage(file)).toBe(file)
-    expect(createImageBitmap).not.toHaveBeenCalled()
+    expect(canvases).toHaveLength(0)
+    expect(bitmap.close).toHaveBeenCalled()
   })
 
   it('re-encodes a larger image to WebP with its long edge capped at 2048 px', async () => {
@@ -99,6 +101,31 @@ describe('downscaleImage', () => {
     const gif = big('image/gif', 3 * DOWNSCALE_THRESHOLD_BYTES, 'loop.gif')
     expect(await downscaleImage(gif)).toBe(gif)
     expect(createImageBitmap).not.toHaveBeenCalled()
+  })
+
+  // Anthropic refuses an image over 8000 px on a side, whatever its file size.
+  it('downscales a file under 1 MB whose long edge is over 8000 px', async () => {
+    bitmap = { width: 9000, height: 300, close: vi.fn() }
+    const out = await downscaleImage(big('image/png', 200_000, 'banner.png'))
+    expect([canvases[0].width, canvases[0].height]).toEqual([MAX_IMAGE_EDGE, 68]) // 300 × 2048/9000
+    expect(out.type).toBe('image/webp')
+    expect(out.name).toBe('banner.webp')
+    expect(bitmap.close).toHaveBeenCalled()
+  })
+
+  it('returns the re-encoded copy of an over-8000 px image even when it is not smaller', async () => {
+    bitmap = { width: 300, height: 8001, close: vi.fn() }
+    const file = big('image/png', 1000, 'tall.png')
+    encoded = { 'image/webp': new Blob([new Uint8Array(5000)], { type: 'image/webp' }) }
+    const out = await downscaleImage(file)
+    expect(out).not.toBe(file)
+    expect(canvases[0].height).toBe(MAX_IMAGE_EDGE)
+  })
+
+  it('keeps a file under 1 MB that cannot be decoded, as before', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => { throw new Error('decode failed') }))
+    const file = big('image/png', 1000)
+    expect(await downscaleImage(file)).toBe(file)
   })
 
   it('throws when the browser cannot decode the image', async () => {

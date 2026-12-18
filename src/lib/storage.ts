@@ -53,6 +53,8 @@ export async function downloadToBuffer(path: string): Promise<Buffer> {
 // generous TTL — a short one expires before the user clicks (Supabase returns an
 // "exp claim" InvalidJWT error). Matches the chat-attachment TTL.
 export const ARTIFACT_URL_TTL_SECONDS = 24 * 60 * 60 // 24h
+// (The chat-attachment TTL, also 24 h, is ATTACHMENT_URL_TTL_SECONDS in
+// src/lib/signedUrls.ts, next to the refresh that re-signs them.)
 
 // Document originals/thumbnails are listed in the grid and clicked minutes later (and
 // a PDF preview iframe can re-request byte ranges), so the 300s default expires too

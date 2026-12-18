@@ -4,7 +4,7 @@ import { db } from '@/db'
 import { projects, chats, messages, settings, messageEmbeddings, personaUsage, documents, documentChunks, documentRevisions, messageAttachments, artifacts, artifactVersions, memorySuggestions, generatedImages, usageEvents } from '@/db/schema'
 import { eq, desc, isNull, isNotNull, and, or, lte, gt, gte, asc, count, inArray, notInArray, like, sql } from 'drizzle-orm'
 import type { AnyColumn } from 'drizzle-orm'
-import { isStorageConfigured, uploadBuffer, createSignedDownloadUrls, removeObjects, signedArtifactUrl, signedArtifactUrls } from '@/lib/storage'
+import { isStorageConfigured, uploadBuffer, createSignedDownloadUrls, removeObjects, signedArtifactUrl, signedArtifactUrls, DOCUMENT_URL_TTL_SECONDS } from '@/lib/storage'
 import { blankArtifactTemplate } from '@/lib/artifacts/templates'
 import { artifactLanguage } from '@/lib/artifacts/code'
 import { renderArtifact } from '@/lib/artifacts/render'
@@ -16,6 +16,7 @@ import { sweepPrefix, sweepTree } from '@/lib/attachmentSweep'
 import { mapWithConcurrency } from '@/lib/concurrency'
 import { pendingAttachmentPrefix } from '@/lib/attachmentPaths'
 import { chatProjectIdAtWrite } from '@/lib/chatProject'
+import { ATTACHMENT_URL_TTL_SECONDS, SIGNED_URL_REFRESH_MAX_IDS, type RefreshedSignedUrl, type SignedUrlRefreshRequest } from '@/lib/signedUrls'
 
 function sanitizeAttachmentName(name: string): string {
   return name.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^\.+$/, '_')
@@ -26,8 +27,8 @@ function sanitizeAttachmentName(name: string): string {
 // an oversized data URL can't balloon server memory.
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024 // 20MB
 // Signed URLs for chat images live in the open page for a session; a short TTL would
-// break already-rendered <img> tags. Use a generous window (private bucket, single user).
-const ATTACHMENT_URL_TTL_SECONDS = 24 * 60 * 60 // 24h
+// break already-rendered <img> tags, so they are signed for ATTACHMENT_URL_TTL_SECONDS
+// (24 h, src/lib/signedUrls.ts) and a tab open longer re-signs them (refreshSignedUrls).
 
 function dataUrlToBuffer(dataUrl: string): Buffer {
   const comma = dataUrl.indexOf(',')
@@ -1043,6 +1044,7 @@ export async function saveMessageAttachments(
     // turns then stop re-sending the image bytes in the /api/chat body (U4).
     // Best-effort: the attachments ARE saved, so a signing failure just leaves
     // `url` null (the client keeps the data URL).
+    const urlExpiresAt = attachmentUrlExpiry()
     const urlMap = await createSignedDownloadUrls(uploaded, ATTACHMENT_URL_TTL_SECONDS).catch(() => new Map<string, string>())
     // One output row per input, in input order: the client pairs them by index, so
     // a dropped row would shift every later URL onto the wrong image. The insert
@@ -1052,12 +1054,13 @@ export async function saveMessageAttachments(
     return rows.map(r => {
       const row = byPath.get(r.storagePath ?? null)
       if (!row) throw new Error(`Saved attachment row missing for ${r.storagePath}`)
-      return { ...row, url: (r.storagePath && urlMap.get(r.storagePath)) || null }
+      const url = (r.storagePath && urlMap.get(r.storagePath)) || null
+      return { ...row, url, urlExpiresAt: url ? urlExpiresAt : null }
     })
   }
   const rows = attachments.map(a => ({ messageId, chatId, filename: a.filename, mediaType: a.mediaType, dataUrl: a.dataUrl, fileSize: a.fileSize }))
   const saved = await db.insert(messageAttachments).values(rows).returning()
-  return saved.map(row => ({ ...row, url: null as string | null }))
+  return saved.map(row => ({ ...row, url: null as string | null, urlExpiresAt: null as number | null }))
 }
 
 // Images from the generate_image tool are linked to their reply by /api/chat
@@ -1067,13 +1070,76 @@ export async function saveMessageAttachments(
 export async function getChatAttachments(chatId: number) {
   const rows = await db.select().from(messageAttachments).where(eq(messageAttachments.chatId, chatId))
   const storagePaths = rows.map(r => r.storagePath).filter((p): p is string => Boolean(p))
+  const expiresAt = attachmentUrlExpiry()
   const urlMap = await createSignedDownloadUrls(storagePaths, ATTACHMENT_URL_TTL_SECONDS)
   return rows.map(r => ({
+    id: r.id,
     messageId: r.messageId,
     mediaType: r.mediaType,
     filename: r.filename,
     url: r.storagePath ? (urlMap.get(r.storagePath) ?? '') : (r.dataUrl ?? ''),
+    // When a signed URL stops working (null for a data URL, which never does).
+    expiresAt: r.storagePath ? expiresAt : null,
   }))
+}
+
+// Read before signing, so it is never later than the URL's real expiry.
+function attachmentUrlExpiry() {
+  return Date.now() + ATTACHMENT_URL_TTL_SECONDS * 1000
+}
+
+const isPositiveInt = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n > 0
+
+/**
+ * Fresh signed URLs for rows a long-open tab already shows (src/lib/signedUrls.ts).
+ * Each row is looked up by id AND owner — an attachment must belong to `chatId`,
+ * a document to `projectId` — and only that row's own Storage path is signed,
+ * with the lifetime it was first signed for. Rows that do not match, have no
+ * Storage object (a data-URL attachment) or fail to sign are left out. A
+ * malformed request, more than SIGNED_URL_REFRESH_MAX_IDS ids, or no Storage
+ * returns [] without a Storage call.
+ */
+export async function refreshSignedUrls(request: SignedUrlRefreshRequest): Promise<RefreshedSignedUrl[]> {
+  const ids = Array.isArray(request?.ids) ? [...new Set(request.ids)] : []
+  if (ids.length === 0 || ids.length > SIGNED_URL_REFRESH_MAX_IDS || !ids.every(isPositiveInt)) return []
+  if (!isStorageConfigured()) return []
+
+  if (request.kind === 'attachment') {
+    if (!isPositiveInt(request.chatId)) return []
+    const rows = await db.select({ id: messageAttachments.id, storagePath: messageAttachments.storagePath })
+      .from(messageAttachments)
+      .where(and(
+        eq(messageAttachments.chatId, request.chatId),
+        inArray(messageAttachments.id, ids),
+        isNotNull(messageAttachments.storagePath),
+      ))
+    if (rows.length === 0) return []
+    const expiresAt = attachmentUrlExpiry()
+    const urls = await createSignedDownloadUrls(rows.map(r => r.storagePath!), ATTACHMENT_URL_TTL_SECONDS)
+    return rows.flatMap(r => {
+      const url = urls.get(r.storagePath!)
+      return url ? [{ id: r.id, url, expiresAt }] : []
+    })
+  }
+
+  if (request.kind === 'document') {
+    if (!isPositiveInt(request.projectId)) return []
+    const rows = await db.select({ id: documents.id, storagePath: documents.storagePath, thumbnailPath: documents.thumbnailPath })
+      .from(documents)
+      .where(and(eq(documents.projectId, request.projectId), inArray(documents.id, ids)))
+    if (rows.length === 0) return []
+    const expiresAt = Date.now() + DOCUMENT_URL_TTL_SECONDS * 1000
+    const paths = rows.flatMap(r => [r.storagePath, r.thumbnailPath]).filter((p): p is string => Boolean(p))
+    const urls = await createSignedDownloadUrls(paths, DOCUMENT_URL_TTL_SECONDS)
+    return rows.map(r => ({
+      id: r.id,
+      url: r.storagePath ? (urls.get(r.storagePath) ?? null) : null,
+      thumbnailUrl: r.thumbnailPath ? (urls.get(r.thumbnailPath) ?? null) : null,
+      expiresAt,
+    }))
+  }
+
+  return []
 }
 
 export async function getApiKeyStatus(): Promise<{ gemini: boolean; anthropic: boolean; tavily: boolean }> {

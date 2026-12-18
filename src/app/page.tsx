@@ -52,6 +52,7 @@ import { useDialogs } from "@/hooks/useDialogs"
 import { useChatPersistence, type FinishedTurn, type StartedTurn } from "@/hooks/useChatPersistence"
 import { useChatSessions, type TurnFinish, type TurnStart } from "@/hooks/useChatSessions"
 import { useUrlNavSync } from "@/hooks/useUrlNavSync"
+import { useAttachmentUrlRefresh, rememberAttachmentUrls } from "@/hooks/useAttachmentUrlRefresh"
 import { findChatById, isStaleChatId, moveChatInLists, moveRestoredChat, removeProjectChats, type LoadedFlags } from "@/lib/chatLookup"
 
 // Types matching DB schema roughly
@@ -402,6 +403,10 @@ export default function Home() {
   // Keep the ref current every render so a turn always calls the latest handlers.
   turnHandlersRef.current = turnHandlers
 
+  // Re-sign the open chat's attachment URLs before they expire, or when one
+  // fails to load (a tab left open past their 24 h lifetime).
+  const handleAttachmentImageError = useAttachmentUrlRefresh({ chatId: activeChatId, messages, isChatBusy, updateChatMessages })
+
   const isLoading = status === 'streaming' || status === 'submitted'
 
   // Extract user message texts for smart defaults
@@ -585,6 +590,10 @@ export default function Home() {
       // Apply artifacts result (best-effort — null means the fetch failed or returned non-ok;
       // on success always set to the list or [] so a chat with no artifacts clears stale cards)
       if (artifactsData !== null) setArtifacts(artifactsData.artifacts ?? [])
+
+      // Signed attachment URLs expire; remember which row each was signed for so a
+      // long-open tab can re-sign it (useAttachmentUrlRefresh).
+      rememberAttachmentUrls(cid, attachments)
 
       // Group attachments by messageId
       const attachmentsByMessageId = new Map<number, typeof attachments>()
@@ -1663,6 +1672,7 @@ export default function Home() {
                 documentsById={documentsById}
                 onOpenCitation={handleOpenCitation}
                 isGroundedTurn={isGroundedTurn}
+                onImageError={handleAttachmentImageError}
               />
             </div>
 

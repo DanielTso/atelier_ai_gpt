@@ -59,6 +59,8 @@ interface MessagesListProps {
    *  when such a reply cites nothing — historical/reloaded messages never
    *  qualify (session-gated, review F3). */
   isGroundedTurn?: (messageId: string) => boolean
+  /** An attached image failed to load (its signed URL may have expired). */
+  onImageError?: (url: string) => void
 }
 
 // True when the text carries at least one PARSEABLE cite marker. Tests the same
@@ -275,7 +277,7 @@ const messageVariants = {
 // active row re-parses; prior messages (stable `m` reference, isStreaming=false)
 // skip re-render entirely instead of re-parsing on every token.
 const MessageBody = memo(function MessageBody({
-  m, isStreaming, onImageClick, onOpenArtifact, documentsById, onOpenCitation,
+  m, isStreaming, onImageClick, onOpenArtifact, documentsById, onOpenCitation, onImageError,
 }: {
   m: ChatMessage
   isStreaming: boolean
@@ -283,6 +285,7 @@ const MessageBody = memo(function MessageBody({
   onOpenArtifact?: (id: number) => void
   documentsById: DocumentsById
   onOpenCitation: OnOpenCitation
+  onImageError?: (url: string) => void
 }) {
   const images = getMessageImages(m)
   const isGenerated = m.role === 'assistant'
@@ -329,6 +332,7 @@ const MessageBody = memo(function MessageBody({
                 src={img.url}
                 alt={isGenerated ? "Generated image" : "Attached image"}
                 className={cn("object-contain", isGenerated ? "max-w-lg max-h-128" : "max-w-75 max-h-75")}
+                onError={onImageError ? () => onImageError(img.url) : undefined}
               />
             </button>
           ))}
@@ -367,6 +371,7 @@ export const MessagesList = memo(function MessagesList({
   documentsById = EMPTY_DOCUMENTS_BY_ID,
   onOpenCitation = NOOP_ON_OPEN_CITATION,
   isGroundedTurn = NEVER_GROUNDED,
+  onImageError,
 }: MessagesListProps) {
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
   const onImageClick = useCallback((url: string) => setLightboxUrl(url), [])
@@ -485,7 +490,7 @@ export const MessagesList = memo(function MessagesList({
                 "flex flex-col gap-1 max-w-[80%] min-w-0",
                 m.role === 'user' ? "items-end" : "items-start"
               )}>
-                <MessageBody m={m} isStreaming={isStreamingMessage} onImageClick={onImageClick} onOpenArtifact={onOpenArtifact} documentsById={documentsById} onOpenCitation={onOpenCitation} />
+                <MessageBody m={m} isStreaming={isStreamingMessage} onImageClick={onImageClick} onOpenArtifact={onOpenArtifact} documentsById={documentsById} onOpenCitation={onOpenCitation} onImageError={onImageError} />
 
                 {showGroundedFloor && (
                   <p className="px-1 text-xs text-muted-foreground/70">Answered from project documents</p>
