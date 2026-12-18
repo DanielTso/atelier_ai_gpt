@@ -17,14 +17,19 @@ const STRUCTURAL = /["[\]<>`]/g
 // C0/C1 controls (incl. \n, \r, \t) — replaced with a space so words stay apart.
 const CONTROL = /\p{Cc}/gu
 // Invisible format characters (bidi overrides, zero-width joiners/spaces) —
-// removed outright so they cannot disguise the label's text.
-const FORMAT = /\p{Cf}/gu
+// removed outright so they cannot disguise the label's text. That is category Cf
+// plus the Unicode property Default_Ignorable_Code_Point (variation selectors, the
+// combining grapheme joiner, Hangul fillers, …). Combining marks (\p{M}) stay: a
+// label is a file name or page title in any language, and stripping marks would
+// corrupt Thai, Indic and decomposed-accent names.
+const FORMAT = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu
 
 /**
  * Make an untrusted label safe to place inside a quoted span of a prompt: strips
- * `"`, `[`, `]`, `<`, `>`, backticks and every control/format character, collapses
- * whitespace, and truncates to `max` code points. May return '' — callers that need
- * a non-empty label supply their own fallback.
+ * `"`, `[`, `]`, `<`, `>`, backticks and every control, format and default-ignorable
+ * character (but not combining marks), collapses whitespace, and truncates to `max`
+ * code points. May return '' — callers that need a non-empty label supply their own
+ * fallback.
  */
 export function promptSafeLabel(s: string, max = 120): string {
   const cleaned = s
@@ -41,14 +46,23 @@ export function promptSafeLabel(s: string, max = 120): string {
 // the Tailwind scanner, and a literal bracketed citation marker in it would become
 // an arbitrary-property CSS candidate (see globals.css).
 //
-// Whitespace or invisible format characters (zero-width space/joiner, BOM, bidi).
-const GAP = '[\\s\\p{Cf}]*'
+// One character class for "renders as nothing or rides on the previous letter":
+// category Cf (zero-width space/joiner, BOM, bidi controls), the Unicode property
+// Default_Ignorable_Code_Point (variation selectors, the combining grapheme joiner,
+// Hangul fillers, …) and combining marks (\p{M}). Matching a few more spans than
+// strictly needed is harmless: a match only turns one opening bracket into "(".
+// None of these can match a keyword letter, a digit, a colon or an opener, so the
+// gap and the letters never match the same character two ways.
+const INVISIBLE = '\\p{Cf}\\p{Default_Ignorable_Code_Point}\\p{M}'
+// Whitespace or an invisible character.
+const GAP_CHAR = `[\\s${INVISIBLE}]`
+const GAP = GAP_CHAR + '*'
 // ASCII, full-width, small and vertical colons.
 const COLON = GAP + '(?::|\\uFF1A|\\uFE55|\\uFE13)' + GAP
-const letters = (w: string) => Array.from(w).join('\\p{Cf}*')
+const letters = (w: string) => Array.from(w).join(`[${INVISIBLE}]*`)
 /** A keyword, tolerating invisible characters between its letters and any
- *  whitespace between its words. Matched case-insensitively. */
-const keyword = (phrase: string) => phrase.split(' ').map(letters).join('[\\s\\p{Cf}]+')
+ *  whitespace or invisible characters between its words. Matched case-insensitively. */
+const keyword = (phrase: string) => phrase.split(' ').map(letters).join(GAP_CHAR + '+')
 // Any opening punctuation a model could read as the app's bracket (ASCII and
 // full-width brackets, CJK lenticular / tortoise-shell, mathematical white
 // brackets, low quotes, and "(" itself, for which the replacement is a no-op) —
@@ -63,8 +77,8 @@ const CITE_BODY = keyword('cite') + COLON + '\\d'
 const STRUCTURE_BODIES = [
   // The retrieval source header (src/lib/retrieval.ts): "Source: doc <id> …", also
   // "document 12", "doc-12", "doc #12", "doc id=12", "doc no. 12".
-  keyword('source') + COLON + keyword('doc') + `(?:\\p{Cf}*${letters('ument')})?` +
-    '(?:[\\s\\p{Cf}]|#|=|:|\\uFF1A|\\.|-|no|id)*\\d',
+  keyword('source') + COLON + keyword('doc') + `(?:[${INVISIBLE}]*${letters('ument')})?` +
+    `(?:${GAP_CHAR}|#|=|:|\\uFF1A|\\.|-|no|id)*\\d`,
   // The read_document manifest header in the system prompt.
   keyword('project documents') + GAP + CLOSERS,
   // The section openers of the context prefix in /api/chat.
@@ -83,8 +97,10 @@ const FORGED_STRUCTURE = markerRe(STRUCTURE_BODIES)
  * Defuse every span of untrusted text shaped like one of the app's own prompt
  * markers — the retrieval source header, the [Project documents] manifest header,
  * the context-prefix section openers and (unless `keepCitations`) the citation
- * marker — by replacing its opening bracket with "(". Case, spacing, invisible
- * characters, look-alike brackets and colons are tolerated, anywhere in a line.
+ * marker — by replacing its opening bracket with "(". Case, whitespace, invisible
+ * characters (category Cf, Default_Ignorable_Code_Point and combining marks:
+ * between a marker's letters and words, after the bracket and around the colon),
+ * look-alike brackets and colons are tolerated, anywhere in a line.
  * The result stays readable as "this was in the text" and is matched by no marker
  * parser in the codebase. It also keeps the text's length, so nothing sized from
  * the text shifts. Page anchors, vision-run headers and ordinary bracketed prose
