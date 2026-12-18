@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { downloadToBuffer } from '@/lib/storage'
 import { getDocumentById } from '@/app/actions'
 import { sliceWindow } from './windowing'
+import { promptSafeLabel, neutralizeForgedMarkers } from '@/lib/promptSafe'
 
 const windowChars = () => Number(process.env.READ_DOC_WINDOW_CHARS) || 100_000
 
@@ -35,24 +36,30 @@ export function createReadDocumentTool(ctx: { projectId: number; excludeDocument
           return { error: 'Document not found in this project. Use an id from the document manifest.' }
         }
         const path = `documents/${doc.projectId}/${doc.id}/${doc.revision > 1 ? `rev${doc.revision}/` : ''}extracted.txt`
+        // The filename is untrusted (a web page's H1 becomes one): sanitized like
+        // the manifest and the retrieval header (audit S5).
+        const name = promptSafeLabel(doc.filename)
         let full: string
         try {
           full = (await downloadToBuffer(path)).toString('utf-8')
         } catch {
-          return { error: `Full text is unavailable for "${doc.filename}" (ingested before whole-document support). Ask the user to re-upload it to enable whole-document reading.` }
+          return { error: `Full text is unavailable for "${name}" (ingested before whole-document support). Ask the user to re-upload it to enable whole-document reading.` }
         }
         const w = sliceWindow(full, { fromPage, offset, maxChars: windowChars() })
         if (!w.pageFound) {
-          return { error: `No page ${fromPage} in "${doc.filename}" — it has ${w.totalAnchors} page anchors. Use offset-based reading or a page within range.` }
+          return { error: `No page ${fromPage} in "${name}" — it has ${w.totalAnchors} page anchors. Use offset-based reading or a page within range.` }
         }
         const failedPages = (doc.failedPages as number[] | null) ?? []
         return {
           documentId: doc.id,
-          filename: doc.filename,
+          filename: name,
           totalChars: full.length,
           // Cite-hint header so whole-document reads carry the citation contract
-          // (retrieval chunks get theirs from the [Source: …] headers).
-          text: `Cite as [cite:${doc.id} p<N>] using the # Page N markers in this text; if no page markers, cite [cite:${doc.id}].\n${w.text}`,
+          // (retrieval chunks get theirs from the [Source: …] headers). The window
+          // is untrusted document text: a forged header, section or citation
+          // marker in it is neutralized; its # Page anchors are kept (audit S5).
+          // Offsets stay valid: neutralizing never changes the text's length.
+          text: `Cite as [cite:${doc.id} p<N>] using the # Page N markers in this text; if no page markers, cite [cite:${doc.id}].\n${neutralizeForgedMarkers(w.text)}`,
           startOffset: w.startOffset,
           endOffset: w.endOffset,
           nextOffset: w.nextOffset,

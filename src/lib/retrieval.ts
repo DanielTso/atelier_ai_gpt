@@ -7,7 +7,7 @@ import { getRagConfig } from './ragConfig'
 import { extractText } from './messageParts'
 import { findChunksByKeyword } from './keywordSearch'
 import { rrfFuse } from './rrf'
-import { promptSafeLabel } from './promptSafe'
+import { promptSafeLabel, neutralizeForgedMarkers } from './promptSafe'
 import { withStageTimeout } from './stageTimeout'
 
 // Shared shape for both retrieval legs (vector + keyword) so they can be RRF-fused
@@ -170,12 +170,14 @@ export async function retrieveContext(
         // Self-describing source header so the model can cite exactly what it used:
         // [Source: doc <id> "<filename>" p.<start>[–<end>] §c<chunkId>]. The §c anchor
         // is always present; pages appear only when the chunk was page-stamped. The
-        // filename is untrusted, so it is sanitized before interpolation.
+        // filename and the chunk body are untrusted: the filename is sanitized, and
+        // anything in the body shaped like this header (or another app marker) is
+        // neutralized, so each chunk has exactly one real header (audit S5).
         return docFinal.length > 0
           ? docFinal.map(c => {
               const pages = c.pageStart != null
                 ? ` p.${c.pageStart}${c.pageEnd != null && c.pageEnd !== c.pageStart ? `–${c.pageEnd}` : ''}` : ''
-              return `[Source: doc ${c.documentId} "${promptSafeLabel(c.filename)}"${pages} §c${c.chunkId}]\n${c.content}`
+              return `[Source: doc ${c.documentId} "${promptSafeLabel(c.filename)}"${pages} §c${c.chunkId}]\n${neutralizeForgedMarkers(c.content)}`
             }).join('\n---\n')
           : null
       } catch (e) {
