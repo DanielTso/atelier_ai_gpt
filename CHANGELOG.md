@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] — Follow-ups to v4.59.0
+
+Closes the three follow-ups that v4.59.0 recorded and did not fix, and brings the `chat-turn-persistence` formal check in line with the code. Six code, test and skill commits after v4.59.0 (`8040238..7d2b967`), plus this docs commit; committed locally and not yet released. No migration, no route response changed.
+
+### Changed
+
+- No server action without a browser caller (`0f2e448`). Eleven route-only reads moved out of `src/app/actions.ts`, body unchanged, into server-only modules, so a browser can no longer call them (an export of a `'use server'` file is a network endpoint, and three of these returned raw Storage paths): `getDocumentById`, `getProjectDocuments` and `getDocumentRevisions` to the new `src/lib/documentRows.ts` (document reads; the writes stay in `src/lib/documentIngestDb.ts`); `getArtifactById` and `getChatArtifacts` (with its `toArtifactSummary` mapper) to `src/lib/artifacts/artifactRows.ts`; `getRegenerateTarget`, `getMessagesForSummarization` and `getProjectContext` to `src/lib/chatTurnDb.ts`; `getEmbeddingCount` to `src/lib/embeddingRows.ts`; `countPendingSuggestions` and `getRecentlyDismissed` to `src/lib/memorySuggestionRows.ts`. The artifact, chat, documents (and `process`, `upload-url`, `web-ingest`), embed, memory suggest and summarize routes and `src/lib/documents/tool.ts` import them from there. The allow-list of 13 reads in `tests/unit/actions/route-only-writes.test.ts` is now empty (the mechanism and its stale-entry test stay, so a future read can be argued in), and the guard also fails when a `src/lib` module imports the actions module or when client code can reach a row module.
+- The attachment-block readers share one scanner (`d10c399`). `scanFileBlocks` in `src/lib/fileAttachments.ts` replaces the two block regexes (the display strip's `FILE_BLOCK` and the neutralizer's `FILE_BLOCK_OR_CUT`), and `stripFilePrefix` and `neutralizeFileBlocks` both use it, so they cannot disagree about where a block is. The output is unchanged (checked against the v4.59.0 regexes on 1500 seeded random messages); the header name is still bounded at 1024 characters.
+- The `chat-turn-persistence` formal check follows the code (`a5f9593`). The skill's code references, its description of the generated-image path (the server links the images, through `ownedRow()`) and its sync commit are updated, and both broken patches are regenerated. The skill says plainly that image linking (`src/lib/image/turnImages.ts`) is not covered. The verdict was drift, not a code bug: the model's actions are unchanged, all 10 TLC configurations and the replay give their expected results.
+
+### Fixed
+
+- `useLocalStorage` persists a value only after a real `set` (`6cd2f0b`, `7d2b967`; audit F4). A ref raised by the setter and consumed by the write effect only when it writes replaces the comparison that happened to hold. Before, mounting over a stored value wrote the initial value and then the stored value (two `setItem` calls, two broadcasts), and a second tab could adopt the initial value for a frame. Now a value adopted on mount, on a key change, or from a `storage` or in-tab `local-storage` event is never written back and never re-broadcast. The last-seen-raw ref (echo-loop guard) and the key ref stay.
+- The display strip and the neutralizer are linear on a message with many `FILECONTENT` headers and no closing marker (`d10c399`). The strip's block regex searched to the end of the message once per header, so 200 KB of such headers took about 9 s; it now takes under 200 ms (a test asserts that for both functions).
+- `tests/hooks/DocumentPreviewDialog.test.tsx` no longer flakes: the chunk-target test waits for the scroll effect, and the unmatched-chunk test flushes effects before asserting no scroll (`91a2f9c`; the CI run on `8040238` failed in it). Test only, no component change.
+
+### Removed
+
+- The server actions `getChats` and `getSettings` and their tests (`0f2e448`). No production code called either (a search of `src/`, dynamic imports included). `getSetting` and `SENSITIVE_KEYS` are unchanged.
+
 ## [4.59.0] - 2026-12-18 — Audit remediation Phase E: back-end lows, accessibility, untrusted prompt text
 
 Audit remediation, Phase E (plan: `docs/plans/2026-11-12-audit-remediation.md`). It ran unattended as seven reviewed dispatches (E1a, E1b, E1c, E2a, E2b, E3, E4), then one fix wave after the phase review. The release is 43 commits after v4.58.1 (`1f8db87..8b17b62`): 37 for Phase E (`1f8db87..3f49ce7`), then six from the final fix round after the whole-branch review (`0ac0c5c`, `0276707`, `7cb16d8`, `655363b`, `0e38d62`, `8b17b62`).
