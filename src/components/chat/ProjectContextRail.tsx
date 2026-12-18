@@ -15,6 +15,7 @@ import { CapacityBar } from '@/components/chat/CapacityBar'
 import { useLocalStorage } from '@/hooks/useLocalStorage'
 import type { ProjectDocuments } from '@/hooks/useProjectDocuments'
 import { readError } from '@/lib/readError'
+import { startDragResize } from '@/lib/dragResize'
 
 // Resizable context rail: drag the left edge to resize, double-click to reset,
 // collapse to a thin strip. Width + collapsed state persist in localStorage.
@@ -171,20 +172,20 @@ export function ProjectContextRail({ project, onSaveContext, onMemoryChanged, do
     onExcludedChange(excluded.includes(docId) ? excluded.filter(id => id !== docId) : [...excluded, docId])
   }
 
-  // Drag the left edge to resize; width is clamped (min..50vw, capped 640) and persisted.
+  // Drag the left edge to resize; width is clamped (min..50vw, capped 640). The
+  // rail follows the pointer locally and the width is persisted once, when the
+  // drag ends — not on every pointermove (F13).
+  const [dragWidth, setDragWidth] = useState<number | null>(null)
   const startResize = (e: React.PointerEvent) => {
     e.preventDefault()
     const startX = e.clientX
     const startW = railWidth
     const maxW = Math.min(640, Math.round(window.innerWidth * 0.5))
-    const onMove = (ev: PointerEvent) =>
-      setRailWidth(Math.min(Math.max(startW - (ev.clientX - startX), MIN_RAIL_WIDTH), maxW))
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-    }
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
+    startDragResize({
+      widthAt: (clientX) => Math.min(Math.max(startW - (clientX - startX), MIN_RAIL_WIDTH), maxW),
+      onPreview: setDragWidth,
+      onCommit: setRailWidth,
+    })
   }
 
   if (collapsed) {
@@ -203,7 +204,7 @@ export function ProjectContextRail({ project, onSaveContext, onMemoryChanged, do
   }
 
   return (
-    <aside style={{ width: railWidth }} className="relative shrink-0 my-3 mr-3 overflow-hidden rounded-xl border border-border/60 bg-card/40">
+    <aside style={{ width: dragWidth ?? railWidth }} className="relative shrink-0 my-3 mr-3 overflow-hidden rounded-xl border border-border/60 bg-card/40">
       {/* Drag-to-resize handle on the left edge */}
       <div
         onPointerDown={startResize}
@@ -254,7 +255,7 @@ export function ProjectContextRail({ project, onSaveContext, onMemoryChanged, do
                   {editingId !== s.id && (
                     <button onClick={() => { setEditingId(s.id); setEditText(s.text) }} title="Edit" className="p-1 rounded text-muted-foreground hover:text-primary"><Pencil className="h-3.5 w-3.5" /></button>
                   )}
-                  <button onClick={() => handleDismiss(s.id)} title="Dismiss" className="p-1 rounded text-muted-foreground hover:text-red-400"><X className="h-3.5 w-3.5" /></button>
+                  <button onClick={() => handleDismiss(s.id)} title="Dismiss" className="p-1 rounded text-muted-foreground hover:text-destructive"><X className="h-3.5 w-3.5" /></button>
                 </div>
               </div>
             ))}

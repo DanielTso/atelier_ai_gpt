@@ -482,7 +482,7 @@ export const MessagesList = memo(function MessagesList({
             >
               <div className={cn(
                 "w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-xs font-semibold",
-                m.role === 'user' ? "bg-blue-500/20 text-blue-500" : "bg-primary/20 text-primary"
+                m.role === 'user' ? "bg-secondary text-secondary-foreground" : "bg-primary/20 text-primary"
               )}>
                 {m.role === 'user' ? 'You' : 'AI'}
               </div>

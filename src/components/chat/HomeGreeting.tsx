@@ -1,12 +1,21 @@
 'use client'
 
+import { useSyncExternalStore } from 'react'
 import { motion, easeOut } from 'framer-motion'
 import { Sparkles } from 'lucide-react'
 import { greetingForHour } from '@/lib/greeting'
 
+// The hour is the BROWSER's (F16): the server render has no hour (its clock and
+// time zone are not the user's), so hydration matches and the greeting appears
+// right after mount. On the client it is read at render, as before.
+const noSubscription = () => () => {}
+const browserHour = () => new Date().getHours()
+const serverHour = () => null
+
 export function HomeGreeting({ displayName }: { displayName?: string }) {
-  const greeting = greetingForHour(new Date().getHours())
-  const text = displayName ? `${greeting}, ${displayName}` : greeting
+  const hour = useSyncExternalStore(noSubscription, browserHour, serverHour)
+  const greeting = hour == null ? null : greetingForHour(hour)
+  const text = greeting == null ? ' ' : displayName ? `${greeting}, ${displayName}` : greeting
   return (
     <motion.div
       className="flex flex-col items-center justify-center gap-3 mb-8"

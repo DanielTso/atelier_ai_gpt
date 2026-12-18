@@ -105,7 +105,7 @@ export const ProjectDocumentsDialog = memo(function ProjectDocumentsDialog({
         <Dialog.Content className={`fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-lg glass-panel rounded-2xl p-6 z-50 shadow-xl max-h-[80vh] flex flex-col ${DIALOG_CONTENT_ANIM}`}>
           <div className="flex items-center justify-between mb-4">
             <Dialog.Title className="text-lg font-semibold flex items-center gap-2">
-              <FileText className="h-5 w-5 text-blue-400" />
+              <FileText className="h-5 w-5 text-primary" />
               Documents — {projectName}
             </Dialog.Title>
             <Dialog.Close aria-label="Close" className="p-1 rounded hover:bg-accent transition-colors">

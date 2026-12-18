@@ -10,6 +10,7 @@ import { getArtifactVersions, restoreArtifactVersion } from '@/app/actions'
 import { ArtifactPreview } from './ArtifactPreview'
 import { codeLanguage } from '@/lib/artifacts/code'
 import { readError } from '@/lib/readError'
+import { startDragResize } from '@/lib/dragResize'
 
 const ICON: Record<string, LucideIcon> = { xlsx: FileSpreadsheet, docx: FileType, pdf: FileText, pptx: Presentation, html: Code, code: FileCode }
 type Mode = 'preview' | 'edit' | 'versions'
@@ -24,24 +25,25 @@ export function ArtifactWorkspace({ artifact, onClose, onChanged, width = 448, o
 }) {
   const Icon = ICON[artifact.type] ?? FileText
 
-  // Drag the left edge to resize the panel. Width is clamped and persisted by the parent.
+  // Drag the left edge to resize the panel. Width is clamped and persisted by the
+  // parent; while dragging the panel follows the pointer locally (dragWidth) and
+  // the parent hears the width every 150 ms — its sidebar auto-collapse reacts
+  // mid-drag — and once more at the end (F13).
+  const [dragWidth, setDragWidth] = useState<number | null>(null)
   const startResize = (e: React.PointerEvent) => {
     if (!onWidthChange) return
     e.preventDefault()
     const startX = e.clientX
     const startW = width
     const maxW = Math.round(window.innerWidth * 0.8)
-    const onMove = (ev: PointerEvent) => {
-      onWidthChange(Math.min(Math.max(startW - (ev.clientX - startX), 360), maxW))
-    }
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      document.body.style.userSelect = ''
-    }
     document.body.style.userSelect = 'none'
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
+    startDragResize({
+      widthAt: (clientX) => Math.min(Math.max(startW - (clientX - startX), 360), maxW),
+      onPreview: setDragWidth,
+      onCommit: onWidthChange,
+      commitEveryMs: 150,
+      onEnd: () => { document.body.style.userSelect = '' },
+    })
   }
   const [mode, setMode] = useState<Mode>(initialMode)
   const [editText, setEditText] = useState(artifact.content ?? '')
@@ -114,7 +116,7 @@ export function ArtifactWorkspace({ artifact, onClose, onChanged, width = 448, o
   )
 
   return (
-    <aside style={{ width: `${width}px` }} className="relative flex shrink-0 flex-col overflow-hidden border-l border-border/40 animate-in fade-in-0 slide-in-from-right-4 duration-200">
+    <aside style={{ width: `${dragWidth ?? width}px` }} className="relative flex shrink-0 flex-col overflow-hidden border-l border-border/40 animate-in fade-in-0 slide-in-from-right-4 duration-200">
       {/* Drag handle — resize the panel by dragging its left edge. */}
       <div
         onPointerDown={startResize}

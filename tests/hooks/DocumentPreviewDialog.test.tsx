@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, act } from '@testing-library/react'
 
 vi.mock('@/app/actions', () => ({ getDocumentChunks: vi.fn(async () => [{ id: 1, chunkIndex: 0, content: 'EXTRACTED BODY TEXT' }]) }))
 
@@ -51,6 +51,30 @@ describe('DocumentPreviewDialog', () => {
     render(<DocumentPreviewDialog open document={{ ...pdf, status: 'uploading', mimeType: 'image/png', filename: 'site.png' }} onOpenChange={() => {}} />)
     expect(await screen.findByText(/EXTRACTED BODY TEXT/)).toBeTruthy()
     expect(document.querySelector('img')).toBeNull()
+  })
+
+  // F20: the chunk fetch was not cancellable — a slow answer for the document
+  // shown before replaced the text of the one shown now.
+  it('never shows a previous document\'s text after switching documents', async () => {
+    let releaseFirst!: (rows: { id: number; chunkIndex: number; content: string }[]) => void
+    vi.mocked(getDocumentChunks)
+      .mockImplementationOnce(() => new Promise(r => { releaseFirst = r }))
+      .mockResolvedValueOnce([{ id: 2, chunkIndex: 0, content: 'SECOND DOCUMENT TEXT' }])
+    const txt = (id: number, filename: string): DocumentSummary => ({ ...pdf, id, filename, mimeType: 'text/plain' })
+    const { rerender } = render(<DocumentPreviewDialog open document={txt(1, 'one.txt')} onOpenChange={() => {}} />)
+    rerender(<DocumentPreviewDialog open document={txt(2, 'two.txt')} onOpenChange={() => {}} />)
+    expect(await screen.findByText('SECOND DOCUMENT TEXT')).toBeTruthy()
+    await act(async () => { releaseFirst([{ id: 1, chunkIndex: 0, content: 'FIRST DOCUMENT TEXT' }]) })
+    expect(screen.queryByText('FIRST DOCUMENT TEXT')).toBeNull()
+    expect(screen.getByText('SECOND DOCUMENT TEXT')).toBeTruthy()
+  })
+
+  it('does not fetch the text again when only the document\'s URLs change (a re-signed preview)', async () => {
+    const { rerender } = render(<DocumentPreviewDialog open document={pdf} onOpenChange={() => {}} />)
+    await screen.findByTitle(/plan\.pdf/i)
+    rerender(<DocumentPreviewDialog open document={{ ...pdf, url: 'signed:fresh' }} onOpenChange={() => {}} />)
+    expect(screen.getByTitle(/plan\.pdf/i).getAttribute('src')).toBe('signed:fresh')
+    expect(getDocumentChunks).toHaveBeenCalledTimes(1)
   })
 
   it('hides the Preview tab for a non-visual document (text)', async () => {

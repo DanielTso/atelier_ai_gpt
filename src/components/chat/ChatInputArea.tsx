@@ -180,6 +180,8 @@ export const ChatInputArea = memo(function ChatInputArea({
     // On initial chat load or after response, fetch status
     // After response, add a delay to let async embed calls complete
     const delay = responseJustFinished ? 3000 : 0
+    // An answer for a chat or project no longer shown is dropped (F20).
+    let cancelled = false
     const timer = setTimeout(() => {
       const params = new URLSearchParams()
       if (activeProjectId) params.set('projectId', String(activeProjectId))
@@ -187,11 +189,14 @@ export const ChatInputArea = memo(function ChatInputArea({
 
       fetch(`/api/embed?${params}`)
         .then(r => r.json())
-        .then(setEmbedStatus)
-        .catch(() => setEmbedStatus(null))
+        .then(status => { if (!cancelled) setEmbedStatus(status) })
+        .catch(() => { if (!cancelled) setEmbedStatus(null) })
     }, delay)
 
-    return () => clearTimeout(timer)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
   }, [activeChatId, activeProjectId, isLoading])
 
   const processFiles = useCallback(async (files: File[]) => {
@@ -497,7 +502,7 @@ export const ChatInputArea = memo(function ChatInputArea({
                 ? `Semantic memory active via Gemini — ${embedStatus.embeddingCount} embeddings stored`
                 : 'Semantic memory offline — configure Gemini API key'}
             >
-              <Brain className={`h-3.5 w-3.5 ${embedStatus.available ? 'text-emerald-400' : 'text-muted-foreground/50'}`} />
+              <Brain className={`h-3.5 w-3.5 ${embedStatus.available ? 'text-success' : 'text-muted-foreground/50'}`} />
               <span className="hidden sm:inline">
                 {embedStatus.available
                   ? `${embedStatus.embeddingCount} memories (Gemini)`
@@ -549,7 +554,7 @@ export const ChatInputArea = memo(function ChatInputArea({
                   {getFileTypeLabel(file.type, file.name)} · {formatFileSize(file.size)}
                 </span>
                 {file.truncated && (
-                  <span className="text-amber-400" title="File was truncated to 100K characters">
+                  <span className="text-warning" title="File was truncated to 100K characters">
                     (truncated)
                   </span>
                 )}

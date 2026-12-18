@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react'
 import type { ArtifactSummary } from '@/types'
 import { ArtifactPreview } from '@/components/chat/ArtifactPreview'
 
@@ -147,6 +147,57 @@ describe('ArtifactWorkspace', () => {
     await waitFor(() => expect(mockGetVersions).toHaveBeenCalledTimes(1))
     rerender(<ArtifactWorkspace artifact={artifact({ version: 2, content: '# Revised' })} onClose={vi.fn()} onChanged={vi.fn()} />)
     await waitFor(() => expect(mockGetVersions).toHaveBeenCalledTimes(2))
+  })
+
+  // F13: every pointermove of a drag used to call onWidthChange, i.e. a
+  // localStorage write + a same-tab broadcast per move. The panel follows the
+  // pointer locally; the width is reported once the drag ends.
+  describe('resizing', () => {
+    const move = (clientX: number) => act(() => { window.dispatchEvent(new MouseEvent('pointermove', { clientX })) })
+    const handle = () => screen.getByTitle('Drag to resize')
+    const panelWidth = (container: HTMLElement) => (container.querySelector('aside') as HTMLElement).style.width
+
+    it('follows the pointer and reports the width once, when the drag ends', () => {
+      const onWidthChange = vi.fn()
+      const { container } = render(<ArtifactWorkspace artifact={artifact()} width={448} onWidthChange={onWidthChange} onClose={vi.fn()} onChanged={vi.fn()} />)
+      fireEvent.pointerDown(handle(), { clientX: 500 })
+      for (let x = 499; x >= 400; x--) move(x)
+      expect(onWidthChange).not.toHaveBeenCalled()
+      expect(panelWidth(container)).toBe('548px')
+      act(() => { window.dispatchEvent(new MouseEvent('pointerup')) })
+      expect(onWidthChange).toHaveBeenCalledExactlyOnceWith(548)
+    })
+
+    it('reports the width while a long drag runs, at most every 150 ms', () => {
+      vi.useFakeTimers()
+      try {
+        const onWidthChange = vi.fn()
+        render(<ArtifactWorkspace artifact={artifact()} width={448} onWidthChange={onWidthChange} onClose={vi.fn()} onChanged={vi.fn()} />)
+        fireEvent.pointerDown(handle(), { clientX: 500 })
+        for (let x = 499; x >= 450; x--) { move(x); vi.advanceTimersByTime(10) }
+        // 500 ms of moves → a handful of reports, not 50.
+        expect(onWidthChange.mock.calls.length).toBeGreaterThan(0)
+        expect(onWidthChange.mock.calls.length).toBeLessThanOrEqual(4)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    // §2.5 low: only pointerup ended a drag, so a cancelled pointer (a touch
+    // taken over by scrolling, a lost capture) left the drag listening forever.
+    it('ends the drag on pointercancel', () => {
+      const onWidthChange = vi.fn()
+      const { container } = render(<ArtifactWorkspace artifact={artifact()} width={448} onWidthChange={onWidthChange} onClose={vi.fn()} onChanged={vi.fn()} />)
+      fireEvent.pointerDown(handle(), { clientX: 500 })
+      move(450)
+      act(() => { window.dispatchEvent(new MouseEvent('pointercancel')) })
+      expect(onWidthChange).toHaveBeenLastCalledWith(498)
+      const calls = onWidthChange.mock.calls.length
+      move(300)
+      expect(onWidthChange).toHaveBeenCalledTimes(calls)
+      expect(document.body.style.userSelect).toBe('')
+      expect(panelWidth(container)).toBe('448px')
+    })
   })
 
   it('lists versions and restores an older one', async () => {

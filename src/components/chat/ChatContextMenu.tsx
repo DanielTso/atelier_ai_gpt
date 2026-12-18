@@ -117,7 +117,7 @@ export const ChatContextMenu = memo(function ChatContextMenu({
               </DropdownMenu.Item>
               <DropdownMenu.Separator className="h-px bg-border my-1" />
               <DropdownMenu.Item
-                className="flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none hover:bg-red-500/20 text-red-400 transition-colors"
+                className="flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none text-destructive hover:bg-destructive/10 focus:bg-destructive/10 transition-colors"
                 onSelect={() => onDelete(chatId)}
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -190,7 +190,7 @@ export const ChatContextMenu = memo(function ChatContextMenu({
               <DropdownMenu.Separator className="h-px bg-border my-1" />
 
               <DropdownMenu.Item
-                className="flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none hover:bg-red-500/20 text-red-400 transition-colors"
+                className="flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none text-destructive hover:bg-destructive/10 focus:bg-destructive/10 transition-colors"
                 onSelect={() => onDelete(chatId)}
               >
                 <Trash2 className="h-3.5 w-3.5" />

@@ -169,6 +169,24 @@ describe('ProjectContextRail', () => {
     expect(mockRefresh).toHaveBeenCalledWith({ kind: 'document', projectId: 1, ids: [4] })
   })
 
+  // F13: a drag wrote the width to localStorage on every pointermove.
+  it('saves the rail width once per drag, when it ends', async () => {
+    render(<ProjectContextRail project={{ id: 1, name: 'Drover', memory: '', instructions: '' }} onSaveContext={vi.fn()} onAddFiles={vi.fn()} />)
+    await screen.findByText('No files yet')
+    const setItem = vi.spyOn(Storage.prototype, 'setItem')
+    try {
+      fireEvent.pointerDown(screen.getByTitle(/Drag to resize/), { clientX: 800 })
+      for (let x = 799; x >= 760; x--) act(() => { window.dispatchEvent(new MouseEvent('pointermove', { clientX: x })) })
+      const widthWrites = () => setItem.mock.calls.filter(([key]) => key === 'project-rail-width')
+      expect(widthWrites()).toHaveLength(0)
+      expect((document.querySelector('aside') as HTMLElement).style.width).toBe('360px')
+      act(() => { window.dispatchEvent(new MouseEvent('pointerup')) })
+      expect(widthWrites()).toEqual([['project-rail-width', '360']])
+    } finally {
+      setItem.mockRestore()
+    }
+  })
+
   it('dismisses a suggestion', async () => {
     mockGetPending.mockResolvedValueOnce([{ id: 9, text: 'transient', createdAt: null }])
     render(<ProjectContextRail project={{ id: 1, name: 'Drover', memory: '', instructions: '' }} onSaveContext={vi.fn()} onAddFiles={vi.fn()} />)

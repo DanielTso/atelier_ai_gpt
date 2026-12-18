@@ -31,8 +31,8 @@ export const DeleteConfirmDialog = memo(function DeleteConfirmDialog({
         <Dialog.Overlay className={`fixed inset-0 bg-black/50 backdrop-blur-sm z-50 ${DIALOG_OVERLAY_ANIM}`} />
         <Dialog.Content className={`fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 glass-panel rounded-xl p-6 w-full max-w-md shadow-2xl z-50 focus:outline-none ${DIALOG_CONTENT_ANIM}`}>
           <div className="flex items-start gap-4">
-            <div className="p-2 rounded-full bg-red-500/20">
-              <AlertTriangle className="h-5 w-5 text-red-400" />
+            <div className="p-2 rounded-full bg-destructive/15">
+              <AlertTriangle className="h-5 w-5 text-destructive" />
             </div>
             <div className="flex-1">
               <Dialog.Title className="text-lg font-semibold">
@@ -57,7 +57,7 @@ export const DeleteConfirmDialog = memo(function DeleteConfirmDialog({
             </Dialog.Close>
             <button
               onClick={handleConfirm}
-              className="px-4 py-2 text-sm rounded-lg bg-red-500 hover:bg-red-600 text-white transition-colors"
+              className="px-4 py-2 text-sm rounded-lg bg-destructive hover:bg-destructive/90 text-destructive-foreground transition-colors"
             >
               Delete
             </button>

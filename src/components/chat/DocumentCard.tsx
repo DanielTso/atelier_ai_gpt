@@ -53,19 +53,19 @@ export const DocumentCard = memo(function DocumentCard({ doc, onOpen, onDelete, 
         </button>
         <div className="flex items-center gap-2 mt-1 text-[11px] text-muted-foreground">
           {doc.status === 'uploading' && (
-            <span className="flex items-center gap-1 text-amber-400"><Loader2 className="h-2.5 w-2.5 animate-spin" />Uploading</span>
+            <span className="flex items-center gap-1 text-warning"><Loader2 className="h-2.5 w-2.5 animate-spin" />Uploading</span>
           )}
           {doc.status === 'processing' && (
-            <span className="flex items-center gap-1 text-amber-400"><Loader2 className="h-2.5 w-2.5 animate-spin" />Indexing</span>
+            <span className="flex items-center gap-1 text-warning"><Loader2 className="h-2.5 w-2.5 animate-spin" />Indexing</span>
           )}
           {doc.status === 'ready' && (
             <>
-              <CheckCircle2 className="h-3 w-3 text-green-400" />
+              <CheckCircle2 className="h-3 w-3 text-success" />
               {doc.chunkCount != null && <span>{doc.chunkCount} chunk{doc.chunkCount !== 1 ? 's' : ''}</span>}
             </>
           )}
           {doc.status === 'error' && (
-            <span className="flex items-center gap-1 text-red-400"><AlertCircle className="h-3 w-3" />{doc.errorMessage || 'Failed'}</span>
+            <span className="flex items-center gap-1 text-destructive"><AlertCircle className="h-3 w-3" />{doc.errorMessage || 'Failed'}</span>
           )}
           {doc.extractionMethod === 'vision' && (
             <span className="flex items-center gap-0.5 text-[10px] text-primary"><Sparkles className="h-2.5 w-2.5" />vision</span>
@@ -75,7 +75,7 @@ export const DocumentCard = memo(function DocumentCard({ doc, onOpen, onDelete, 
           )}
           {doc.extractionPartial && (
             <span
-              className="flex items-center gap-0.5 text-[10px] text-amber-500"
+              className="flex items-center gap-0.5 text-[10px] text-warning"
               title={doc.status === 'ready' && doc.errorMessage
                 // A ready document's note (e.g. embedding stopped early)
                 ? doc.errorMessage
@@ -105,7 +105,7 @@ export const DocumentCard = memo(function DocumentCard({ doc, onOpen, onDelete, 
         )}
         <button
           onClick={(e) => { e.stopPropagation(); onDelete(doc) }}
-          className="p-1 rounded bg-background/70 text-muted-foreground hover:text-red-400"
+          className="p-1 rounded bg-background/70 text-muted-foreground hover:text-destructive"
           title="Delete document"
         >
           <Trash2 className="h-3.5 w-3.5" />

@@ -256,7 +256,7 @@ export const ModelDefaultsSettingsTab = memo(function ModelDefaultsSettingsTab({
               ) : (
                 <button
                   onClick={() => deletePersona(persona.id)}
-                  className="p-1 rounded hover:bg-red-500/20 text-muted-foreground hover:text-red-400 transition-colors shrink-0"
+                  className="p-1 rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors shrink-0"
                   title="Delete persona"
                 >
                   <Trash2 className="h-3.5 w-3.5" />

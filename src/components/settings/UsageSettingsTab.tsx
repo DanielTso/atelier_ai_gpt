@@ -99,7 +99,7 @@ export const UsageSettingsTab = memo(function UsageSettingsTab({ models }: Usage
   if (state.status === 'error') {
     return (
       <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
-        <AlertCircle className="h-8 w-8 text-red-400/60" />
+        <AlertCircle className="h-8 w-8 text-destructive/60" />
         <p className="text-sm font-medium">Couldn&apos;t load usage</p>
         <p className="max-w-[280px] text-xs text-muted-foreground">
           Something went wrong fetching your spend history. Try reopening this tab.

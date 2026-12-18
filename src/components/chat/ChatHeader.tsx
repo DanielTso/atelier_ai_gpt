@@ -101,14 +101,14 @@ export const ChatHeader = memo(function ChatHeader({
               className="p-1 hover:bg-accent rounded transition-colors"
               title="Save"
             >
-              <Check className="h-4 w-4 text-green-400" />
+              <Check className="h-4 w-4 text-success" />
             </button>
             <button
               onClick={handleCancel}
               className="p-1 hover:bg-accent rounded transition-colors"
               title="Cancel"
             >
-              <X className="h-4 w-4 text-red-400" />
+              <X className="h-4 w-4 text-destructive" />
             </button>
           </div>
         ) : (

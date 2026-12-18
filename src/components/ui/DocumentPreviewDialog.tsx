@@ -7,6 +7,7 @@ import { X, FileText, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatFileSize, getFileTypeBadge } from '@/lib/fileUtils'
 import { getDocumentChunks } from '@/app/actions'
+import { reconstructChunks } from '@/lib/reconstructChunks'
 import type { DocumentSummary } from '@/types'
 
 /** Deep-link target for a citation chip: a PDF page or an extracted-text chunk. */
@@ -42,22 +43,28 @@ export const DocumentPreviewDialog = memo(function DocumentPreviewDialog({
 
   const [tab, setTab] = useState<'preview' | 'text'>('preview')
 
+  // Keyed by the document's id, not the object: a re-signed URL (U18) is a new
+  // object for the same text. A result for a document no longer shown — or after
+  // the dialog closed — is ignored (F20).
+  const docId = doc?.id ?? null
   useEffect(() => {
-    if (!open || !doc) return
+    if (!open || docId == null) return
+    let cancelled = false
     setLoading(true)
     setChunks([])
     setLoadError(false)
-    getDocumentChunks(doc.id).then(rows => {
+    getDocumentChunks(docId).then(rows => {
       // Chunks have overlap — trim it off using only the non-overlapping portion
       // of each chunk (except the first, taken in full), keeping each chunk's id
       // attached so the Extracted-text tab can scroll a citation to the right spot.
-      setChunks(reconstructChunks(rows))
+      if (!cancelled) setChunks(reconstructChunks(rows))
     }).catch(() => {
-      setLoadError(true)
+      if (!cancelled) setLoadError(true)
     }).finally(() => {
-      setLoading(false)
+      if (!cancelled) setLoading(false)
     })
-  }, [open, doc])
+    return () => { cancelled = true }
+  }, [open, docId])
 
   // A chunk-target citation always opens on the Extracted-text tab, even for a
   // visual (PDF/image) document that would otherwise default to Preview
@@ -117,7 +124,7 @@ export const DocumentPreviewDialog = memo(function DocumentPreviewDialog({
           {/* Header */}
           <div className="flex items-center justify-between mb-4">
             <Dialog.Title className="text-lg font-semibold flex items-center gap-2 min-w-0">
-              <FileText className="h-5 w-5 text-blue-400 shrink-0" />
+              <FileText className="h-5 w-5 text-primary shrink-0" />
               <span className="truncate">{doc.filename}</span>
               <span className={cn("text-[10px] px-1.5 py-0.5 rounded-full shrink-0", badge.className)}>
                 {badge.label}
@@ -140,7 +147,7 @@ export const DocumentPreviewDialog = memo(function DocumentPreviewDialog({
           </div>
 
           {doc.extractionPartial && (
-            <div className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-400">
+            <div className="mb-3 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
               {doc.status === 'ready' && doc.errorMessage
                 // A ready document's note (e.g. embedding stopped early)
                 ? doc.errorMessage
@@ -197,28 +204,3 @@ export const DocumentPreviewDialog = memo(function DocumentPreviewDialog({
     </Dialog.Root>
   )
 })
-
-/**
- * Chunks are created with 400-char overlap. Reconstruct the original text by
- * finding and removing the overlapping prefix of each subsequent chunk, keeping
- * each chunk's id attached to the trimmed piece it produced (for citation scroll
- * targeting on the Extracted-text tab).
- */
-function reconstructChunks(rows: { id: number; content: string }[]): { id: number; text: string }[] {
-  if (rows.length === 0) return []
-  const result: { id: number; text: string }[] = [{ id: rows[0].id, text: rows[0].content }]
-  for (let i = 1; i < rows.length; i++) {
-    const prev = rows[i - 1].content
-    const curr = rows[i].content
-    // Find the longest suffix of prev that is a prefix of curr
-    let overlap = 0
-    const maxCheck = Math.min(prev.length, curr.length, 500)
-    for (let len = 1; len <= maxCheck; len++) {
-      if (prev.endsWith(curr.substring(0, len))) {
-        overlap = len
-      }
-    }
-    result.push({ id: rows[i].id, text: curr.substring(overlap) })
-  }
-  return result
-}
