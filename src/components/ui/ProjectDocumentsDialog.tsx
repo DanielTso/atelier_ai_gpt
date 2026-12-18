@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useState, useRef, useCallback } from 'react'
+import { memo, useState, useEffect, useRef, useCallback } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { DIALOG_OVERLAY_ANIM, DIALOG_CONTENT_ANIM } from '@/lib/motion'
 import { X, FileText, Upload, Loader2, Globe } from 'lucide-react'
@@ -32,6 +32,10 @@ export const ProjectDocumentsDialog = memo(function ProjectDocumentsDialog({
 }: ProjectDocumentsDialogProps) {
   const documents = docs.documents
   const loading = docs.loading
+  // The list is the page's (shared with the Files rail): refresh it on open, as
+  // the dialog's own fetch used to — statuses change on the server.
+  const { revalidate } = docs
+  useEffect(() => { if (open) revalidate() }, [open, revalidate])
   const [previewDoc, setPreviewDoc] = useState<DocumentSummary | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [dragOver, setDragOver] = useState(false)

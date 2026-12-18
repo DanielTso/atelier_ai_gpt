@@ -8,6 +8,9 @@ import { signedUrlNeedsRefresh } from '@/lib/signedUrls'
 // GET /api/documents signs with DOCUMENT_URL_TTL_SECONDS (src/lib/storage.ts, server-only).
 const DOCUMENT_URL_LIFETIME_MS = 60 * 60 * 1000
 
+// A list younger than this is not re-fetched when a surface showing it opens.
+const REVALIDATE_AFTER_MS = 5000
+
 // One project's document list, held where every surface that shows it meets
 // (page.tsx): the project Files rail, the documents dialog and the chat's
 // citation chips read the same list, so an upload, a delete or a replace made in
@@ -23,6 +26,8 @@ export interface ProjectDocuments {
   capacityBytes: number | null
   /** Re-fetch the list. A newer reload supersedes (and aborts) an older one. */
   reload: () => Promise<void>
+  /** Re-fetch a list already loaded, when a surface showing it opens; no-op while a load runs. */
+  revalidate: () => void
   /** Drop a deleted document from the list. */
   removeDocument: (id: number) => void
   /** The document as it should be opened now (see U18 below). */
@@ -66,6 +71,8 @@ export function useProjectDocuments(
   })
   // When each listed document's signed URLs expire (epoch ms), for U18.
   const expiresAtRef = useRef(new Map<number, number>())
+  // When the shown list last landed (epoch ms), for revalidate.
+  const loadedAtRef = useRef(0)
   // The load in flight: a newer one (or a project change) aborts it and makes
   // its result stale, so two loads can never race to set the list.
   const loadRef = useRef<{ seq: number; abort: AbortController | null }>({ seq: 0, abort: null })
@@ -105,6 +112,7 @@ export function useProjectDocuments(
     if (documents) {
       if (stateRef.current.projectId !== pid) expiresAtRef.current.clear()
       for (const d of documents) expiresAtRef.current.set(d.id, urlsExpireAt)
+      loadedAtRef.current = Date.now()
     }
     setState(prev => {
       const same = prev.projectId === pid
@@ -133,6 +141,20 @@ export function useProjectDocuments(
   const reload = useCallback(async () => {
     const pid = projectIdRef.current
     if (pid != null) applyList(await fetchList(pid))
+  }, [fetchList, applyList])
+
+  // A surface showing the list has just opened (the rail mounted, the dialog
+  // opened). Statuses change on the server (indexing finishes, the reaper marks
+  // a stuck row) and nothing polls, so refresh a list that is already loaded —
+  // unless it landed moments ago (opening the landing right after the list
+  // loaded). A no-op while a load is in flight, the first one included, so
+  // opening a surface never starts a second fetch alongside the first.
+  const revalidate = useCallback(() => {
+    const pid = projectIdRef.current
+    const { projectId: shown, loaded } = stateRef.current
+    if (pid == null || shown !== pid || !loaded || loadRef.current.abort != null) return
+    if (Date.now() - loadedAtRef.current < REVALIDATE_AFTER_MS) return
+    fetchList(pid).then(applyList)
   }, [fetchList, applyList])
 
   const removeDocument = useCallback((id: number) => {
@@ -172,8 +194,8 @@ export function useProjectDocuments(
   const loading = projectId != null && (!current || !state.loaded)
   const capacityBytes = current ? state.capacityBytes : null
   return useMemo(
-    () => ({ projectId, documents, loading, capacityBytes, reload, removeDocument, freshDocument }),
-    [projectId, documents, loading, capacityBytes, reload, removeDocument, freshDocument],
+    () => ({ projectId, documents, loading, capacityBytes, reload, revalidate, removeDocument, freshDocument }),
+    [projectId, documents, loading, capacityBytes, reload, revalidate, removeDocument, freshDocument],
   )
 }
 

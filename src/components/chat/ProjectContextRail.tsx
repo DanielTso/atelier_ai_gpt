@@ -75,6 +75,9 @@ export function ProjectContextRail({ project, onSaveContext, onMemoryChanged, do
   const [memory, setMemory] = useState(project.memory ?? '')
   const [instructions, setInstructions] = useState(project.instructions ?? '')
   const documents = docs.documents
+  // The list outlives the rail (page.tsx holds it): refresh it when the rail opens.
+  const { revalidate } = docs
+  useEffect(() => { revalidate() }, [revalidate])
   const [previewDoc, setPreviewDoc] = useState<DocumentSummary | null>(null)
   // The last card clicked wins, even if an earlier one's URLs are still re-signing.
   const openSeqRef = useRef(0)

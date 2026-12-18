@@ -62,6 +62,26 @@ describe('useProjectDocuments — the shared list (U13)', () => {
     expect(hook.result.current.documents.map(d => d.id)).toEqual([20])
   })
 
+  // Statuses change on the server (indexing finishes) and nothing polls: a
+  // surface that opens on an already-loaded list re-fetches it once.
+  it('revalidate re-fetches a loaded list once, unless it has just landed', async () => {
+    const hook = await loaded()
+    act(() => { hook.result.current.revalidate() })
+    expect(listCalls).toHaveLength(1) // loaded moments ago
+    vi.setSystemTime(T0 + 6_000)
+    respond = () => ({ documents: [{ ...doc(1), status: 'processing' }], urlsExpireAt: Date.now() + HOUR })
+    await act(async () => { hook.result.current.revalidate() })
+    await waitFor(() => expect(hook.result.current.documents.map(d => d.status)).toEqual(['processing']))
+    expect(listCalls).toHaveLength(2)
+  })
+
+  it('revalidate does nothing while the list\'s first load is still running', async () => {
+    respond = () => new Promise(() => {})
+    const hook = renderHook(() => useProjectDocuments(3))
+    act(() => { hook.result.current.revalidate() })
+    expect(listCalls).toHaveLength(1)
+  })
+
   it('never shows another project\'s list while the next one loads', async () => {
     const hook = await loaded(3)
     respond = () => new Promise(() => {}) // project 4's list never lands

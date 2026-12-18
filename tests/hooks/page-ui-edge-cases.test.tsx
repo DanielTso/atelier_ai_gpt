@@ -157,7 +157,8 @@ describe('Home — one document list for the dialog and the rail (U13)', () => {
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Upload documents for RAG' })) })
     const dialog = await screen.findByRole('dialog')
-    // Opening the dialog shows the list the page already holds: no second load.
+    // Opening the dialog shows the list the page already holds (just loaded, so
+    // not even refreshed): no second load.
     expect(documentListLoads()).toBe(1)
 
     const input = dialog.querySelector('input[type="file"]') as HTMLInputElement

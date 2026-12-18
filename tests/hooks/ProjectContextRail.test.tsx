@@ -187,6 +187,32 @@ describe('ProjectContextRail', () => {
     }
   })
 
+  // The list is shared and outlives the rail (page.tsx holds it). Statuses change
+  // on the server and nothing polls, so the rail refreshes it when it opens on a
+  // list already loaded — as it did when it fetched its own list on mount.
+  it('refreshes an already-loaded list when it opens again', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-17T09:00:00Z') })
+    let status: DocumentSummary['status'] = 'processing'
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ documents: [{ ...readyDoc(4, 'plan.pdf'), status }] }), { status: 200 })) as never)
+    function Page({ showRail }: { showRail: boolean }) {
+      const docs = useProjectDocuments(1)
+      return showRail ? <Rail project={{ id: 1, name: 'Drover', memory: '', instructions: '' }} docs={docs} onSaveContext={vi.fn()} onAddFiles={vi.fn()} /> : null
+    }
+    const { rerender } = render(<Page showRail />)
+    expect(await screen.findByText('Indexing')).toBeTruthy()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    status = 'ready'
+    rerender(<Page showRail={false} />)
+    // Reopened at once, the list is fresh: shown as is.
+    rerender(<Page showRail />)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    rerender(<Page showRail={false} />)
+    vi.setSystemTime(new Date('2026-12-17T09:01:00Z'))
+    rerender(<Page showRail />)
+    expect(await screen.findByText('3 chunks')).toBeTruthy()
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
   it('dismisses a suggestion', async () => {
     mockGetPending.mockResolvedValueOnce([{ id: 9, text: 'transient', createdAt: null }])
     render(<ProjectContextRail project={{ id: 1, name: 'Drover', memory: '', instructions: '' }} onSaveContext={vi.fn()} onAddFiles={vi.fn()} />)
