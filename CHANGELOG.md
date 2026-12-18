@@ -2,6 +2,84 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] — Audit remediation Phase E: back-end lows, accessibility, untrusted prompt text
+
+Audit remediation, Phase E (plan: `docs/plans/2026-11-12-audit-remediation.md`). It ran unattended as seven reviewed dispatches (E1a, E1b, E1c, E2a, E2b, E3, E4), then one fix wave after the phase review. There are 36 local commits after v4.58.1 (`1f8db87..98c0afc`). None is pushed. Gate on `98c0afc`: typecheck 0 errors, lint 0 errors / 13 warnings, cold build passes, 201 test files / 2230 tests, 0 failed.
+
+Migration `0025` is authored, NOT applied. Production is at `0000`–`0024`. The standing rule holds: apply it before the push. The owner steps are in `docs/handoffs/SESSION_HANDOFF_2026-11-20.md` ("Owner steps before the Phase E release").
+
+### Added
+
+- Migration `drizzle/0025_artifact_version_unique_status_checks.sql` (authored, not applied). It locks `artifact_versions`, renumbers duplicate `(artifact_id, version)` rows instead of deleting them, drops the redundant `idx_chunks_document_id` (`IF EXISTS`), adds the unique index `uq_artifact_versions_artifact_version`, and adds the CHECKs `documents_status_chk` and `messages_role_chk`. A stored status or role outside the allowed sets fails the whole migration, and nothing of it is applied. Renumbered duplicates get numbers after the artifact's newest version, so they will show above the current version in the Versions tab. Details: `docs/architecture/database.md`.
+- `scripts/backfill-chunk-embeddings.ts`: an owner-run script that embeds document chunks left keyword-only by an ingest that stopped early, and clears the "Embedding stopped early" note once a document has none left. The app and CI never run it. How to run it, with `--dry-run`, `--since` and `--limit`: `.superpowers/sdd/2026-11-12-audit-remediation/task-E1c-report.md` ("Item 7").
+- A ready document whose embedding stopped early now carries the note "Embedding stopped early: N of M chunks are searchable by keyword only until they are re-embedded." It shows in the Partial tooltip and the preview banner.
+- Expired attachment links are re-signed. `refreshSignedUrls` (a server action that takes ids, never paths) re-signs a chat's attachments or a project's documents. The chat re-signs an image on a load error and before its link expires. A document link older than 50 minutes is re-signed when the document is opened.
+
+### Changed
+
+- Chat turns: `/api/chat` now links the images the `generate_image` tool makes to the reply row itself (`src/lib/image/turnImages.ts`, `linkGeneratedImages` in `src/lib/chatTurnDb.ts`). The link is compare-and-set on the reply's text, made while the reply streams and again at turn end. A superseded turn takes its links back. The client writes no row for these images, and the action that let it pass a Storage path is gone.
+- Route-only writes moved out of `src/app/actions.ts` into server-only modules, so a browser can no longer call them: `src/lib/chatTurnDb.ts` (`saveMessage`, the reply writes, image links, `updateChatSummary`), `src/lib/embeddingRows.ts`, `src/lib/memorySuggestionRows.ts`, `src/lib/image/imageRows.ts`, `src/lib/artifacts/artifactRows.ts` and `src/lib/documentIngestDb.ts` (every document write the document routes make). `tests/unit/actions/route-only-writes.test.ts` checks none is exported from the actions file.
+- Usage rows, artifacts and message embeddings take their project from the chat row at the moment they are written. Title-generation usage rows on a project chat now carry the chat's project where they carried none, so spend by project changes from here on.
+- PDF thumbnails in the Artifacts gallery load through the same-origin proxy `/api/artifacts/:id/raw`. Each visible PDF thumbnail is now one authenticated function invocation that downloads the file.
+- `/process` checks a file's bytes against its declared type before extraction. A PDF header is accepted anywhere in the first 1024 bytes.
+- The client no longer sends a project id to `/api/embed` or `/api/memory/suggest`. The server already looked it up from the chat.
+- A replace's revision snapshot is written in the same transaction as the chunk swap. The stale-row reaper restores `ready` for a document that still has embedded chunks, else sets `error`.
+- `/api/chat` resolves the provider before it saves the user's message, so a request whose provider cannot be set up (no API key, for example) writes no user row. A 403 from the provider has its own message (key or model access).
+
+### Fixed
+
+- Keyboard: chat rows (archived ones included), project landing rows, document, image, gallery and artifact cards open from the keyboard through a title button.
+- Keyboard: hover-only controls (chat menu, edit title, code copy, card actions, gallery Download, attachment remove) appear on keyboard focus, and menu items show a highlight under the arrow keys.
+- The command palette is a dialog: Escape closes it, focus stays inside it and returns to where it was on close.
+- The lightbox holds focus, locks page scroll, closes on Escape and returns focus to the image that opened it.
+- Every dialog has a screen-reader description, and every icon-only close button is named "Close".
+- The gallery's Filter by and New artifact dropdowns close on Escape and return focus to their trigger.
+- Keys pressed in an open chat menu no longer reach the row or the page.
+- Mobile: the hamburger is hidden while the open sidebar covers it, the closed sidebar leaves the Tab order, opening it moves focus into it, and it still slides.
+- The documents dialog's upload zone works from the keyboard, and the dialog uploads every picked or dropped file.
+- The Files rail, the documents dialog and the citation chips share one document list per project. An upload in one shows in the other, and the list refreshes when the rail or dialog opens.
+- A document deleted while a list load was in flight no longer comes back.
+- Stop appears 600 ms into a request that has not started streaming, so a slow start can be cancelled. A double click on Send does not stop the turn it sent.
+- Follow-up chips stay with the reply they were made for. An older reply's late request no longer replaces the newest reply's chips.
+- Escape in a composer asks before it discards a draft, and does nothing during an IME composition (both composers).
+- Settings → Defaults keeps a saved default model while the model list is empty (loading, failed, or no Anthropic key). "Use first available" clears it, and so does a saved id the list no longer has.
+- A blank artifact opened in Edit lands on Preview after a save and stays there. Its new host chat shows in Recents at once.
+- The artifact Versions list reloads when the version changes while it is open.
+- Malformed sheet content no longer crashes the sheet preview or its thumbnail, and a null cell shows empty in both.
+- Images: an empty filter keeps the filter row and says "No images here yet." A new image the filter excludes is not added to the view. A missing Storage configuration is told apart from a missing Gemini key.
+- Opening an archived quick chat from the gallery opens it under its own project.
+- Dragging the artifact panel or the project rail edge saves the width at the end of the drag (the panel at most every 150 ms). A cancelled touch drag ends.
+- The home greeting appears after hydration, so the server and the client render the same HTML.
+- A document's preview and its "Open original" link show only when the document is ready.
+- The Partial tooltip reads "No vision text for pages …", and a ready document with both an embedding note and failed pages shows both.
+- Status colours use the semantic tokens (Delete items, confirm dialog, toasts, status chips, preview banner, user avatar), and the chat menu's Delete items have a keyboard highlight. `global-error` uses the theme variables.
+- Focus returns to the opener of the palette and the lightbox under React StrictMode too (development only).
+- Back end: accepting a memory suggestion works only once; settings saves clear the cache after the write, and a read that began before the save cannot re-cache the old value; the memory-suggest prompt keeps `$` patterns and placeholders in a memory verbatim and logs a bad reply by length only; projects' `updated_at` moves on defaults and accepted memory.
+- Back end: `addArtifactVersion` retries a version-number conflict up to three times (effective once `0025` adds the unique index).
+- Storage: deleting a project removes its documents, images, artifacts and chat attachments from Storage after the rows are deleted. Deleting a document also removes the current revision's `extracted.txt`.
+- Images over 8000 px on the long edge are downscaled even when the file is under 1 MB.
+- The recent-message window steps back to a user message when replies sit at the cut. `docs/architecture/rag-pipeline.md` states exactly what the window does.
+- A failed `/process` or web ingest no longer downgrades a document that another step already made ready.
+- Vision page anchors are renumbered into the run's page range and kept increasing.
+- `/api/images/generate` removes an uploaded object when its row cannot be written, and keeps it when the row was written.
+
+### Security
+
+- `saveMessageAttachments` checks that the message belongs to the chat before it writes anything. Attachment objects are stored at `attachments/<chatId>/<messageId>/<i>-<8 hex>-<name>` and are never overwritten, so a call can only create or remove its own objects. Older rows keep working because reads use the stored path.
+- Untrusted text in prompts: forged source headers, citation markers and section openers are neutralized in retrieved chunks, `read_document` windows, semantic context and attachment blocks (`neutralizeForgedMarkers` in `src/lib/promptSafe.ts`). Past messages in semantic context keep their real citation markers, except attachment messages, which are neutralized in full. Stored text, the UI and typed text are unchanged. The citation guidance now tells the model that only the line that opens a chunk is a source header.
+- File names are escaped in the attachment files metadata line, so a name cannot close that line early. Messages stored before the change still parse.
+- `setSetting` and `setSettings` accept only the keys the app writes and throw `Unknown setting` for anything else.
+- Web ingestion accepts only `http` and `https` URLs.
+
+### Removed
+
+- The unused `embedChunks()` function and the server actions that only it or nothing used (`updateChunkEmbedding`, `saveDocumentChunks`, `deleteDocumentChunks`); `src/lib/embedChunks.ts` stays and still holds `embedContents`. Also removed: `createDocumentRevision`, the `LOGIN_MAX_FAILURES` alias, and the client action that linked generated images.
+
+### Not done
+
+- `eslint-plugin-react-hooks` stays pinned at 7.0.1. Version 7.1.1 raises 20 errors / 23 warnings (the React Compiler rules); adopting it is its own piece of work.
+- No sandbox attribute on the document preview's PDF iframe: Chromium does not render a PDF in a sandboxed iframe.
+
 ## [4.58.1] - 2026-12-17 — Turn persistence: confirm row ownership at finish
 
 One small fix to server-side turn persistence and the formal check that found it; no migration. Gate on `3d936bb`: typecheck 0 errors, lint 0 errors / 15 warnings, cold build passes, 179 test files / 1828 tests.

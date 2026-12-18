@@ -4,7 +4,7 @@ _Authoritative current-state bootstrap. Read this first, then the project `CLAUD
 
 ## TL;DR — where the project is
 
-- **Audit remediation (`docs/plans/2026-11-12-audit-remediation.md`): Phases A, B, C, R and D are done (D released as v4.58.0 on 2026-12-16); E, the Final gate and the Fable whole-branch review remain.**
+- **Audit remediation (`docs/plans/2026-11-12-audit-remediation.md`): Phases A, B, C, R and D are done (D released as v4.58.0 on 2026-12-16). Phase E is done locally and NOT released: 36 commits after v4.58.1 (`1f8db87..98c0afc`) plus its close-out docs commit, none pushed. Migration `0025` is authored and NOT applied; production is at `0000`–`0024`.** What it changed: "What Phase E changed" below. What must happen before the release, in order: "Owner steps before the Phase E release" below (security scan, whole-branch review, one fix round, the migration, the release as v4.59.0).
 - **Phase R (this session)** fixed the seven findings of a `/code-review` of Phases A–C. Four were gaps in B1's server-side turn persistence. Five tasks (R1–R5) plus one fix wave, each independently reviewed.
 - **Phase R gate on `c975623`:** typecheck 0, lint 0 errors / 23 warnings, cold build OK, **174 files / 1567 tests** (two consecutive clean runs; see "Flaky test" below).
 - **Released as v4.56.0 (2026-11-20, owner request)** — Phases A–C and R, pushed to `master` (auto-deploys). Migrations `0022`–`0024` were applied to production first (`drizzle.__drizzle_migrations` = 25 rows; `0022` found 0 duplicate chunks; `0024` dropped an empty `chat_topics` with no dependents). The Fable whole-branch review did **not** run before this release.
@@ -31,7 +31,126 @@ _Authoritative current-state bootstrap. Read this first, then the project `CLAUD
   - Still not verified: the Mermaid diagram (read as valid by two reviewers, not rendered; look at it on GitHub); the flaky-test fix has four clean full runs behind it (three local gates and CI), which is consistent with the fix but not proof.
   - Harness first-run observations: the session's context was compacted once mid-run and the run resumed from the ledger; a true session restart mid-run still has not happened. The guard refused several commands whose text named protected paths (an implementer's commit messages, one of the controller's chained commands); each was reworded, none was worked around.
 - **v4.58.1 (2026-12-17): one turn-persistence fix, found by a formal check.** A trial of the `pstack` plugin (installed at local scope with its session hook off; the plugin itself is not tracked) ran its `create-formal-verification-skill` on turn persistence. The TLA+ model found, and a replay on the real recorder confirmed, that a turn whose text had not changed since its last checkpoint skipped the compare-and-set in `persist()`, so it never noticed a second tab's regenerate or Delete taking its row and reported that row's id at finish. Fix `dd3ad68`: `persist()` always runs the compare-and-set (one extra small UPDATE per reply, awaited before the finish chunk). Reviewed by Opus (code correct; docs corrected in `56a8066`; two more route tests in `83d70bd`), gate on `3d936bb`: 179 files / 1828 tests. The model is kept as the project skill `chat-turn-persistence` (`947521d`, `3d936bb`): `bash .claude/skills/chat-turn-persistence/run.sh`, about 30 s, needs Java (Temurin 21 JRE was installed on this PC for it). Use it before and after touching `src/lib/chatTurn.ts` or `src/lib/chatTurnDb.ts`. Trial reports: `.superpowers/sdd/pstack-trial/` (local, not tracked).
-- **Next action:** look at the diagram in `docs/architecture/overview.md` on GitHub; then Phase E, the Final gate and the Fable whole-branch review. The second pstack experiment (`interrogate`) is planned alongside that review. (The release's live checks below still apply to v4.56.0.)
+- **Phase E (2026-12-17 evening to 2026-12-18 early morning MST, unattended run `/loop /run-phase docs/plans/2026-11-12-audit-remediation.md E`):** seven dispatches (E1a, E1b, E1c, E2a, E2b, E3, E4), each independently reviewed and fixed until clean, then a phase gate, an Opus phase review, one fix wave with a correction round, a scoped re-review and a second gate. Gate on `98c0afc`: typecheck 0 errors, lint 0 errors / 13 warnings, cold build passes, **201 test files / 2230 tests**, 0 failed. The chat-turn-persistence formal check (`run.sh` and the replay) gives the same results as at v4.58.1. The run's ledger is `.superpowers/sdd/2026-11-12-audit-remediation/progress.md` ("## Phase E run"); the task reports sit beside it (local, not tracked).
+- **Next action:** the Phase E release steps, in the order given in "Owner steps before the Phase E release". Still open from before: look at the diagram in `docs/architecture/overview.md` on GitHub. (The release's live checks below still apply to v4.56.0.)
+
+## What Phase E changed
+
+Full list: `CHANGELOG.md`, `[Unreleased]`. Commits by dispatch (each group was reviewed until clean):
+
+| Task | Scope | Commits |
+|---|---|---|
+| E1a | Back-end lows from the plan (memory-suggestion accept, settings cache and write allow-list, memory-suggest prompt fill, PDF and image byte checks on `/process`, http(s)-only web URLs, project and document Storage sweeps) and migration `0025` | `015c3c0`, `9c5cd0f`, `3150212` |
+| E1b | `/api/chat` links `generate_image` images to the reply row itself; the client action that took a Storage path is gone; image clean-up on a failed row write | `2cc848c`, `f4035d9`, `c9fa137`, `1792c5f`, `95b5ef0`, `30536e0` |
+| E1c | Project ids taken from the chat row at write time; expired attachment and document links re-signed; 8000 px image bound; provider errors and the recent-message window; replace commits, the reaper and status writes made safe to retry; the owner-run chunk backfill | `c090c37`, `f3faa96`, `62b7c70`, `db0a62c`, `fabc6a4` |
+| E2a | Keyboard, focus, dialog descriptions, palette and lightbox as dialogs, mobile sidebar | `3f37aea`, `9826f3c`, `ed922eb` |
+| E2b | Shared document list, re-sign on open, Stop while pending, follow-up chips, drag throttling, tokens and other front-end edge cases | `0aa8f8a`, `615cfa2`, `e568615`, `99f8fb3`, `e536568` |
+| E3 | Forged source headers, citation markers and section openers neutralized in prompt text | `b30a416`, `a30c9f2` |
+| E4 | Phase C and D review follow-ups: document writes moved out of the server-action file, dead embedding helpers removed, the ignored project id dropped from two requests | `7d3051b`, `dace697`, `afb64a2`, `b28859a`, `fc192c7` |
+| Fix wave | Phase review: seven more route-only writes moved, attachment ownership and unique object paths, attachment text and file names in prompts, review minors | `5bcbce2`, `abbfc72`, `bc0b38d`, `193321f`, `b9542ec`, `8750bf5`, `98c0afc` |
+
+What changed, by area:
+
+- **Chat turns.** `/api/chat` links the images the `generate_image` tool makes to the reply row itself (`src/lib/image/turnImages.ts`; `linkGeneratedImages` in `src/lib/chatTurnDb.ts`). Each link is compare-and-set on the text the turn last wrote, while the reply streams and again at turn end. A turn the recorder marks superseded takes its links back. The client writes no row for these images.
+- **What a browser can call.** The writes only route handlers and server modules make moved out of `src/app/actions.ts` into server-only modules: `src/lib/chatTurnDb.ts` (chat-turn message rows, image links, the chat summary), `src/lib/embeddingRows.ts`, `src/lib/memorySuggestionRows.ts`, `src/lib/image/imageRows.ts`, `src/lib/artifacts/artifactRows.ts` and `src/lib/documentIngestDb.ts`. `saveMessageAttachments` now checks that the message belongs to the chat. Attachment objects are stored at `attachments/<chatId>/<messageId>/<i>-<8 hex>-<name>`, with no overwrite. The document preview's "Open original" link shows only for a ready document.
+- **Untrusted text in prompts.** Forged source headers, citation markers and section openers are neutralized in retrieved chunks, `read_document` windows, semantic context and attachment blocks (`src/lib/promptSafe.ts`). Attachment text is neutralized in full; other past messages keep their real citation markers. File names are escaped in the attachment files metadata line.
+- **Spend by project.** Title-generation usage rows on a project chat now carry the chat's project; before, they carried none. Usage, artifact and message-embedding rows take the project from the chat row when they are written; a usage row with no chat keeps the project it was given.
+- **PDF gallery thumbnails** load through the same-origin proxy. Each visible one is an authenticated function invocation that downloads the file (lazy, cached five minutes).
+- **Owner-run script.** `scripts/backfill-chunk-embeddings.ts` embeds chunks left keyword-only by an ingest that stopped early and clears the "Embedding stopped early" note. The app and CI never run it. How to run it: `.superpowers/sdd/2026-11-12-audit-remediation/task-E1c-report.md`, "Item 7".
+- **Front end.** Rows and cards open from the keyboard; hover-only controls show on keyboard focus; the palette and lightbox are dialogs that hold and return focus; every dialog has a description; the mobile sidebar hides the hamburger while open and still slides; the Files rail and documents dialog share one list; Stop appears while a request is pending; follow-up chips keep their reply and their order; Escape asks before discarding a draft and is ignored during an IME composition; a saved default model survives an empty model list; a deleted document no longer comes back from an in-flight load. The full list is in the CHANGELOG.
+- **Not done.** `eslint-plugin-react-hooks` stays pinned at 7.0.1: 7.1.1 raises 20 errors / 23 warnings (the React Compiler rules). This is an open item. The document preview's PDF iframe gets no sandbox attribute, because Chromium does not render a PDF in a sandboxed iframe.
+
+### Not proven in this environment
+
+- Row-lock ordering under real concurrency: `linkGeneratedImages` against `replaceAssistantReply`, and the `FOR SHARE` project-id subquery against `moveChatToProject`. PGlite has one connection; reviewers found no inversion by reading.
+- Whether the AI SDK waits for an in-flight tool call after an abort. That decides whether an image still uploading at Stop is removed at once or left for `deleteChat`'s sweep.
+- That real Supabase Storage refuses a no-overwrite write to an existing path. The tests use a strict fake. With the random path segment a collision is not reachable in practice.
+- Nothing from E1b, E2a or E2b has been seen in a browser. See the owner's browser checklist below.
+- The end-to-end specs first run in CI at the next push. The palette's markup changed; every locator was read against it and still matches.
+
+### Phase E: known gaps left open
+
+- Image wrong links after an identical-text take-over (most likely two image-only replies, which both store empty text): the turn ends owning the row, the take-back write fails, or the function dies before it settles. Loss: when a checkpoint write commits but throws, the recorder marks the turn superseded and its own images are taken back. Owner follow-up: have the recorder remember the uncertain snapshot and retry its compare against it, together with the parked model extension.
+- The rerank prompt sees raw chunk bodies (and raw past-message content), so a chunk can push its own ranking within the candidate set. Follow-up: JSON-encode each candidate.
+- A forged page anchor in a document's own text can misplace pages within that document.
+- Brace and angle-bracket opener forgeries of a source header are not caught, nor homoglyphs, full-width letters and digits, HTML entities, or a forgery split across a chunk boundary.
+- Nothing ties a citation to the chunks the turn retrieved: the chip resolves any document id in the project.
+- Attachments on a send stopped before the first byte are lost on reload, even when the server saved the user row.
+- Recorded, not fixed: a user row with no reply when context assembly throws after the save (predates the phase); the request-start project id passed to the tools is now a dead parameter; the project Storage sweep is awaited after the delete (moving it into `after()` is the follow-up); `idx_artifact_versions_artifact_id` is now redundant with the new unique index; the recent-message window can step back past its cap when replies run consecutively (a small bounded slack is the follow-up); dialogs other than the palette and lightbox still drop focus to the page on close; only the opened document is re-signed.
+
+### Deferred to the fix round after the whole-branch review
+
+- The `recentTail` docstring at `src/lib/contextBudget.ts:140-143` still says the window always opens on a user message and can send a few more than the cap. `docs/architecture/rag-pipeline.md` describes the code correctly.
+- Two assertions that can no longer fail now that `saveMessage` is not an action: `tests/hooks/page-chat-turns.test.tsx:182`, and the unused `saveMessage` key in the actions mock in `tests/hooks/useChatPersistence.test.ts`.
+
+### Parked, waiting for the owner
+
+- Bring `.claude/skills/chat-turn-persistence/SKILL.md` in line with E1b. Its line 12 still says the client links generated images, and its code-to-model line references and sync commit predate `2cc848c`. The ledger's `Parked:` lines list the stale lines and suggest extending the model with a link-images action and empty-text writes. It is an ask-first edit. The formal check itself still passes unchanged; its model covers the recorder's writes, not image linking.
+
+## Owner steps before the Phase E release
+
+In this order. Nothing touches production before the owner says who applies the migration.
+
+1. **Security scan first.** The `claude-security` plugin's scan of `1f8db87..HEAD`, with nothing else changing code while it runs.
+2. **Whole-branch review** (the plan's Final gate, Fable), with the pstack `interrogate` experiment beside it.
+3. **One fix round** for what steps 1 and 2 find, plus the deferred minors above. If it changes code, it is reviewed and the scan is repeated on the changed range.
+4. **Migration `0025`, before the push** (standing rule: migrate before pushing).
+   - What it does: it locks `artifact_versions`, renumbers duplicate `(artifact_id, version)` rows instead of deleting them, drops `idx_chunks_document_id` (`IF EXISTS`), creates the unique index `uq_artifact_versions_artifact_version`, and adds the CHECKs `documents_status_chk` and `messages_role_chk`. Reference: `docs/architecture/database.md`.
+   - Read-only pre-checks: the four in `.superpowers/sdd/2026-11-12-audit-remediation/task-E1a-report.md` ("Read-only pre-checks for the owner": duplicate versions, statuses and roles outside the allowed sets, and 25 rows in `drizzle.__drizzle_migrations`), plus two from the ledger: `to_regclass('public.idx_chunks_document_id')` is non-null, and no constraint named `documents_status_chk` or `messages_role_chk` exists yet. A status or role outside the set fails the whole migration and nothing is applied; the owner then decides how to map those rows.
+   - Apply it in a quiet window. It takes strong table locks: SHARE ROW EXCLUSIVE on `artifact_versions`, and ACCESS EXCLUSIVE on `documents` and `messages` while the CHECKs validate every row and on `document_chunks` for the index drop. Its lock order can deadlock with a concurrent ingest. Postgres then aborts one side, the migration rolls back cleanly, and it is simply re-run.
+   - Tell the user: renumbered duplicate artifact versions get numbers after the artifact's newest version, so they appear above the current version in the Versions tab.
+   - Afterwards verify 26 rows in `drizzle.__drizzle_migrations`, and only then change `CLAUDE.md`'s "Applied to Supabase" line to `0000`–`0025`.
+5. **Release as v4.59.0**: stamp the CHANGELOG's `[Unreleased]` section, bump the version, tag, push with tags, wait for CI (the first CI run of the changed end-to-end paths), publish the GitHub release, update this handoff.
+
+After the release:
+
+- Run the chunk backfill: first with `--dry-run`, then for real (`task-E1c-report.md`, "Item 7").
+- Walk the browser checklist below on production.
+- Decide on the parked `SKILL.md` update.
+
+### Owner's browser checklist (Phase E)
+
+Collected from the ledger and the task reports. Nothing here has been seen in a browser.
+
+Chat, images and attachments:
+- Generate an image in a Claude chat and reload: it appears exactly once.
+- Stop right after an image appears and reload: the image is kept.
+- Regenerate a reply that has an image: the old image goes and the new one shows.
+- Delete that message, then the chat, then a project. In the Supabase dashboard, the `attachments`, `documents`, `images` and `artifacts` folders for them are empty.
+- Attach an image to a message in a project chat: it saves and shows after a reload.
+- Attach a text file whose name contains `] -->` and a bracketed source line: the chip shows the full name, also after a reload.
+- Stop while a request is pending (a project chat with documents delays the first byte): after about 0.6 s the spinner becomes Stop; the composer is usable at once; a reload shows the user message if the server saved it. Also on a regenerate (the old reply must come back and survive a reload) and on the first send of a new chat. A double click on Send must not stop the turn.
+- Escape with a draft: the confirm appears and Cancel keeps the draft. During a Chinese or Japanese IME composition, no prompt. With the palette, a chat menu or the lightbox open, Escape closes only that overlay.
+
+Documents:
+- Leave a project open for more than 50 minutes (or over 1 h), then open a PDF card or a citation chip: the preview loads after one `refreshSignedUrls` call.
+- Open a document's preview while it is still uploading or indexing: no "Open original" link until it is ready.
+- An HTML file renamed `.pdf` is refused; a PDF with a leading byte-order mark is accepted.
+- A ready document with the "Embedding stopped early" note shows it; after the backfill the note is gone. A document with both the note and failed pages shows both in the Partial tooltip and the preview banner.
+- Delete a document from the Files rail right after opening the rail: it does not reappear.
+- Pick or drop several files in the documents dialog: all upload.
+
+Artifacts, images and layout:
+- The Artifacts gallery shows a PDF artifact's first page through the proxy. A sheet artifact with empty cells shows them empty.
+- A new blank artifact's host chat appears in Recents.
+- Images: the no-key and storage 503 messages; the empty-filter state.
+- Drag the artifact panel edge (in a chat and in the gallery) and the project rail edge: smooth, the sidebar still auto-collapses while the panel widens, the width survives a reload, and on touch a cancelled drag ends.
+- Home: no hydration warning in the console; the greeting appears just after load.
+
+Keyboard and accessibility:
+- Tab through the sidebar (Recents, then Archived), a project landing page, the Projects grid, the Artifacts gallery, the Images studio and a document grid: the title buttons show a focus ring that is not clipped, and hidden controls appear when the keyboard reaches them. A mouse click looks as before, and a hover-revealed control does not stay stuck after a click.
+- Open any "…" menu with Enter and use the arrow keys: the highlighted item takes the hover background, Delete items included.
+- At phone width: the sidebar slides in and out over about 300 ms; the hamburger is never seen on top of it; opening it puts focus on Home, with no ring after a tap.
+- Lightbox: page scroll is locked behind it and the layout does not shift; it still fades; Escape and an outside click close it; focus returns to the image; the fade-out does not swallow the next click.
+- Command palette: Ctrl+K opens it with the cursor in the search field; Escape closes it and returns focus; Tab stays inside; a backdrop click closes it. Ctrl+K does nothing while a chat menu is open (intended); with the lightbox open it opens the palette underneath. Check focus return on production and in development (StrictMode).
+- Gallery dropdowns: open Filter by with Enter, Tab to an option, press Escape: it closes and focus returns to the trigger.
+- With NVDA or VoiceOver: rows read as buttons named by title; the palette reads as "Command palette, dialog"; close buttons read "Close"; each dialog reads its description.
+- Tab order and native Enter/Space activation (the tests fire the click a key would send).
+
+Settings and look:
+- Save Display name, API keys and Model defaults once each on production (the settings write allow-list).
+- Settings → Defaults → Save while the model list is loading or failed, or with no Anthropic key: the saved default model is unchanged afterwards. "Use first available" still clears it.
+- Colours in light and dark: the chat menu's Delete items (hover and arrow-key highlight identical), the delete-confirm dialog, toasts, document status chips, the preview's warning banner, the user avatar.
 
 ## What Phase R changed
 
@@ -68,7 +187,7 @@ Still open (owner):
 
 - A reply stopped during its **first step writes no `usage_events` row** (token counts are only known at step end). With cancellation on this becomes the common Stop case. The provider invoice is right; the in-app ledger under-counts.
 - A killed function leaves no usage row for that turn, and loses the text after its last checkpoint.
-- Four rare turn-persistence residuals: a `save` or `update` that fails after its commit; a same-text take-over; a superseded turn stopped in a second tab linking its images to the other turn's row. Closing the last two properly needs a row-ownership column (a migration). After v4.58.1 a take-over or Delete that happens before the turn finishes is noticed even when the text is unchanged; still missed: a take-over that writes identical text (most likely two image-only replies, which both store empty text), one followed by a DB error on the final confirming write (the id is still reported, so an ordinary DB error never drops image links), and one that lands after the confirm.
+- Four rare turn-persistence residuals: a `save` or `update` that fails after its commit; a same-text take-over; a superseded turn stopped in a second tab linking its images to the other turn's row. Closing the last two properly needs a row-ownership column (a migration). After v4.58.1 a take-over or Delete that happens before the turn finishes is noticed even when the text is unchanged; still missed: a take-over that writes identical text (most likely two image-only replies, which both store empty text), one followed by a DB error on the final confirming write (the id is still reported, so an ordinary DB error never drops image links), and one that lands after the confirm. Since Phase E the server, not the client, links `generate_image` images, compare-and-set on the reply's text, so the image cases in this bullet are replaced by the ones listed under "Phase E: known gaps left open".
 - An abandoned extraction upload in a chat that is never uploaded to again and never deleted stays in Storage.
 
 ## Flaky test (take into Phase D1's test-hygiene sweep)
