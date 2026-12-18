@@ -23,12 +23,26 @@ function CodePreview({ content, language }: { content: string; language: string 
   return <pre className="overflow-x-auto rounded-lg bg-muted p-3 text-sm font-mono whitespace-pre">{content}</pre>
 }
 
+// Stored sheet JSON is not trusted to have the right shape (an edit or an old
+// row): a null sheet, a non-array `rows` or a non-array row used to throw while
+// rendering. Anything that is not a sheet object, or a row that is not an
+// array, is skipped.
+function readSheets(content: string): SheetSpec[] {
+  let parsed: unknown
+  try { parsed = JSON.parse(content) } catch { return [] }
+  if (!Array.isArray(parsed)) return []
+  return parsed.flatMap((s): SheetSpec[] => {
+    if (!s || typeof s !== 'object') return []
+    const { name, rows } = s as { name?: unknown; rows?: unknown }
+    return [{
+      name: typeof name === 'string' ? name : '',
+      rows: Array.isArray(rows) ? rows.filter((r): r is (string | number)[] => Array.isArray(r)) : [],
+    }]
+  })
+}
+
 function SheetsPreview({ content }: { content: string }) {
-  let sheets: SheetSpec[] = []
-  try {
-    const parsed = JSON.parse(content)
-    if (Array.isArray(parsed)) sheets = parsed
-  } catch { /* not valid JSON — fall through to empty */ }
+  const sheets = readSheets(content)
 
   if (sheets.length === 0) return <p className="text-sm text-muted-foreground">No preview available — download the file.</p>
 
@@ -40,12 +54,12 @@ function SheetsPreview({ content }: { content: string }) {
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-xs">
               <tbody>
-                {(sheet.rows ?? []).map((row, ri) => (
+                {sheet.rows.map((row, ri) => (
                   <tr key={ri}>
                     {row.map((cell, ci) =>
                       ri === 0
-                        ? <th key={ci} className="border border-border bg-muted/40 px-2 py-1 text-left font-semibold">{String(cell)}</th>
-                        : <td key={ci} className="border border-border px-2 py-1">{String(cell)}</td>
+                        ? <th key={ci} className="border border-border bg-muted/40 px-2 py-1 text-left font-semibold">{cell == null ? '' : String(cell)}</th>
+                        : <td key={ci} className="border border-border px-2 py-1">{cell == null ? '' : String(cell)}</td>
                     )}
                   </tr>
                 ))}

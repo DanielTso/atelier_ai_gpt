@@ -41,6 +41,16 @@ describe('ArtifactPreview', () => {
     expect(screen.getByText('2')).toBeTruthy()
   })
 
+  // §2.5 low: malformed sheet JSON (a null sheet, a row that is not an array)
+  // threw while rendering and took the page to the error screen.
+  it('renders malformed sheets content without throwing', () => {
+    const content = JSON.stringify([null, 'x', { name: 'S', rows: [['A', 'B'], 'not a row', null, [1, null]] }, { name: 'T', rows: 'nope' }])
+    render(<ArtifactPreview artifact={artifact({ type: 'xlsx', format: 'sheets', content })} />)
+    expect(screen.getByText('A')).toBeTruthy()
+    expect(screen.getByText('1')).toBeTruthy()
+    expect(screen.getByText('T')).toBeTruthy()
+  })
+
   it('renders a pdf via the same-origin proxy iframe', () => {
     // PDFs embed through the same-origin proxy (/api/artifacts/:id/raw), not the
     // cross-origin signed URL — browsers block cross-origin PDFs in an iframe.

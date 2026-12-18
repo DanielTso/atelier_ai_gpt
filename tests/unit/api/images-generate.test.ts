@@ -75,8 +75,10 @@ describe('POST /api/images/generate', () => {
     const POST = await importRoute()
     const res = await POST(req({ prompt: 'a sunset' }))
     expect(res.status).toBe(503)
-    const body = await res.json() as { error: string }
+    const body = await res.json() as { error: string; reason?: string }
     expect(body.error).toMatch(/Gemini API key/i)
+    // The Images view tells the two 503s apart by this, not by the wording.
+    expect(body.reason).toBe('no-gemini-key')
   })
 
   it('returns 503 when storage is not configured', async () => {
@@ -84,8 +86,9 @@ describe('POST /api/images/generate', () => {
     const POST = await importRoute()
     const res = await POST(req({ prompt: 'a sunset' }))
     expect(res.status).toBe(503)
-    const body = await res.json() as { error: string }
+    const body = await res.json() as { error: string; reason?: string }
     expect(body.error).toMatch(/storage/i)
+    expect(body.reason).toBe('storage-not-configured')
   })
 
   it('returns 400 for invalid request body (empty prompt)', async () => {

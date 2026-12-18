@@ -19,12 +19,14 @@ function TypeTile({ type }: { type: string }) {
 function SheetsMini({ content }: { content: string | null | undefined }) {
   let sheet: SheetSpec | undefined
   try { sheet = (JSON.parse(content ?? '[]') as SheetSpec[])[0] } catch { sheet = undefined }
-  if (!sheet?.rows?.length) return <TypeTile type="xlsx" />
+  // Malformed stored JSON (a non-array row) must not throw, as in SheetsPreview.
+  const rows = Array.isArray(sheet?.rows) ? sheet.rows.filter(r => Array.isArray(r)) : []
+  if (!rows.length) return <TypeTile type="xlsx" />
   return (
     <div className="h-full w-full overflow-hidden bg-card p-2">
       <table className="w-full border-collapse text-[7px] leading-tight text-foreground">
         <tbody>
-          {sheet.rows.slice(0, 8).map((row, i) => (
+          {rows.slice(0, 8).map((row, i) => (
             <tr key={i}>
               {row.slice(0, 6).map((cell, j) => (
                 <td key={j} className="truncate border border-border/50 px-1 py-0.5">{String(cell)}</td>
@@ -65,8 +67,10 @@ export function ArtifactThumbnail({ artifact }: { artifact: ArtifactSummary }) {
           className="pointer-events-none h-[200%] w-[200%] origin-top-left scale-50 border-0 bg-white"
         />
       ) : artifact.type === 'pdf' && artifact.downloadUrl ? (
+        // The SAME-ORIGIN proxy, as in ArtifactPreview: browsers block a
+        // cross-origin PDF (the signed Storage URL) inside an iframe (F19).
         <iframe
-          src={`${artifact.downloadUrl}#toolbar=0&navpanes=0`}
+          src={`/api/artifacts/${artifact.id}/raw#toolbar=0&navpanes=0`}
           title={artifact.title}
           aria-hidden
           className="pointer-events-none h-full w-full border-0"

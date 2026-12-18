@@ -30,7 +30,7 @@ _Moved word for word from the root `CLAUDE.md` on 2026-11-12 so it loads only wh
 Components in `src/components/chat/`:
 - `ArtifactsView.tsx` — the Artifacts gallery view (`activeView === 'artifacts'`: search + type filter via `filterArtifacts`, a grid of `ArtifactGalleryCard`s, the `ArtifactWorkspace` panel; uses `useAutoCollapseSidebar`).
 - `ArtifactGalleryCard.tsx` — one gallery card: `ArtifactThumbnail` preview, title, type label, "Edited …" age, a chip that opens the source chat, and a hover-revealed Download link.
-- `ArtifactThumbnail.tsx` — lazily rendered (IntersectionObserver) card thumbnail: scaled sandboxed HTML (`sandbox="allow-scripts"`), a mini sheet grid for xlsx, a text excerpt for docx/pptx, a PDF iframe of the signed `downloadUrl` (the known exception to the same-origin PDF proxy rule), else a type tile.
+- `ArtifactThumbnail.tsx` — lazily rendered (IntersectionObserver) card thumbnail: scaled sandboxed HTML (`sandbox="allow-scripts"`), a mini sheet grid for xlsx, a text excerpt for docx/pptx, a PDF iframe of the same-origin proxy `/api/artifacts/:id/raw` (like `ArtifactPreview`; shown when the artifact has a stored file), else a type tile.
 - `CapacityBar.tsx` — "N% of project capacity used" bar in the Files rail; the cap is `PROJECT_CAPACITY_BYTES`.
 - `ChatHeader.tsx` — chat title (inline rename), project breadcrumb, and the project-chat ⋮ menu with "Project settings".
 - `FollowUpChips.tsx` — the clickable next-step suggestions under a finished reply (fed by `useFollowUps`).

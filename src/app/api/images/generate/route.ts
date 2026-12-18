@@ -28,11 +28,12 @@ export async function POST(req: Request) {
 
     const apiKey = await getGeminiApiKey()
     if (!apiKey) {
-      return NextResponse.json({ error: 'Set a Gemini API key in Settings.' }, { status: 503 })
+      // `reason` lets the Images view tell its two 503s apart without matching wording.
+      return NextResponse.json({ error: 'Set a Gemini API key in Settings.', reason: 'no-gemini-key' }, { status: 503 })
     }
 
     if (!isStorageConfigured()) {
-      return NextResponse.json({ error: 'Image storage is not configured.' }, { status: 503 })
+      return NextResponse.json({ error: 'Image storage is not configured.', reason: 'storage-not-configured' }, { status: 503 })
     }
 
     let bytes: Buffer, mediaType: string, ext: string

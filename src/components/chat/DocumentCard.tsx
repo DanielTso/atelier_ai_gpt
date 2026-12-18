@@ -79,8 +79,9 @@ export const DocumentCard = memo(function DocumentCard({ doc, onOpen, onDelete, 
               title={doc.status === 'ready' && doc.errorMessage
                 // A ready document's note (e.g. embedding stopped early)
                 ? doc.errorMessage
+                // failedPages holds pages vision did not read: failed AND skipped by the cap.
                 : doc.failedPages && doc.failedPages.length > 0
-                ? `Vision failed on pages ${formatPageList(doc.failedPages)}`
+                ? `No vision text for pages ${formatPageList(doc.failedPages)}`
                 : doc.pagesExtracted != null && doc.pageCount != null && doc.pagesExtracted < doc.pageCount
                   ? `Extracted ${doc.pagesExtracted} of ${doc.pageCount} pages`
                   : 'Partial extraction — some content may be missing'}

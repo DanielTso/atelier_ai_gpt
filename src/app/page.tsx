@@ -1085,11 +1085,15 @@ export default function Home() {
       e.preventDefault()
       handleSendMessage()
     }
-    // Clear on Escape
-    if (e.key === 'Escape') {
-      setInput("")
-      ;(e.target as HTMLTextAreaElement).blur()
-    }
+    if (e.key === 'Escape') handleComposerEscape(e.target as HTMLTextAreaElement)
+  }
+
+  // Escape clears the composer and leaves it — but a draft is only thrown away
+  // once the user agrees (it used to be wiped with no undo).
+  const handleComposerEscape = (textarea: HTMLTextAreaElement) => {
+    if (input.trim() && !window.confirm('Discard the message you are writing?')) return
+    setInput("")
+    textarea.blur()
   }
 
   // Project-landing composer: create a chat in the CURRENT project (applying its
@@ -1184,10 +1188,7 @@ export default function Home() {
       e.preventDefault()
       handleProjectLandingCompose()
     }
-    if (e.key === 'Escape') {
-      setInput("")
-      ;(e.target as HTMLTextAreaElement).blur()
-    }
+    if (e.key === 'Escape') handleComposerEscape(e.target as HTMLTextAreaElement)
   }
 
   const handleProjectLandingFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -1401,6 +1402,12 @@ export default function Home() {
   }, [])
   const openProjectChat = useCallback((id: number) => {
     openChat(id, chatsRef.current.find(c => c.id === id)?.projectId ?? null)
+  }, [openChat])
+  // The artifact gallery's "open chat" chip: any chat — an archived one included —
+  // under its own project, not whichever project was open before the gallery.
+  const openGalleryChat = useCallback((id: number) => {
+    const lists = { chats: chatsRef.current, standaloneChats: standaloneChatsRef.current, archivedChats: archivedChatsRef.current }
+    openChat(id, findChatById(id, lists)?.projectId ?? null)
   }, [openChat])
 
   const handleUpdateChatTitle = useCallback(async (id: number, title: string) => {
@@ -1678,7 +1685,7 @@ export default function Home() {
           />
         ) : activeView === 'artifacts' ? (
           <ArtifactsView
-            onOpenChat={(chatId) => { setActiveView('home'); setActiveChatId(chatId) }}
+            onOpenChat={openGalleryChat}
             onChatCreated={handleArtifactHostChatCreated}
             sidebarCollapsedRef={sidebarCollapsedRef}
             setSidebarCollapsed={setSidebarCollapsed}

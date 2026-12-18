@@ -6,6 +6,8 @@
 // - U13: the documents dialog and the project Files rail show one list.
 // - U19: a request that was sent but has not started streaming can be stopped.
 // - U16: the host chat of a new blank artifact is known to the page.
+// - "Also noted": Escape asks before clearing a draft; opening an archived chat
+//   from the artifact gallery opens it under its own project.
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from 'vitest'
 import { render, screen, fireEvent, waitFor, act, cleanup, configure, within } from '@testing-library/react'
 
@@ -210,10 +212,55 @@ describe('Home — stopping a request before it streams (U19)', () => {
   })
 })
 
+describe('Home — Escape in the composer (also noted)', () => {
+  it('asks before clearing a draft, and keeps it when the user says no', async () => {
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    render(<Home />)
+    const textarea = await composer()
+    fireEvent.change(textarea, { target: { value: 'A long draft' } })
+    fireEvent.keyDown(textarea, { key: 'Escape' })
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(textarea.value).toBe('A long draft')
+
+    confirm.mockReturnValue(true)
+    fireEvent.keyDown(textarea, { key: 'Escape' })
+    expect(textarea.value).toBe('')
+  })
+
+  it('does not ask when the composer is empty', async () => {
+    const confirm = vi.fn(() => true)
+    vi.stubGlobal('confirm', confirm)
+    render(<Home />)
+    const textarea = await composer()
+    fireEvent.keyDown(textarea, { key: 'Escape' })
+    expect(confirm).not.toHaveBeenCalled()
+  })
+})
+
 describe('Home — opening chats from the artifact gallery', () => {
   const artifact = (id: number, chatId: number, title: string) => ({
     id, chatId, type: 'html', title, status: 'ready', downloadUrl: null, createdAt: null,
     format: 'html', content: '<p>x</p>', version: 1, chatTitle: 'Source', projectName: null,
+  })
+
+  it('opens an archived quick chat under its own project, not the project left open before (also noted)', async () => {
+    action('getProjects').mockResolvedValue([PROJECT])
+    action('getArchivedChats').mockResolvedValue([{ id: 9, projectId: null, title: 'Old notes', archived: true }])
+    action('getAllArtifacts').mockResolvedValue([artifact(3, 9, 'Site page')])
+    window.history.replaceState(null, '', '/?project=7')
+    render(<Home />)
+    expect(await screen.findByText('No files yet')).toBeTruthy()
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Artifacts' })) })
+    await screen.findByText('Site page')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Source' })) })
+
+    await waitFor(() => expect(action('getChatWithContext')).toHaveBeenCalledWith(9))
+    expect(await screen.findByText('Old notes')).toBeTruthy()
+    // The composer's memory status asks about the chat's own scope (a quick chat).
+    await waitFor(() => expect(otherCalls).toContain('/api/embed?chatId=9'))
+    expect(otherCalls).not.toContain('/api/embed?projectId=7')
   })
 
   it('a new blank artifact\'s host chat is known to the page, so its chat opens with its title (U16)', async () => {

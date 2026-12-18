@@ -25,6 +25,14 @@ const TEMPLATES: { label: string; seed: string; icon: typeof Camera; grad: strin
   { label: 'Diagram', seed: 'A clean labeled diagram of ', icon: Network, grad: 'from-stone-sage/20 to-stone-sage/5', color: 'text-stone-sage' },
 ]
 
+type ImageFilter = 'all' | 'standalone' | number
+
+function matchesFilter(image: { projectId: number | null }, filter: ImageFilter): boolean {
+  if (filter === 'all') return true
+  if (filter === 'standalone') return image.projectId == null
+  return image.projectId === filter
+}
+
 const containerVariants: Variants = {
   hidden: {},
   show: { transition: { staggerChildren: 0.06, delayChildren: 0.04 } },
@@ -42,7 +50,7 @@ export function ImagesView({ projects }: ImagesViewProps) {
   const [prompt, setPrompt] = useState('')
   const [aspectRatio, setAspectRatio] = useState('1:1')
   const [genProjectId, setGenProjectId] = useState<number | null>(null)
-  const [filter, setFilter] = useState<'all' | 'standalone' | number>('all')
+  const [filter, setFilter] = useState<ImageFilter>('all')
   const [lightboxImage, setLightboxImage] = useState<GeneratedImageSummary | null>(null)
   const [noKey, setNoKey] = useState(false)
   const promptRef = useRef<HTMLTextAreaElement>(null)
@@ -70,18 +78,21 @@ export function ImagesView({ projects }: ImagesViewProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt: prompt.trim(), aspectRatio, projectId: genProjectId ?? undefined }),
       })
-      if (res.status === 503) {
-        setNoKey(true)
-        toast.error('Set a Gemini API key in Settings to generate images.')
-        return
-      }
       if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        toast.error((body as { error?: string }).error ?? 'Image generation failed.')
+        const body = await res.json().catch(() => ({})) as { error?: string; reason?: string }
+        // Two different 503s: no Gemini key (the hint below says where to add
+        // one) and no image storage (a deployment setting, not the user's key).
+        if (res.status === 503 && body.reason !== 'storage-not-configured') {
+          setNoKey(true)
+          toast.error('Set a Gemini API key in Settings to generate images.')
+          return
+        }
+        toast.error(body.error ?? 'Image generation failed.')
         return
       }
       const { image } = await res.json() as { image: GeneratedImageSummary }
-      setImages(prev => [image, ...prev])
+      // Only into the grid the active filter shows (it is still saved either way).
+      if (matchesFilter(image, filter)) setImages(prev => [image, ...prev])
       setPrompt('')
       setNoKey(false)
       toast.success('Image generated.')
@@ -101,7 +112,9 @@ export function ImagesView({ projects }: ImagesViewProps) {
       .catch(() => toast.error('Delete failed.'))
   }
 
-  const heroOnly = images.length === 0 && !loading
+  // Only a gallery with no images at all (under "All") is the bare hero. A
+  // filter that matches nothing keeps the filter row, so "All" stays reachable (F17).
+  const heroOnly = images.length === 0 && !loading && filter === 'all'
 
   return (
     <div className="relative isolate flex-1 overflow-y-auto">
@@ -233,7 +246,7 @@ export function ImagesView({ projects }: ImagesViewProps) {
       </div>
 
       {/* Gallery — your generated images (hidden in the empty hero state) */}
-      {(loading || images.length > 0) && (
+      {!heroOnly && (
         <div className="max-w-5xl mx-auto w-full px-6 pb-12 pt-8">
           {/* Filter row */}
           <div className="mb-5 flex items-center justify-center gap-2 flex-wrap">
@@ -261,6 +274,8 @@ export function ImagesView({ projects }: ImagesViewProps) {
 
           {loading ? (
             <ImageGridSkeleton />
+          ) : images.length === 0 ? (
+            <p className="py-12 text-center text-sm text-muted-foreground">No images here yet.</p>
           ) : (
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {images.map(img => (

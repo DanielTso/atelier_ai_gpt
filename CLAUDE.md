@@ -135,7 +135,7 @@ Model ids, pricing, effort capabilities and persona tiers come from the live reg
 Image input (`FileUIPart`), document surfaces, chat-attachment persistence, Nano Banana 2 image output, and Claude-generated artifacts (`generate_artifact`, `ArtifactWorkspace`) are documented in [docs/architecture/multimodal-artifacts.md](docs/architecture/multimodal-artifacts.md). Rules that apply even to small edits:
 
 - **Chat attachments are dual-write / dual-read:** a `message_attachments` row carries `storage_path` (Storage configured) or a base64 `data_url` (fallback) — one or the other; keep both paths working.
-- **PDF previews iframe the same-origin proxy** `/api/artifacts/:id/raw` (`ArtifactPreview`), not the cross-origin Supabase signed URL (browsers increasingly block it). Known exceptions that still iframe a signed URL: `ArtifactThumbnail` (the gallery card) and `DocumentPreviewDialog` (for ready documents).
+- **PDF previews iframe the same-origin proxy** `/api/artifacts/:id/raw` (`ArtifactPreview`, and the gallery card's `ArtifactThumbnail`), not the cross-origin Supabase signed URL (browsers increasingly block it). The known exception that still iframes a signed URL: `DocumentPreviewDialog` (for ready documents).
 - **HTML artifact previews stay sandboxed** (`<iframe srcDoc>` with `sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"` — popups so a page's links open in a new tab on click; never `allow-same-origin`).
 
 ## AI SDK v6 Gotchas

@@ -61,9 +61,12 @@ export const ModelDefaultsSettingsTab = memo(function ModelDefaultsSettingsTab({
   const handleSave = async () => {
     setSaving(true)
     try {
-      const entries: { key: string; value: string }[] = []
-      if (defaultModel) entries.push({ key: 'default-model', value: defaultModel })
-      entries.push({ key: 'default-system-prompt', value: defaultSystemPrompt })
+      // Always written: "Use first available" is an empty value, and skipping the
+      // write left a stale or retired default model in place.
+      const entries: { key: string; value: string }[] = [
+        { key: 'default-model', value: defaultModel },
+        { key: 'default-system-prompt', value: defaultSystemPrompt },
+      ]
       await setSettings(entries)
       toast.success('Defaults saved')
       onSettingsChanged?.()

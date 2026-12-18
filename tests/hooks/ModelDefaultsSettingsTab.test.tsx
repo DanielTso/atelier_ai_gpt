@@ -41,6 +41,16 @@ describe('ModelDefaultsSettingsTab — save feedback (U17)', () => {
     expect(onSettingsChanged).not.toHaveBeenCalled()
   })
 
+  // §2.5 low: "Use first available" (an empty pick) skipped the write, so a stale
+  // or retired default model survived every save.
+  it('clears a stale default model when saved with "Use first available"', async () => {
+    mockGetSetting.mockImplementation(async (key: string) => (key === 'default-model' ? 'claude-retired-1' : null))
+    render(<ModelDefaultsSettingsTab models={[]} />)
+    fireEvent.click(await screen.findByRole('button', { name: /save defaults/i }))
+    await waitFor(() => expect(mockSetSettings).toHaveBeenCalled())
+    expect(mockSetSettings.mock.calls[0][0]).toContainEqual({ key: 'default-model', value: '' })
+  })
+
   it('still renders the form when loading the saved defaults fails', async () => {
     mockGetSetting.mockRejectedValue(new Error('db down'))
     render(<ModelDefaultsSettingsTab models={[]} />)

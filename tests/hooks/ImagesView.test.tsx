@@ -39,6 +39,9 @@ vi.mock('@/app/actions', () => ({
   deleteGeneratedImage: vi.fn(async () => {}),
 }))
 
+const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }))
+vi.mock('sonner', () => ({ toast: { error: (...a: unknown[]) => toastError(...a), success: vi.fn() } }))
+
 afterEach(cleanup)
 
 import { ImagesView } from '@/components/chat/ImagesView'
@@ -136,6 +139,56 @@ describe('ImagesView', () => {
     expect(mockedDownload).toHaveBeenCalledTimes(1)
     expect(mockedDownload.mock.calls[0]![0]).toBe('https://example.com/img1.webp')
     expect(mockedDownload.mock.calls[0]![1]).toMatch(/^atelier-image-1\.webp$/)
+  })
+
+  // F17: a project filter with no images used to hide the filter row itself,
+  // leaving no way back to "All".
+  it('keeps the filter row when a filter has no images, so "All" is still reachable', async () => {
+    render(<ImagesView projects={PROJECTS} />)
+    await waitFor(() => expect(screen.getByText('A red sunset over mountains')).toBeTruthy())
+    vi.mocked(getGeneratedImages).mockResolvedValueOnce([])
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'CapRock_HUB' })) })
+    await waitFor(() => expect(vi.mocked(getGeneratedImages).mock.calls.at(-1)![0]).toBe(4))
+    expect(await screen.findByText('No images here yet.')).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'All' })) })
+    await waitFor(() => expect(screen.getByText('A red sunset over mountains')).toBeTruthy())
+  })
+
+  // Also noted: a new image was prepended whatever the active filter.
+  it('does not prepend a new image that the active filter excludes', async () => {
+    const standaloneImage = {
+      id: 99, projectId: null, prompt: 'Standalone sketch', aspectRatio: '1:1', mediaType: 'image/webp',
+      url: 'https://example.com/new.webp', fileSize: 1000, createdAt: new Date(),
+    }
+    global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ image: standaloneImage }) } as Response))
+    render(<ImagesView projects={PROJECTS} />)
+    await waitFor(() => expect(screen.getByText('A red sunset over mountains')).toBeTruthy())
+    vi.mocked(getGeneratedImages).mockResolvedValueOnce([
+      { id: 2, projectId: 3, prompt: 'Blueprint of a steel frame building', aspectRatio: '16:9', mediaType: 'image/webp', url: 'https://example.com/img2.webp', fileSize: 67890, createdAt: new Date('2026-06-27') },
+    ])
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Drover_HUB' })) })
+    await waitFor(() => expect(screen.queryByText('A red sunset over mountains')).toBeNull())
+
+    fireEvent.change(screen.getByPlaceholderText('Describe your image'), { target: { value: 'Standalone sketch' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /generate/i })) })
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled())
+    expect(screen.queryByText('Standalone sketch')).toBeNull()
+    expect(screen.getByText('Blueprint of a steel frame building')).toBeTruthy()
+  })
+
+  // Also noted: every 503 read as "no Gemini key", including "storage not configured".
+  it('tells a missing storage configuration apart from a missing Gemini key', async () => {
+    global.fetch = vi.fn(async () => ({
+      ok: false,
+      status: 503,
+      json: async () => ({ error: 'Image storage is not configured.', reason: 'storage-not-configured' }),
+    } as Response))
+    render(<ImagesView projects={PROJECTS} />)
+    await waitFor(() => expect(screen.getByText('A red sunset over mountains')).toBeTruthy())
+    fireEvent.change(screen.getByPlaceholderText('Describe your image'), { target: { value: 'test' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /generate/i })) })
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Image storage is not configured.'))
+    expect(screen.queryByText(/No Gemini API key configured/i)).toBeNull()
   })
 
   it('re-calls getGeneratedImages with the right arg when filter changes', async () => {

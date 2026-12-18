@@ -60,10 +60,12 @@ describe('DocumentCard', () => {
     expect(screen.getByText(/partial/i).closest('[title]')?.getAttribute('title')).toMatch(/some content may be missing/i)
   })
 
+  // C5 review: failedPages also holds pages skipped by the vision cap, which did
+  // not "fail" — the tooltip is neutral.
   it('prefers the failed-pages tooltip when failedPages is populated', () => {
     render(<DocumentCard doc={{ ...base, extractionPartial: true, pagesExtracted: 60, pageCount: 80, failedPages: [12, 13, 14, 30] }} onOpen={() => {}} onDelete={() => {}} />)
     const badge = screen.getByText(/partial/i)
-    expect(badge.closest('[title]')?.getAttribute('title')).toBe('Vision failed on pages 12–14, 30')
+    expect(badge.closest('[title]')?.getAttribute('title')).toBe('No vision text for pages 12–14, 30')
   })
 
   it('shows no Partial badge when extractionPartial is falsy', () => {

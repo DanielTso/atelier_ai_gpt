@@ -45,14 +45,19 @@ export const ProjectDocumentsDialog = memo(function ProjectDocumentsDialog({
   }, [docs])
 
   const { upload, replace, uploading } = useDocumentUpload()
-  const handleUpload = async (file: File) => {
-    try {
-      await upload(file, projectId)
-      toast.success(`Uploaded and indexed: ${file.name}`)
-      await docs.reload()
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Upload failed')
+  // Every file picked or dropped, one after another (as the Files rail does),
+  // then one reload — it used to take only the first.
+  const handleUpload = async (files: File[]) => {
+    if (files.length === 0) return
+    for (const file of files) {
+      try {
+        await upload(file, projectId)
+        toast.success(`Uploaded and indexed: ${file.name}`)
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : `Upload failed: ${file.name}`)
+      }
     }
+    await docs.reload()
   }
   const handleReplace = async (docId: number, file: File) => {
     try {
@@ -65,8 +70,7 @@ export const ProjectDocumentsDialog = memo(function ProjectDocumentsDialog({
   }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (file) handleUpload(file)
+    handleUpload(Array.from(e.target.files ?? []))
     // Reset so the same file can be uploaded again
     e.target.value = ''
   }
@@ -74,8 +78,7 @@ export const ProjectDocumentsDialog = memo(function ProjectDocumentsDialog({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault()
     setDragOver(false)
-    const file = e.dataTransfer.files[0]
-    if (file) handleUpload(file)
+    handleUpload(Array.from(e.dataTransfer.files))
   }
 
   const handleDelete = async (docId: number, filename: string) => {
@@ -137,6 +140,7 @@ export const ProjectDocumentsDialog = memo(function ProjectDocumentsDialog({
             <input
               ref={fileInputRef}
               type="file"
+              multiple
               className="hidden"
               accept=".pdf,.docx,.xlsx,.txt,.md,.csv,.py,.js,.ts,.tsx,.jsx,.json,.html,.css,.java,.c,.cpp,.go,.rs,.rb,.php,.sh,.yaml,.yml,.xml,.sql,.png,.jpg,.jpeg,.webp"
               onChange={handleFileChange}
