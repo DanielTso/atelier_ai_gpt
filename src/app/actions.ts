@@ -1,5 +1,6 @@
 'use server'
 
+import { randomUUID } from 'node:crypto'
 import { db } from '@/db'
 import { projects, chats, messages, settings, messageEmbeddings, personaUsage, documents, documentChunks, documentRevisions, messageAttachments, artifacts, artifactVersions, memorySuggestions, generatedImages, usageEvents } from '@/db/schema'
 import { eq, desc, isNull, isNotNull, and, or, lte, gt, gte, asc, count, inArray, notInArray, like, sql } from 'drizzle-orm'
@@ -721,15 +722,19 @@ export async function saveMessageAttachments(
   if (isStorageConfigured()) {
     // Upload serially and track what landed, so a mid-batch failure cleans up the
     // already-uploaded objects instead of orphaning them (the insert below is
-    // all-or-nothing, so a partial upload must not leave stray blobs). Never
-    // upsert: an object already at a path is refused, not replaced, so the
-    // clean-up can only ever remove objects this call created.
+    // all-or-nothing, so a partial upload must not leave stray blobs). Each
+    // object gets a random segment in its path (<i>-<8 hex>-<name>), so a call
+    // owns every object it writes: an object left at an earlier save's path (a
+    // regenerate keeps the reply's row id) can never block or be replaced by
+    // this one. Never upsert either, so the clean-up can only ever remove
+    // objects this call created. Reads use the stored path, so rows saved
+    // before the random segment keep working.
     const rows: typeof messageAttachments.$inferInsert[] = []
     const uploaded: string[] = []
     let inserted: typeof messageAttachments.$inferSelect[]
     try {
       for (const [i, a] of attachments.entries()) {
-        const path = `attachments/${chatId}/${messageId}/${i}-${sanitizeAttachmentName(a.filename)}`
+        const path = `attachments/${chatId}/${messageId}/${i}-${randomUUID().slice(0, 8)}-${sanitizeAttachmentName(a.filename)}`
         await uploadBuffer(path, dataUrlToBuffer(a.dataUrl), a.mediaType, { upsert: false })
         uploaded.push(path)
         rows.push({ messageId, chatId, filename: a.filename, mediaType: a.mediaType, storagePath: path, dataUrl: null, fileSize: a.fileSize })

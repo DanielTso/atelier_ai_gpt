@@ -174,7 +174,7 @@ describe('POST /api/extract { chatId, storagePath }', () => {
       `attachments/8/pending/${UUID}-geotech.txt`, // another chat
       `attachments/compose/pending/${UUID}-geotech.txt`, // compose prefix for a real chat
       `documents/1/2/plan.pdf`, // project documents
-      `attachments/7/12/0-photo.png`, // a saved message attachment
+      `attachments/7/12/0-1a2b3c4d-photo.png`, // a saved message attachment
       `attachments/7/pending/../../../documents/1/2/plan.pdf`, // traversal
       `attachments/7/pending/${UUID}-a/b.txt`, // extra segment
       `attachments/7/pending/not-a-uuid-geotech.txt`,

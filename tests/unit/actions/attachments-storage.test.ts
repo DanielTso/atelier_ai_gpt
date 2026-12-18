@@ -42,6 +42,12 @@ import {
 import { createArtifact, addArtifactVersion } from '@/lib/artifacts/artifactRows'
 import { saveMessage } from '@/lib/chatTurnDb'
 
+// A saved attachment's Storage path: attachments/<chatId>/<messageId>/<i>-<8 hex>-<name>.
+// The random segment makes every save own the objects it writes.
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const savedPath = (chat: number, msg: number, i: number, name: string) =>
+  new RegExp(`^attachments/${chat}/${msg}/${i}-[0-9a-f]{8}-${escapeRe(name)}$`)
+
 describe('attachment storage lifecycle', () => {
   let chatId: number
   let messageId: number
@@ -75,12 +81,12 @@ describe('attachment storage lifecycle', () => {
       { filename: 'pic.png', mediaType: 'image/png', dataUrl, fileSize: 3 },
     ])
 
-    expect(row.storagePath).toBe(`attachments/${chatId}/${messageId}/0-pic.png`)
+    expect(row.storagePath).toMatch(savedPath(chatId, messageId, 0, 'pic.png'))
     expect(row.dataUrl).toBeNull()
 
     expect(mockUploadBuffer).toHaveBeenCalledOnce()
     const [path, buf, mime] = mockUploadBuffer.mock.calls[0] as unknown as [string, Buffer, string]
-    expect(path).toBe(`attachments/${chatId}/${messageId}/0-pic.png`)
+    expect(path).toBe(row.storagePath)
     expect(buf).toEqual(Buffer.from('ABC'))
     expect(mime).toBe('image/png')
   })
@@ -90,10 +96,9 @@ describe('attachment storage lifecycle', () => {
       { filename: 'a.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
       { filename: 'b.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
     ])
-    expect(saved.map(r => r.url)).toEqual([
-      `signed:attachments/${chatId}/${messageId}/0-a.png`,
-      `signed:attachments/${chatId}/${messageId}/1-b.png`,
-    ])
+    expect(saved[0].storagePath).toMatch(savedPath(chatId, messageId, 0, 'a.png'))
+    expect(saved[1].storagePath).toMatch(savedPath(chatId, messageId, 1, 'b.png'))
+    expect(saved.map(r => r.url)).toEqual(saved.map(r => `signed:${r.storagePath}`))
   })
 
   it('configured → never returns fewer rows than it was given (the client pairs them by index)', async () => {
@@ -150,13 +155,14 @@ describe('attachment storage lifecycle', () => {
   })
 
   it('configured → getChatAttachments returns signed url, correct mediaType and messageId', async () => {
-    await saveMessageAttachments(messageId, chatId, [
+    const [saved] = await saveMessageAttachments(messageId, chatId, [
       { filename: 'p.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
     ])
+    expect(saved.storagePath).toMatch(savedPath(chatId, messageId, 0, 'p.png'))
 
     const rows = await getChatAttachments(chatId)
     expect(rows).toHaveLength(1)
-    expect(rows[0].url).toBe(`signed:attachments/${chatId}/${messageId}/0-p.png`)
+    expect(rows[0].url).toBe(`signed:${saved.storagePath}`)
     expect(rows[0].mediaType).toBe('image/png')
     expect(rows[0].messageId).toBe(messageId)
   })
@@ -188,7 +194,9 @@ describe('attachment storage lifecycle', () => {
     ])).rejects.toThrow('storage 500')
 
     // The one object that did upload is cleaned up...
-    expect(mockRemoveObjects).toHaveBeenCalledWith([`attachments/${chatId}/${messageId}/0-a.png`])
+    const uploaded = (mockUploadBuffer.mock.calls[0] as unknown as [string])[0]
+    expect(uploaded).toMatch(savedPath(chatId, messageId, 0, 'a.png'))
+    expect(mockRemoveObjects).toHaveBeenCalledWith([uploaded])
     // ...and nothing was inserted (all-or-nothing).
     const rows = await getChatAttachments(chatId)
     expect(rows).toHaveLength(0)
@@ -208,26 +216,65 @@ describe('attachment storage lifecycle', () => {
     expect(await testDb.select().from(messageAttachments)).toHaveLength(0)
   })
 
-  it('never replaces an existing object: a second save of the same message and index leaves the first object and row alone', async () => {
-    // Storage that refuses to overwrite when asked not to upsert, as Supabase does.
+  // Storage that refuses to overwrite when asked not to upsert, as Supabase does.
+  function strictStorage(fail?: (path: string) => boolean) {
     const stored = new Map<string, Buffer>()
     mockUploadBuffer.mockImplementation((async (path: string, buffer: Buffer, _type: string, opts?: { upsert?: boolean }) => {
+      if (fail?.(path)) throw new Error('storage 500')
       if (stored.has(path) && opts?.upsert !== true) throw new Error('The resource already exists')
       stored.set(path, buffer)
     }) as never)
-    const path = `attachments/${chatId}/${messageId}/0-a.png`
-    await saveMessageAttachments(messageId, chatId, [
+    return stored
+  }
+
+  it('never replaces an existing object: a second save of the same message and index writes its own object, and the first object and row stay', async () => {
+    const stored = strictStorage()
+    const [first] = await saveMessageAttachments(messageId, chatId, [
       { filename: 'a.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
     ])
-    expect(mockUploadBuffer).toHaveBeenLastCalledWith(path, Buffer.from('ABC'), 'image/png', { upsert: false })
+    expect(first.storagePath).toMatch(savedPath(chatId, messageId, 0, 'a.png'))
+    expect(mockUploadBuffer).toHaveBeenLastCalledWith(first.storagePath, Buffer.from('ABC'), 'image/png', { upsert: false })
 
-    await expect(saveMessageAttachments(messageId, chatId, [
+    const [second] = await saveMessageAttachments(messageId, chatId, [
       { filename: 'a.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,WFla', fileSize: 3 },
-    ])).rejects.toThrow('already exists')
-    expect(stored.get(path)).toEqual(Buffer.from('ABC'))
+    ])
+    expect(second.storagePath).toMatch(savedPath(chatId, messageId, 0, 'a.png'))
+    expect(second.storagePath).not.toBe(first.storagePath)
+    expect(stored.get(first.storagePath!)).toEqual(Buffer.from('ABC'))
     expect(mockRemoveObjects).not.toHaveBeenCalled()
     const rows = await testDb.select().from(messageAttachments)
-    expect(rows.map(r => r.storagePath)).toEqual([path])
+    expect(rows.map(r => r.storagePath).sort()).toEqual([first.storagePath, second.storagePath].sort())
+  })
+
+  // Correction round: a regenerate keeps the reply's row id, so its new image
+  // lands at the same message and index. An object its predecessor left at the
+  // old deterministic path (a best-effort clean-up that failed) must not block it.
+  it('saves past an object left at the old deterministic path for the same message and index, leaving that object alone', async () => {
+    const stale = `attachments/${chatId}/${messageId}/0-generated-image-1.png`
+    const stored = strictStorage()
+    stored.set(stale, Buffer.from('old'))
+    const [row] = await saveMessageAttachments(messageId, chatId, [
+      { filename: 'generated-image-1.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
+    ])
+    expect(row.storagePath).toMatch(savedPath(chatId, messageId, 0, 'generated-image-1.png'))
+    expect(row.storagePath).not.toBe(stale)
+    expect(stored.get(stale)).toEqual(Buffer.from('old'))
+    expect(mockRemoveObjects).not.toHaveBeenCalled()
+  })
+
+  it('a failing mid-batch upload removes only the objects this call wrote, never one already there', async () => {
+    const stale = `attachments/${chatId}/${messageId}/0-a.png`
+    const stored = strictStorage(path => path.endsWith('-b.png'))
+    stored.set(stale, Buffer.from('old'))
+    await expect(saveMessageAttachments(messageId, chatId, [
+      { filename: 'a.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
+      { filename: 'b.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
+    ])).rejects.toThrow('storage 500')
+    const written = (mockUploadBuffer.mock.calls[0] as unknown as [string])[0]
+    expect(written).toMatch(savedPath(chatId, messageId, 0, 'a.png'))
+    expect(mockRemoveObjects).toHaveBeenCalledExactlyOnceWith([written])
+    expect(stored.get(stale)).toEqual(Buffer.from('old'))
+    expect(await testDb.select().from(messageAttachments)).toHaveLength(0)
   })
 
   it('rejects an attachment whose decoded size exceeds the cap', async () => {
@@ -247,7 +294,7 @@ describe('attachment storage lifecycle', () => {
   })
 
   it('configured → deleteChat calls removeObjects with the stored path', async () => {
-    await saveMessageAttachments(messageId, chatId, [
+    const [saved] = await saveMessageAttachments(messageId, chatId, [
       { filename: 'p.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
     ])
 
@@ -255,11 +302,12 @@ describe('attachment storage lifecycle', () => {
 
     expect(mockRemoveObjects).toHaveBeenCalledOnce()
     const [paths] = mockRemoveObjects.mock.calls[0] as unknown as [string[]]
-    expect(paths).toEqual([`attachments/${chatId}/${messageId}/0-p.png`])
+    expect(saved.storagePath).toMatch(savedPath(chatId, messageId, 0, 'p.png'))
+    expect(paths).toEqual([saved.storagePath])
   })
 
   it('configured → deleteMessage removes that message\'s stored objects and its attachment rows', async () => {
-    await saveMessageAttachments(messageId, chatId, [
+    const [saved] = await saveMessageAttachments(messageId, chatId, [
       { filename: 'p.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
     ])
     const [other] = await saveMessage(chatId, 'assistant', 'Kept')
@@ -269,7 +317,8 @@ describe('attachment storage lifecycle', () => {
 
     expect(await deleteMessage(messageId)).toBe(true)
 
-    expect(mockRemoveObjects).toHaveBeenCalledExactlyOnceWith([`attachments/${chatId}/${messageId}/0-p.png`])
+    expect(saved.storagePath).toMatch(savedPath(chatId, messageId, 0, 'p.png'))
+    expect(mockRemoveObjects).toHaveBeenCalledExactlyOnceWith([saved.storagePath])
     expect((await getChatAttachments(chatId)).map(a => a.messageId)).toEqual([other.id])
   })
 
@@ -355,7 +404,7 @@ describe('deleteProject sweeps the project\'s Storage', () => {
   const removed = () => mockRemoveObjects.mock.calls.flatMap(c => c[0] as string[]).sort()
 
   it('removes the project\'s documents, images, artifacts and chat attachments, and nothing of another project', async () => {
-    await saveMessageAttachments(msgA, chatA, [
+    const [attached] = await saveMessageAttachments(msgA, chatA, [
       { filename: 'p.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
     ])
     mockUploadBuffer.mockClear()
@@ -397,12 +446,13 @@ describe('deleteProject sweeps the project\'s Storage', () => {
 
     await deleteProject(a)
 
+    expect(attached.storagePath).toMatch(savedPath(chatA, msgA, 0, 'p.png'))
     expect(removed()).toEqual([
       `artifacts/${a}/uuid-orphan/failed-upload.pdf`,
       `artifacts/${a}/uuid-own/own-v1.pdf`,
       `artifacts/${a}/uuid-own2/own-v2.pdf`,
       `artifacts/${b}/uuid-in/in.pdf`,
-      `attachments/${chatA}/${msgA}/0-p.png`,
+      attached.storagePath,
       `attachments/${chatA}/generated/g.png`,
       `attachments/${chatA}/pending/abandoned.txt`,
       `documents/${a}/5/a.pdf`,
