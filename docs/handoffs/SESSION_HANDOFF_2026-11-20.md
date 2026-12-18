@@ -112,7 +112,9 @@ Done, in this order:
 4. **Migration `0025`, before the push**, applied by the controller on the owner's instruction at 09:10 MST. Read-only pre-checks were clean: 0 duplicate `(artifact_id, version)` pairs, 0 documents outside the status set, 0 messages outside the role set, 25 rows in `drizzle.__drizzle_migrations`, `idx_chunks_document_id` present, `uq_artifact_versions_artifact_version` absent, neither CHECK present, no document uploading or processing, no other active session. It was applied with `drizzle-kit migrate` over the session pooler. Afterwards the same checks showed 26 rows, `idx_chunks_document_id` gone, the unique index present, `documents_status_chk` and `messages_role_chk` present and validated, and row counts unchanged (43 artifact versions, 43 artifacts, 34 documents, 277 messages, 1730 document chunks). No version was renumbered, because there were no duplicates. `CLAUDE.md`'s "Applied to Supabase" line now reads `0000`–`0025`.
 5. **Release as v4.59.0**: the CHANGELOG section stamped, the version bumped to 4.59.0.
 
-CI, deployment and GitHub release: recorded after the push.
+6. **Pushed, deployed, published.** Release commit `d0d090b`, tag `v4.59.0`, pushed 2026-12-18 at 09:42 MST (`1f8db87..d0d090b`, 44 commits). The production deployment `atelier-74yw2gwo6` was Ready after a 34 s build and is served by `atelier-ai-app.vercel.app`. Checked without a login: `/` redirects to `/login`, `/login` returns 200, `POST /api/chat` and `DELETE /api/artifacts` return 401, and the CSP, HSTS and `X-Frame-Options: SAMEORIGIN` headers are present. CI run `50340936470` passed on the first attempt in about 7 minutes, every step green, including the end-to-end job (the first CI run of the changed end-to-end specs). The GitHub release `v4.59.0` is published with the CHANGELOG section as its notes.
+
+Not checked on production: anything behind the login. The browser checklist below is the owner's.
 
 After the release:
 
