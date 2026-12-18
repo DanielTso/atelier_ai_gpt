@@ -39,10 +39,46 @@ describe('ChatInputArea memory status (F20)', () => {
     rerender(<Composer chatId={2} />)
     await act(async () => { await new Promise(r => setTimeout(r, 0)) })
     await act(async () => { pending.get('/api/embed?chatId=2')!(22) })
-    expect(screen.getByText('22 memories (Gemini)')).toBeTruthy()
+    expect(screen.getByText('22 messages indexed')).toBeTruthy()
     // Chat 1's slow answer lands after the switch.
     await act(async () => { pending.get('/api/embed?chatId=1')!(11) })
-    expect(screen.queryByText('11 memories (Gemini)')).toBeNull()
-    expect(screen.getByText('22 memories (Gemini)')).toBeTruthy()
+    expect(screen.queryByText('11 messages indexed')).toBeNull()
+    expect(screen.getByText('22 messages indexed')).toBeTruthy()
+  })
+})
+
+describe('ChatInputArea message-index badge wording', () => {
+  async function renderWithCount(count: number) {
+    render(<Composer chatId={1} />)
+    await act(async () => { await new Promise(r => setTimeout(r, 0)) })
+    await act(async () => { pending.get('/api/embed?chatId=1')!(count) })
+  }
+
+  it('uses the singular for one message', async () => {
+    await renderWithCount(1)
+    expect(screen.getByText('1 message indexed')).toBeTruthy()
+  })
+
+  it('uses the plural for several messages and for none', async () => {
+    await renderWithCount(0)
+    expect(screen.getByText('0 messages indexed')).toBeTruthy()
+  })
+
+  it('explains in the tooltip that Gemini only indexes while the selected model replies', async () => {
+    await renderWithCount(5)
+    const badge = screen.getByText('5 messages indexed').closest('div')!
+    expect(badge.getAttribute('title')).toBe(
+      'Past messages are searchable for context. Indexed by Gemini; replies come from the selected model. 5 stored.',
+    )
+  })
+
+  it('says message search is off, with a settings hint, when embeddings are unavailable', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(
+      new Response(JSON.stringify({ available: false, provider: 'gemini', embeddingCount: 0 }), { status: 200 }),
+    )))
+    render(<Composer chatId={1} />)
+    await act(async () => { await new Promise(r => setTimeout(r, 0)) })
+    const badge = screen.getByText('Message search off').closest('div')!
+    expect(badge.getAttribute('title')).toBe('Past-message search is off. Add a Gemini API key in Settings.')
   })
 })
