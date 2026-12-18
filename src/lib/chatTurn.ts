@@ -13,7 +13,8 @@ import type { TextStreamPart, ToolSet } from 'ai'
  * - On the `start` chunk: `assistantMessageDbId` is usually null (no reply row yet;
  *   a streaming checkpoint can occasionally land first, so do not rely on it).
  * - On the `finish` chunk: `assistantMessageDbId` is the saved row, or null when
- *   the turn produced nothing to save or its row was taken over or deleted.
+ *   the turn produced nothing to save, its row was taken over or deleted, or its
+ *   final write was never acknowledged.
  * - A stopped/failed turn never receives `finish`; the server still saves the
  *   partial reply, and the client looks the row up (see `useChatPersistence`),
  *   then writes the found id into the reply's metadata.
@@ -124,14 +125,18 @@ export type AssistantTurnRecorderOptions = {
   save: (text: string) => Promise<number | null>
   /**
    * A content-only rewrite of the row `save` returned, compare-and-set on
-   * `previous` (the text this recorder last wrote). Resolves false when the row no
-   * longer holds `previous` (deleted, or taken over by another turn).
+   * `previous`: the texts the row may hold if it is still this turn's (the last
+   * write acknowledged, plus any `update` since that threw and so may have
+   * committed). Rewrites the row only while it holds one of them, in one
+   * statement. Resolves false when it holds none (deleted, or taken over by
+   * another turn). The recorder never passes an empty list.
    */
-  update: (id: number, text: string, previous: string) => Promise<boolean>
+  update: (id: number, text: string, previous: readonly string[]) => Promise<boolean>
   /**
    * Called, un-awaited, after every write that landed (the first `save` that
-   * returned an id, each `update` that matched) with the row and the text it now
-   * holds. Never called for a write that was rejected or lost. A hook only: it
+   * returned an id, each `update` that matched and was acknowledged) with the row
+   * and the text it now holds. Never called for a write that threw (even if it
+   * committed) or matched no row. A hook only: it
    * cannot change what the recorder writes or reports, and a throw is logged.
    * The route links the turn's generated images here (src/lib/image/turnImages.ts).
    */
@@ -166,44 +171,68 @@ export type AssistantTurnRecorderOptions = {
  * `tool-input-start`, `tool-call` and `finish-step` part, and on a text delta once `checkpointMs` has
  * passed since the last write started. A checkpoint is skipped while another write
  * is in flight (dropped, not queued: the next one carries the newer text), when the
- * text has not changed, and once `persist()` has started.
+ * text has not changed and no write is uncertain, and once `persist()` has started.
  *
  * The text written is every step's text concatenated — the same thing the client
  * renders (`extractText` joins text parts with ''). A turn with no text and no
  * media writes nothing. A failed write is logged and never breaks the stream; the
  * next checkpoint or `persist()` tries again.
  *
- * Every `update` is compare-and-set on the text this turn last wrote. A turn
- * whose row was replaced (another tab's regenerate took it over) or deleted is
+ * A write that throws has an unknown outcome: its statement may have committed.
+ * So the recorder keeps every text the row may hold if it is still the turn's:
+ * `writtenText`, the last write acknowledged, and `uncertain`, the texts of
+ * `update`s that threw since (oldest first, no duplicates, never `writtenText`).
+ * Invariant: while the turn is not superseded and the row is still its own, the
+ * row's content is one of `[writtenText, ...uncertain]`. Every `update` is
+ * compare-and-set on all of them, in one statement; an acknowledgement empties
+ * `uncertain`. While a write is uncertain a checkpoint sends that same snapshot
+ * again (it compares on `[writtenText, snapshot]`), so the list holds one text
+ * while the reply streams and at most two after `persist()`'s first attempt,
+ * however long an outage lasts.
+ *
+ * A turn whose row was replaced (another tab's regenerate took it over) or
+ * deleted — an acknowledged compare that matched none of those texts — is
  * superseded: it stops writing and reports no row id, so the client links no
  * embedding to a row it no longer owns, and `ownedRow()` is null, so the route
  * takes back any of the turn's generated images it had already linked (see
- * src/lib/image/turnImages.ts). A rejected `update` (a DB
- * error) is not supersession — it is the failed-write path above.
+ * src/lib/image/turnImages.ts). A thrown `update` (a DB error, or a lost
+ * acknowledgement) is not supersession — it is the failed-write path above.
  *
  * So that a take-over after the turn's last write is noticed too, `persist()`
  * always runs one compare-and-set before the id is reported, even when the text
- * has not changed since the last checkpoint (`update(id, text, text)`). It is not
- * retried. Known gaps — the id is still reported when:
+ * has not changed since the last checkpoint (`update(id, text, [text])`), and
+ * sends the final text, never an uncertain snapshot. If that `update` throws it is
+ * tried once more at once (a `save` that threw is not retried inside `persist()`).
+ * The id is reported only when one of the two was acknowledged. If both threw the
+ * turn is `unconfirmed`: no id is reported (the row may hold older text, or may
+ * belong to another turn), but `ownedRow()` still names the row, so the route
+ * does not take its images back. Known gaps — the id is still reported when:
  * - the take-over wrote byte-identical text (the compare cannot tell them apart;
  *   two media-only replies both store empty text, so a media-only regenerate of
  *   a media-only reply is the likely form of this);
- * - that final compare-and-set rejects (a DB error is a failed write, not
- *   supersession);
  * - the take-over or Delete lands after the final compare-and-set.
+ * And a first `save` whose INSERT committed but threw is saved again by the next
+ * checkpoint or by `persist()`, leaving a second assistant row.
  */
 export function createAssistantTurnRecorder({ save, update, onWrite, checkpointMs = 3000, now = Date.now }: AssistantTurnRecorderOptions) {
   let text = ''
   let hasMedia = false
   let assistantMessageDbId: number | null = null
-  // The text the row holds — the last write that landed. Meaningful once
-  // `assistantMessageDbId` is set; it is the compare value of every `update`.
+  // The text the row holds — the last write that was acknowledged. Meaningful
+  // once `assistantMessageDbId` is set; it heads the compare list of every `update`.
   let writtenText = ''
-  // An `update` matched no row: another turn owns it now, or it was deleted.
+  // The texts of `update`s that threw since the last acknowledged write (each may
+  // or may not have committed), oldest first. Never holds `writtenText`; no
+  // duplicates. While the turn is live the row holds one of
+  // `[writtenText, ...uncertain]`.
+  let uncertain: string[] = []
+  // An acknowledged `update` matched no row: another turn owns it now, or it was deleted.
   let superseded = false
+  // `persist()`'s final `update` threw on both attempts: the row's content is unknown.
+  let unconfirmed = false
   // The text of the last write tried, landed or not (`attemptedText()`).
   let attempted: string | null = null
-  let inFlight: Promise<void> | undefined
+  let inFlight: Promise<unknown> | undefined
   let lastWriteStartedAt: number | undefined
   let persisting: Promise<void> | undefined
 
@@ -220,48 +249,71 @@ export function createAssistantTurnRecorder({ save, update, onWrite, checkpointM
   }
 
   // One write of `snapshot`: insert when no row exists yet (a `save` that
-  // resolved null left none), rewrite it afterwards. Never rejects.
-  const writeRow = async (snapshot: string) => {
-    let landedId: number | null = null
+  // resolved null left none), rewrite it afterwards. Never rejects. 'landed': the
+  // write was acknowledged. 'superseded': an `update` matched no row. 'failed':
+  // it threw (an `update` leaves its snapshot in `uncertain`; a `save` leaves
+  // nothing, there is no row to compare). 'no-row': a `save` returned null.
+  const writeRow = async (snapshot: string): Promise<'landed' | 'superseded' | 'failed' | 'no-row'> => {
+    const id = assistantMessageDbId
+    let outcome: 'landed' | 'superseded' | 'failed' | 'no-row'
     // Recorded only; no decision below reads it.
     attempted = snapshot
     try {
-      if (assistantMessageDbId == null) {
+      if (id == null) {
         assistantMessageDbId = await save(snapshot)
         if (assistantMessageDbId != null) {
           writtenText = snapshot
-          landedId = assistantMessageDbId
+          outcome = 'landed'
+        } else {
+          outcome = 'no-row'
         }
-      } else if (await update(assistantMessageDbId, snapshot, writtenText)) {
+      } else if (await update(id, snapshot, [writtenText, ...uncertain])) {
         writtenText = snapshot
-        landedId = assistantMessageDbId
+        uncertain = []
+        outcome = 'landed'
       } else {
         superseded = true
+        outcome = 'superseded'
       }
     } catch (e) {
       console.error('[chat] failed to save the assistant message:', e instanceof Error ? e.message : e)
+      // The statement may have committed: the row may now hold `snapshot`.
+      if (id != null && snapshot !== writtenText && !uncertain.includes(snapshot)) uncertain.push(snapshot)
+      outcome = 'failed'
     }
-    if (landedId != null) landed(landedId)
+    if (outcome === 'landed' && assistantMessageDbId != null) landed(assistantMessageDbId)
+    return outcome
   }
 
-  // Fire-and-forget: the transform never awaits it.
+  // Fire-and-forget: the transform never awaits it. While a write is uncertain it
+  // is sent again as it was (compared on `[writtenText, snapshot]`), so a failing
+  // database never grows the list; the next checkpoint after an acknowledgement
+  // carries the newer text.
   const checkpoint = () => {
     if (superseded || persisting || inFlight || !hasSavableContent()) return
-    if (assistantMessageDbId != null && text === writtenText) return
+    if (assistantMessageDbId != null && text === writtenText && uncertain.length === 0) return
     lastWriteStartedAt = now()
-    inFlight = writeRow(text).finally(() => { inFlight = undefined })
+    inFlight = writeRow(uncertain.length > 0 ? uncertain[0] : text).finally(() => { inFlight = undefined })
   }
 
   // First call wins; later calls (flush after finish, the route's post-drain
   // catch-all) await the same write. Waits for an in-flight checkpoint first, so
   // writes never overlap and the final text always lands last. Writes even when
-  // the text is unchanged since the last write: that `update(id, text, text)` is
+  // the text is unchanged since the last write: that `update(id, text, [text])` is
   // the turn's confirmation that it still owns the row before it reports the id.
+  // An `update` that threw is tried once more, at once; a `save` that threw is
+  // not (a second INSERT could duplicate the row). Two failures leave the turn
+  // `unconfirmed`.
   const persist = (): Promise<void> => {
     persisting ??= (async () => {
       await inFlight
       if (superseded || !hasSavableContent()) return
-      await writeRow(text)
+      let outcome = await writeRow(text)
+      if (outcome === 'failed' && assistantMessageDbId != null) outcome = await writeRow(text)
+      if (outcome === 'failed' && assistantMessageDbId != null) {
+        unconfirmed = true
+        console.error(`[chat] the final write of assistant message ${assistantMessageDbId} was never acknowledged; no row id reported`)
+      }
     })()
     return persisting
   }
@@ -304,17 +356,20 @@ export function createAssistantTurnRecorder({ save, update, onWrite, checkpointM
     transform,
     /**
      * Write the final text (insert, or update the checkpointed row — a confirming
-     * compare-and-set when the text is unchanged). Idempotent; never rejects.
+     * compare-and-set when the text is unchanged; a thrown `update` is tried once
+     * more). Idempotent; never rejects.
      */
     persist,
     /**
      * The row's id — set when the first write lands; null if the turn had nothing
-     * to save, or once it is superseded (its row was taken over or deleted).
+     * to save, once it is superseded (its row was taken over or deleted), or when
+     * its final write was never acknowledged (`unconfirmed`).
      */
-    assistantMessageDbId: () => (superseded ? null : assistantMessageDbId),
+    assistantMessageDbId: () => (superseded || unconfirmed ? null : assistantMessageDbId),
     /**
      * The row this turn holds and the text it last wrote there (the last write
-     * that landed), or null when it wrote no row or was superseded. Read once
+     * that was acknowledged), or null when it wrote no row or was superseded. An
+     * unconfirmed turn still owns its row, so this still names it. Read once
      * `persist()` has settled: the route links the turn's generated images to
      * this row, compare-and-set on this text (`linkGeneratedImages`). Read-only:
      * it changes nothing the recorder writes.
@@ -324,9 +379,9 @@ export function createAssistantTurnRecorder({ save, update, onWrite, checkpointM
     /**
      * The text of the last write this turn tried (insert or update), whether it
      * landed or threw; null before the first. A write whose COMMIT landed but
-     * whose acknowledgement was lost leaves `ownedRow().text` one write behind
-     * the row, which then holds this text: the route retries its image link on
-     * it. Read-only: no write or claim decision uses it.
+     * whose acknowledgement was lost leaves `ownedRow().text` behind the row,
+     * which may then hold this text: the route retries its image link on it.
+     * Read-only: no write or claim decision uses it.
      */
     attemptedText: (): string | null => attempted,
   }

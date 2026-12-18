@@ -144,21 +144,26 @@ export async function replaceAssistantReply(chatId: number, replaceMessageDbId: 
  * project changes). Scoped to this chat's assistant row, like
  * `replaceAssistantReply`.
  *
- * Compare-and-set: the row is rewritten only while it still holds `previous`,
- * the text this turn last wrote (capped the way it was stored). Resolves true
- * when it was rewritten and false when no row matched — deleted meanwhile (e.g.
- * by message Delete in another tab), or taken over by another turn (a regenerate's
+ * Compare-and-set: the row is rewritten only while it holds one of `previous`,
+ * the texts this turn may have left there (capped the way they were stored): the
+ * last write it saw acknowledged, plus any write that threw and so may or may not
+ * have committed. One statement, whatever the list holds. Resolves true when it
+ * was rewritten and false when no row matched — deleted meanwhile (e.g. by
+ * message Delete in another tab), or taken over by another turn (a regenerate's
  * `replaceAssistantReply`). That is a logged no-op: a deleted reply is never
- * resurrected, and a taken-over one is never overwritten.
+ * resurrected, and a taken-over one is never overwritten. An empty `previous`
+ * throws before any query: a caller bug must read as a failed write, never as
+ * supersession.
  */
-export async function updateAssistantReplyContent(chatId: number, id: number, text: string, previous: string): Promise<boolean> {
+export async function updateAssistantReplyContent(chatId: number, id: number, text: string, previous: readonly string[]): Promise<boolean> {
+  if (previous.length === 0) throw new Error('updateAssistantReplyContent needs at least one previous text')
   const [updated] = await db.update(messages)
     .set({ content: text.slice(0, MAX_MESSAGE_LEN) })
     .where(and(
       eq(messages.id, id),
       eq(messages.chatId, chatId),
       eq(messages.role, 'assistant'),
-      eq(messages.content, previous.slice(0, MAX_MESSAGE_LEN)),
+      inArray(messages.content, previous.map(p => p.slice(0, MAX_MESSAGE_LEN))),
     ))
     .returning({ id: messages.id })
   if (!updated) console.warn(`[chat] assistant message ${id} of chat ${chatId} was deleted or taken over by another turn; reply text not updated`)

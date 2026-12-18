@@ -57,11 +57,31 @@ const finishStep: Part = { type: 'finish-step' }
 /** A recorder whose `update` is a succeeding no-op spy unless one is given. */
 function recorderWith(
   save: (text: string) => Promise<number | null>,
-  opts: { update?: (id: number, text: string, previous: string) => Promise<boolean>; checkpointMs?: number; now?: () => number } = {},
+  opts: { update?: (id: number, text: string, previous: readonly string[]) => Promise<boolean>; checkpointMs?: number; now?: () => number } = {},
 ) {
   const update = vi.fn(opts.update ?? (async () => true))
   const recorder = createAssistantTurnRecorder({ save, update, checkpointMs: opts.checkpointMs, now: opts.now })
   return { recorder, update }
+}
+
+/**
+ * A one-row in-memory store behind the recorder's `save`/`update`, as the real
+ * compare-and-set behaves: `update` rewrites only while the row holds one of
+ * `previous`. A queued fault makes one `update` throw before it touches the row
+ * ('throw') or after it committed ('commit-then-throw', the lost acknowledgement).
+ */
+function rowStore(faults: Array<'throw' | 'commit-then-throw' | 'ok'> = []) {
+  const row: { content: string | null } = { content: null }
+  const save = vi.fn(async (text: string) => { row.content = text; return 41 })
+  const update = vi.fn(async (_id: number, text: string, previous: readonly string[]) => {
+    const fault = faults.shift()
+    if (fault === 'throw') throw new Error('db blip')
+    const matches = row.content !== null && previous.includes(row.content)
+    if (matches) row.content = text
+    if (fault === 'commit-then-throw') throw new Error('reset after COMMIT')
+    return matches
+  })
+  return { row, save, update }
 }
 
 describe('isDbMessageId', () => {
@@ -182,7 +202,7 @@ describe('createAssistantTurnRecorder', () => {
 
     // One row: inserted at the first checkpoint, then brought up to the full text.
     expect(save).toHaveBeenCalledExactlyOnceWith('Step one. ')
-    expect(update).toHaveBeenLastCalledWith(41, 'Step one. Step two.', 'Step one. ')
+    expect(update).toHaveBeenLastCalledWith(41, 'Step one. Step two.', ['Step one. '])
     expect(recorder.assistantMessageDbId()).toBe(41)
     // Every part is passed through untouched and in order.
     expect(out.map(p => p.type)).toEqual(['start', 'text-delta', 'finish-step', 'text-delta', 'finish'])
@@ -215,7 +235,7 @@ describe('createAssistantTurnRecorder', () => {
     await recorder.persist()
     expect(save).toHaveBeenCalledOnce()
     // The one confirming compare-and-set of an unchanged text, from the first persist().
-    expect(update).toHaveBeenCalledExactlyOnceWith(5, 'Once', 'Once')
+    expect(update).toHaveBeenCalledExactlyOnceWith(5, 'Once', ['Once'])
   })
 
   it('persist() brings the checkpointed row up to the full text when the pipeline died before any terminal part', async () => {
@@ -234,7 +254,7 @@ describe('createAssistantTurnRecorder', () => {
 
     await recorder.persist()
     expect(save).toHaveBeenCalledExactlyOnceWith('Half a ')
-    expect(update).toHaveBeenCalledExactlyOnceWith(12, 'Half a rep', 'Half a ')
+    expect(update).toHaveBeenCalledExactlyOnceWith(12, 'Half a rep', ['Half a '])
     expect(recorder.assistantMessageDbId()).toBe(12)
   })
 
@@ -268,7 +288,7 @@ describe('createAssistantTurnRecorder', () => {
     await run(recorder, [{ type: 'file', file: {} }, finishStep, { type: 'finish', finishReason: 'stop' }])
     expect(file).toHaveBeenCalledExactlyOnceWith('')
     // Only the finish's confirming compare-and-set: the text never changed.
-    expect(update).toHaveBeenCalledExactlyOnceWith(4, '', '')
+    expect(update).toHaveBeenCalledExactlyOnceWith(4, '', [''])
   })
 
   it('does not count a failed generate_image call (in-band error output) as media', async () => {
@@ -350,7 +370,7 @@ describe('createAssistantTurnRecorder', () => {
       clock = 4_000
       await write(delta('C'))
       await settle()
-      expect(update).toHaveBeenCalledExactlyOnceWith(41, 'ABC', 'A')
+      expect(update).toHaveBeenCalledExactlyOnceWith(41, 'ABC', ['A'])
 
       // The clock restarted at that write.
       clock = 6_999
@@ -360,7 +380,7 @@ describe('createAssistantTurnRecorder', () => {
       clock = 7_000
       await write(delta('E'))
       await settle()
-      expect(update).toHaveBeenLastCalledWith(41, 'ABCDE', 'ABC')
+      expect(update).toHaveBeenLastCalledWith(41, 'ABCDE', ['ABC'])
       expect(save).toHaveBeenCalledOnce()
     })
 
@@ -374,7 +394,7 @@ describe('createAssistantTurnRecorder', () => {
       await write(delta('One moment.'))
       await write(toolCall)
       await settle()
-      expect(update).toHaveBeenCalledExactlyOnceWith(41, 'Let me draw that. One moment.', 'Let me draw that. ')
+      expect(update).toHaveBeenCalledExactlyOnceWith(41, 'Let me draw that. One moment.', ['Let me draw that. '])
 
       // Nothing new since the last write: no write.
       await write(finishStep)
@@ -384,7 +404,7 @@ describe('createAssistantTurnRecorder', () => {
       await write(delta(' Here it is.'))
       await write(finishStep)
       await settle()
-      expect(update).toHaveBeenLastCalledWith(41, 'Let me draw that. One moment. Here it is.', 'Let me draw that. One moment.')
+      expect(update).toHaveBeenLastCalledWith(41, 'Let me draw that. One moment. Here it is.', ['Let me draw that. One moment.'])
       expect(update).toHaveBeenCalledTimes(2)
       expect(save).toHaveBeenCalledOnce()
     })
@@ -399,7 +419,7 @@ describe('createAssistantTurnRecorder', () => {
       await write(delta('It will take a moment.'))
       await write({ type: 'tool-input-start', id: 'c1', toolName: 'generate_artifact' })
       await settle()
-      expect(update).toHaveBeenCalledExactlyOnceWith(41, 'Building the page. It will take a moment.', 'Building the page. ')
+      expect(update).toHaveBeenCalledExactlyOnceWith(41, 'Building the page. It will take a moment.', ['Building the page. '])
 
       // The input streaming and the finished call add no text: no further write.
       await write({ type: 'tool-input-delta', id: 'c1', delta: '{"html":"<p>' })
@@ -435,7 +455,7 @@ describe('createAssistantTurnRecorder', () => {
 
       landSave(41)
       await persisting
-      expect(update).toHaveBeenCalledExactlyOnceWith(41, 'Slow save, still going.', 'Slow ')
+      expect(update).toHaveBeenCalledExactlyOnceWith(41, 'Slow save, still going.', ['Slow '])
       expect(save).toHaveBeenCalledOnce()
       expect(recorder.assistantMessageDbId()).toBe(41)
     })
@@ -478,13 +498,13 @@ describe('createAssistantTurnRecorder', () => {
       const first = recorderWith(unchanged, { now: () => 0 })
       await run(first.recorder, [delta('Done.'), finishStep, { type: 'finish', finishReason: 'stop' }])
       expect(unchanged).toHaveBeenCalledExactlyOnceWith('Done.')
-      expect(first.update).toHaveBeenCalledExactlyOnceWith(3, 'Done.', 'Done.')
+      expect(first.update).toHaveBeenCalledExactlyOnceWith(3, 'Done.', ['Done.'])
 
       const changed = vi.fn(async () => 4)
       const second = recorderWith(changed, { now: () => 0 })
       await run(second.recorder, [delta('Do'), delta('ne.'), { type: 'finish', finishReason: 'stop' }])
       expect(changed).toHaveBeenCalledExactlyOnceWith('Do')
-      expect(second.update).toHaveBeenCalledExactlyOnceWith(4, 'Done.', 'Do')
+      expect(second.update).toHaveBeenCalledExactlyOnceWith(4, 'Done.', ['Do'])
     })
 
     it('starts no checkpoint once persist() has begun', async () => {
@@ -498,7 +518,7 @@ describe('createAssistantTurnRecorder', () => {
       await settle()
       expect(save).toHaveBeenCalledOnce()
       // persist()'s own confirming write only — nothing carries ' after'.
-      expect(update).toHaveBeenCalledExactlyOnceWith(5, 'Before', 'Before')
+      expect(update).toHaveBeenCalledExactlyOnceWith(5, 'Before', ['Before'])
     })
   })
 
@@ -514,7 +534,7 @@ describe('createAssistantTurnRecorder', () => {
       await write(toolCall)
       await settle()
       // The update compared against the text this turn last wrote — and lost.
-      expect(update).toHaveBeenCalledExactlyOnceWith(41, 'Mine so far', 'Mine ')
+      expect(update).toHaveBeenCalledExactlyOnceWith(41, 'Mine so far', ['Mine '])
       expect(recorder.assistantMessageDbId()).toBeNull()
 
       // No checkpoint, no finish write, no late persist() writes again.
@@ -536,7 +556,7 @@ describe('createAssistantTurnRecorder', () => {
       const { recorder, update } = recorderWith(save, { now: () => 0, update: async () => false })
       await run(recorder, [delta('Mine'), delta(' and more'), { type: 'finish', finishReason: 'stop' }])
       await recorder.persist()
-      expect(update).toHaveBeenCalledExactlyOnceWith(41, 'Mine and more', 'Mine')
+      expect(update).toHaveBeenCalledExactlyOnceWith(41, 'Mine and more', ['Mine'])
       expect(recorder.assistantMessageDbId()).toBeNull()
     })
 
@@ -544,7 +564,7 @@ describe('createAssistantTurnRecorder', () => {
       const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
       try {
         const save = vi.fn(async () => 41)
-        const update = vi.fn<(id: number, text: string, previous: string) => Promise<boolean>>()
+        const update = vi.fn<(id: number, text: string, previous: readonly string[]) => Promise<boolean>>()
           .mockRejectedValueOnce(new Error('db blip'))
           .mockResolvedValue(true)
         const { recorder } = recorderWith(save, { now: () => 0, update })
@@ -564,7 +584,7 @@ describe('createAssistantTurnRecorder', () => {
         await settle()
         await write(delta('D'))
         await recorder.persist()
-        expect(update.mock.calls).toEqual([[41, 'AB', 'A'], [41, 'ABC', 'A'], [41, 'ABCD', 'ABC']])
+        expect(update.mock.calls).toEqual([[41, 'AB', ['A']], [41, 'AB', ['A', 'AB']], [41, 'ABCD', ['AB']]])
         expect(recorder.assistantMessageDbId()).toBe(41)
       } finally {
         errSpy.mockRestore()
@@ -583,7 +603,7 @@ describe('createAssistantTurnRecorder', () => {
       const { recorder, update } = recorderWith(save, { now: () => 0, update: async () => true })
       await run(recorder, checkpointedThenFinished)
       expect(save).toHaveBeenCalledExactlyOnceWith('Done.')
-      expect(update).toHaveBeenCalledExactlyOnceWith(41, 'Done.', 'Done.')
+      expect(update).toHaveBeenCalledExactlyOnceWith(41, 'Done.', ['Done.'])
       expect(recorder.assistantMessageDbId()).toBe(41)
     })
 
@@ -591,11 +611,11 @@ describe('createAssistantTurnRecorder', () => {
       const save = vi.fn(async () => 41)
       const { recorder, update } = recorderWith(save, { now: () => 0, update: async () => false })
       await run(recorder, checkpointedThenFinished)
-      expect(update).toHaveBeenCalledExactlyOnceWith(41, 'Done.', 'Done.')
+      expect(update).toHaveBeenCalledExactlyOnceWith(41, 'Done.', ['Done.'])
       expect(recorder.assistantMessageDbId()).toBeNull()
     })
 
-    it('confirm-rejected: a DB error is a failed write, not supersession — the id is still reported', async () => {
+    it('confirm-rejected: a DB error is not supersession, but the id is not reported — the final write was tried twice and never acknowledged', async () => {
       const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
       try {
         const save = vi.fn(async () => 41)
@@ -603,9 +623,10 @@ describe('createAssistantTurnRecorder', () => {
         const out = await run(recorder, checkpointedThenFinished)
         expect(out.map(p => p.type)).toEqual(['text-delta', 'finish-step', 'finish'])
         await expect(recorder.persist()).resolves.toBeUndefined()
-        expect(update).toHaveBeenCalledExactlyOnceWith(41, 'Done.', 'Done.')
+        expect(update.mock.calls).toEqual([[41, 'Done.', ['Done.']], [41, 'Done.', ['Done.']]])
         expect(String(errSpy.mock.calls[0]?.[0])).toMatch(/failed to save the assistant message/)
-        expect(recorder.assistantMessageDbId()).toBe(41)
+        expect(recorder.assistantMessageDbId()).toBeNull()
+        expect(recorder.ownedRow()).toEqual({ id: 41, text: 'Done.' })
       } finally {
         errSpy.mockRestore()
       }
@@ -627,7 +648,7 @@ describe('createAssistantTurnRecorder', () => {
       // `run` closes the stream after `finish`, so the transform's flush runs too.
       await run(recorder, checkpointedThenFinished)
       await recorder.persist()
-      expect(update).toHaveBeenCalledExactlyOnceWith(41, 'Done.', 'Done.')
+      expect(update).toHaveBeenCalledExactlyOnceWith(41, 'Done.', ['Done.'])
       expect(save).toHaveBeenCalledOnce()
     })
   })
@@ -652,7 +673,7 @@ describe('createAssistantTurnRecorder', () => {
     it('owned-row-keeps-the-landed-text: a rejected final write leaves the text the row really holds', async () => {
       const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
       try {
-        const update = vi.fn<(id: number, text: string, previous: string) => Promise<boolean>>().mockRejectedValue(new Error('db blip'))
+        const update = vi.fn<(id: number, text: string, previous: readonly string[]) => Promise<boolean>>().mockRejectedValue(new Error('db blip'))
         const { recorder } = recorderWith(vi.fn(async () => 41), { now: () => 0, update })
         await run(recorder, [delta('Saved'), finishStep, delta(' not saved'), { type: 'finish', finishReason: 'stop' }])
         expect(recorder.ownedRow()).toEqual({ id: 41, text: 'Saved' })
@@ -665,7 +686,7 @@ describe('createAssistantTurnRecorder', () => {
       const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
       try {
         const onWrite = vi.fn()
-        const update = vi.fn<(id: number, text: string, previous: string) => Promise<boolean>>()
+        const update = vi.fn<(id: number, text: string, previous: readonly string[]) => Promise<boolean>>()
           .mockResolvedValueOnce(true)
           .mockRejectedValueOnce(new Error('db blip'))
           .mockResolvedValueOnce(false)
@@ -707,13 +728,13 @@ describe('createAssistantTurnRecorder', () => {
     it('attempted-text: the text of the last write tried on the row, landed or not, and changes nothing else', async () => {
       const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
       try {
-        const update = vi.fn<(id: number, text: string, previous: string) => Promise<boolean>>().mockRejectedValue(new Error('reset after COMMIT'))
+        const update = vi.fn<(id: number, text: string, previous: readonly string[]) => Promise<boolean>>().mockRejectedValue(new Error('reset after COMMIT'))
         const { recorder } = recorderWith(vi.fn(async () => 41), { now: () => 0, update })
         expect(recorder.attemptedText()).toBeNull()
         await run(recorder, [delta('Saved'), finishStep, delta(' then more'), { type: 'finish', finishReason: 'stop' }])
         expect(recorder.attemptedText()).toBe('Saved then more')
         expect(recorder.ownedRow()).toEqual({ id: 41, text: 'Saved' })
-        expect(recorder.assistantMessageDbId()).toBe(41)
+        expect(recorder.assistantMessageDbId()).toBeNull()
       } finally {
         errSpy.mockRestore()
       }
@@ -727,6 +748,225 @@ describe('createAssistantTurnRecorder', () => {
       const lost = recorderWith(vi.fn(async () => 41), { now: () => 0, update: async () => false }).recorder
       await run(lost, [delta('Done.'), finishStep, { type: 'finish', finishReason: 'stop' }])
       expect(lost.ownedRow()).toBeNull()
+    })
+  })
+
+  // A write that throws has an unknown outcome: it may have committed. The recorder
+  // keeps every text the row may hold and compares on all of them.
+  describe('uncertain writes (a write that threw may have committed)', () => {
+    const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    it('lost-ack-on-checkpoint-keeps-writing: a checkpoint that committed then threw is not supersession', async () => {
+      const errSpy = quiet()
+      try {
+        const { row, save, update } = rowStore(['commit-then-throw'])
+        const recorder = createAssistantTurnRecorder({ save, update, now: () => 0 })
+        const { write } = open(recorder)
+
+        await write(delta('A'))
+        await settle()
+        await write(delta('B'))
+        await write(toolCall) // checkpoint of 'AB': commits, then throws
+        await settle()
+        expect(row.content).toBe('AB')
+        await write(delta('C'))
+        await write(finishStep)
+        await settle()
+        await write(delta('D'))
+        await write({ type: 'finish', finishReason: 'stop' })
+        await recorder.persist()
+
+        expect(row.content).toBe('ABCD')
+        expect(recorder.assistantMessageDbId()).toBe(41)
+        expect(recorder.ownedRow()).toEqual({ id: 41, text: 'ABCD' })
+      } finally {
+        errSpy.mockRestore()
+      }
+    })
+
+    it('checkpoint-while-uncertain-resends: the next checkpoint repeats the uncertain snapshot, then the newer text goes', async () => {
+      const errSpy = quiet()
+      try {
+        const { update, save } = rowStore(['commit-then-throw'])
+        const recorder = createAssistantTurnRecorder({ save, update, now: () => 0 })
+        const { write } = open(recorder)
+
+        await write(delta('A'))
+        await settle()
+        await write(delta('B'))
+        await write(toolCall)
+        await settle()
+        await write(delta('C'))
+        await write(finishStep)
+        await settle()
+        await write(finishStep)
+        await settle()
+        expect(update.mock.calls).toEqual([
+          [41, 'AB', ['A']],
+          [41, 'AB', ['A', 'AB']],
+          [41, 'ABC', ['AB']],
+        ])
+      } finally {
+        errSpy.mockRestore()
+      }
+    })
+
+    it('persist-with-uncertain-writes-the-final-text: the final write compares on the uncertain text too and sends the final text', async () => {
+      const errSpy = quiet()
+      try {
+        const { row, save, update } = rowStore(['commit-then-throw'])
+        const recorder = createAssistantTurnRecorder({ save, update, now: () => 0 })
+        const { write } = open(recorder)
+
+        await write(delta('A'))
+        await settle()
+        await write(delta('B'))
+        await write(toolCall)
+        await settle()
+        await write(delta('C'))
+        await write({ type: 'finish', finishReason: 'stop' })
+        await recorder.persist()
+
+        expect(update.mock.calls).toEqual([[41, 'AB', ['A']], [41, 'ABC', ['A', 'AB']]])
+        expect(row.content).toBe('ABC')
+        expect(recorder.assistantMessageDbId()).toBe(41)
+      } finally {
+        errSpy.mockRestore()
+      }
+    })
+
+    for (const [name, takeOver] of [
+      ['uncertain-then-taken-over', (row: { content: string | null }) => { row.content = 'Another turn\'s reply' }],
+      ['uncertain-then-deleted', (row: { content: string | null }) => { row.content = null }],
+    ] as const) {
+      it(`${name}: the next write compares and finds nothing — superseded, no id, no later write`, async () => {
+        const errSpy = quiet()
+        try {
+          const { row, save, update } = rowStore(['commit-then-throw'])
+          const recorder = createAssistantTurnRecorder({ save, update, now: () => 0 })
+          const { write } = open(recorder)
+
+          await write(delta('A'))
+          await settle()
+          await write(delta('B'))
+          await write(toolCall) // commits then throws
+          await settle()
+          takeOver(row)
+          const before = row.content
+
+          await write(delta('C'))
+          await write(finishStep) // resends 'AB' on ['A','AB'] — matches nothing
+          await settle()
+          expect(update.mock.calls).toEqual([[41, 'AB', ['A']], [41, 'AB', ['A', 'AB']]])
+          expect(recorder.assistantMessageDbId()).toBeNull()
+          expect(recorder.ownedRow()).toBeNull()
+
+          await write(delta('D'))
+          await write(finishStep)
+          await write({ type: 'finish', finishReason: 'stop' })
+          await recorder.persist()
+          expect(update).toHaveBeenCalledTimes(2)
+          expect(save).toHaveBeenCalledOnce()
+          expect(row.content).toBe(before)
+          expect(recorder.assistantMessageDbId()).toBeNull()
+          expect(recorder.ownedRow()).toBeNull()
+        } finally {
+          errSpy.mockRestore()
+        }
+      })
+    }
+
+    it('final-update-retried-once: a final write that threw without committing is tried once more, comparing on the final text too', async () => {
+      const errSpy = quiet()
+      try {
+        const { row, save, update } = rowStore(['throw'])
+        const recorder = createAssistantTurnRecorder({ save, update, now: () => 0 })
+        await run(recorder, [delta('Do'), delta('ne.'), { type: 'finish', finishReason: 'stop' }])
+        expect(update.mock.calls).toEqual([[41, 'Done.', ['Do']], [41, 'Done.', ['Do', 'Done.']]])
+        expect(row.content).toBe('Done.')
+        expect(recorder.assistantMessageDbId()).toBe(41)
+      } finally {
+        errSpy.mockRestore()
+      }
+    })
+
+    it('final-update-lost-ack-then-confirmed: the final write committed then threw; the retry confirms it and the id is reported', async () => {
+      const errSpy = quiet()
+      try {
+        const { row, save, update } = rowStore(['commit-then-throw'])
+        const onWrite = vi.fn()
+        const recorder = createAssistantTurnRecorder({ save, update, onWrite, now: () => 0 })
+        await run(recorder, [delta('Do'), delta('ne.'), { type: 'finish', finishReason: 'stop' }])
+        expect(row.content).toBe('Done.')
+        expect(recorder.assistantMessageDbId()).toBe(41)
+        expect(recorder.ownedRow()).toEqual({ id: 41, text: 'Done.' })
+        expect(onWrite.mock.calls).toEqual([[{ id: 41, text: 'Do' }], [{ id: 41, text: 'Done.' }]])
+      } finally {
+        errSpy.mockRestore()
+      }
+    })
+
+    it('final-update-never-acknowledged: two failed attempts, no id reported, the row is still owned, the stream completes', async () => {
+      const errSpy = quiet()
+      try {
+        const { save, update } = rowStore(['throw', 'throw'])
+        const recorder = createAssistantTurnRecorder({ save, update, now: () => 0 })
+        const out = await run(recorder, [delta('Do'), delta('ne.'), { type: 'finish', finishReason: 'stop' }])
+        expect(out.map(p => p.type)).toEqual(['text-delta', 'text-delta', 'finish'])
+        await expect(recorder.persist()).resolves.toBeUndefined()
+        expect(update).toHaveBeenCalledTimes(2)
+        expect(recorder.assistantMessageDbId()).toBeNull()
+        expect(recorder.ownedRow()).toEqual({ id: 41, text: 'Do' })
+        expect(recorder.attemptedText()).toBe('Done.')
+        expect(errSpy.mock.calls.some(c => /never acknowledged/.test(String(c[0])))).toBe(true)
+      } finally {
+        errSpy.mockRestore()
+      }
+    })
+
+    it('final-unacknowledged-after-take-over: the row was taken over and both final attempts threw — no id', async () => {
+      const errSpy = quiet()
+      try {
+        const { row, save, update } = rowStore(['throw', 'throw'])
+        const recorder = createAssistantTurnRecorder({ save, update, now: () => 0 })
+        const { write } = open(recorder)
+        await write(delta('Do'))
+        await settle()
+        row.content = 'Another turn\'s reply'
+        await write(delta('ne.'))
+        await write({ type: 'finish', finishReason: 'stop' })
+        await recorder.persist()
+        expect(update).toHaveBeenCalledTimes(2)
+        expect(recorder.assistantMessageDbId()).toBeNull()
+      } finally {
+        errSpy.mockRestore()
+      }
+    })
+
+    it('confirm-throw-adds-no-duplicate: an unchanged text that throws twice compares on itself alone, both times', async () => {
+      const errSpy = quiet()
+      try {
+        const { save, update } = rowStore(['throw', 'throw'])
+        const recorder = createAssistantTurnRecorder({ save, update, now: () => 0 })
+        await run(recorder, [delta('Done.'), finishStep, { type: 'finish', finishReason: 'stop' }])
+        expect(update.mock.calls).toEqual([[41, 'Done.', ['Done.']], [41, 'Done.', ['Done.']]])
+      } finally {
+        errSpy.mockRestore()
+      }
+    })
+
+    it('save-is-not-retried-inside-persist: a save that threw is tried once by the checkpoint and once by persist(), never a third time', async () => {
+      const errSpy = quiet()
+      try {
+        const save = vi.fn(async () => { throw new Error('db down') })
+        const recorder = createAssistantTurnRecorder({ save, update: async () => true, now: () => 0 })
+        await run(recorder, [delta('Answer'), { type: 'finish', finishReason: 'stop' }])
+        await recorder.persist()
+        expect(save).toHaveBeenCalledTimes(2)
+        expect(recorder.assistantMessageDbId()).toBeNull()
+      } finally {
+        errSpy.mockRestore()
+      }
     })
   })
 })

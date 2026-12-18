@@ -237,8 +237,8 @@ export function useChatPersistence(opts: UseChatPersistenceOpts) {
 
       // The reply's row id arrives on the finish chunk. A stopped or failed turn
       // never gets one — but the server still saved the partial reply, so look it
-      // up. After a CLEAN finish a null id is authoritative (no row was written, or
-      // another turn took the row over).
+      // up. After a CLEAN finish a null id is authoritative (no row was written,
+      // another turn took the row over, or the final write was never acknowledged).
       let assistantMessageDbId = turn.assistantMessageDbId
       if (assistantMessageDbId == null && userMessageDbId != null && (isAbort || isError || isDisconnect)) {
         assistantMessageDbId = await lookUpAssistantReplyId(chatId, userMessageDbId)

@@ -44,13 +44,11 @@ type Row = { id: number; text: string }
  * only after a take-over wrote byte-identical text (to what the turn wrote or
  * last tried to write) while the turn was linking — in practice a media-first
  * regenerate holding ''. It then stays when (1) the turn ends with the recorder
- * still owning the row, and then the turn also reports that row's id; (2) the
- * take-back write fails (`unlinkGeneratedImages` rejects) — the turn reports no
- * id and the wrong link stays visible; (3) the function dies after the eager
- * link and before the turn settles. Separately, a loss rather than a wrong link:
- * a turn the recorder marks superseded because one of its own text writes
- * committed but threw (the recorder's lost-acknowledgement residual) takes back
- * the images on its own reply.
+ * still owning the row, and then the turn also reports that row's id (none, when
+ * its final write was never acknowledged); (2) the take-back write fails
+ * (`unlinkGeneratedImages` rejects) — the turn reports no id and the wrong link
+ * stays visible; (3) the function dies after the eager link and before the turn
+ * settles.
  *
  * After `settle` it refuses new images: the tool removes an image that finishes
  * uploading after the turn ended (stopped mid-generation). Links run one at a

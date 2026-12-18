@@ -219,9 +219,10 @@ export async function POST(req: Request) {
     //
     // Recent messages (layer 5), bounded before anything else is added. The client
     // posts its whole live store, so: keep every message newer than the summary
-    // boundary (at least 20, at most 60 — a failed fold can no longer open a gap
-    // between the summary and the tail, audit B4), and stub the `read_document`
-    // windows of all but the last assistant turn so they are not re-billed on every
+    // boundary (at least 20, at most 60 plus a step back of at most 4 — a failed
+    // fold can no longer open a gap between the summary and the tail, audit B4),
+    // and stub the `read_document` windows of all but the last assistant turn so
+    // they are not re-billed on every
     // later turn (audit B3). See src/lib/contextBudget.ts. Then, in this model-bound
     // copy only, forged prompt markers inside attached-file blocks (third-party
     // text) are neutralized; the user row above was saved from the posted text,

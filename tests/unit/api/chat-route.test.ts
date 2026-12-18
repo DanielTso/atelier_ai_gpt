@@ -1272,10 +1272,13 @@ describe('POST /api/chat — server-side turn persistence', () => {
 
     // The checkpoint already wrote the final text, so the finish has nothing new
     // to write: the turn must still notice that its row is no longer its own.
-    async function checkpointThenFinish(takeRow: (chatId: number, rowId: number) => Promise<unknown>) {
+    async function checkpointThenFinish(
+      takeRow: (chatId: number, rowId: number) => Promise<unknown>,
+      postOpts: Omit<NonNullable<Parameters<typeof postTurn>[1]>, 'model'> = {},
+    ) {
       const [chat] = await createStandaloneChat('Chat')
       const { model, push, close } = controlledModel()
-      const response = await postTurn({ messages: [userMessage('Question')], chatId: chat.id }, { model })
+      const response = await postTurn({ messages: [userMessage('Question')], chatId: chat.id }, { ...postOpts, model })
 
       push(...START, textDelta('Here is the chart.'))
       let rowId = 0
@@ -1346,6 +1349,24 @@ describe('POST /api/chat — server-side turn persistence', () => {
       expect(call).toBe(2)
       expect(rows.map(r => [r.role, r.content])).toEqual([['user', 'Draw a cat'], ['assistant', '']])
       expect(chunks.find(c => c.type === 'finish')?.messageMetadata).toMatchObject({ chatId: chat.id, assistantMessageDbId: rows[1].id })
+    })
+
+    it('stale-claim-after-take-over-with-db-error: a take-over, then a final write that throws on both attempts, still reports no row id', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const { chat, rowId, finish } = await checkpointThenFinish(
+          (chatId, id) => replaceAssistantReply(chatId, id, 'The regenerate\'s reply'),
+          { chatTurnDb: () => ({ updateAssistantReplyContent: async () => { throw new Error('db blip') } }) },
+        )
+        expect((await rowsFor(chat.id)).map(r => [r.id, r.role, r.content]))
+          .toEqual([[expect.any(Number), 'user', 'Question'], [rowId, 'assistant', 'The regenerate\'s reply']])
+        expect(finish).toMatchObject({ chatId: chat.id })
+        expect(finish?.assistantMessageDbId).toBeNull()
+      } finally {
+        warn.mockRestore()
+        err.mockRestore()
+      }
     })
 
     it('stale-claim-after-delete: a finished turn with unchanged text reports no row id once its row was deleted', async () => {
@@ -1627,6 +1648,72 @@ describe('POST /api/chat — server-side turn persistence', () => {
         }, { timeout: 5000, interval: 20 })
         await new Promise(r => setTimeout(r, 100))
         expect((await attachmentsFor(chat.id))).toHaveLength(2)
+        expect(mockRemoveObjects).not.toHaveBeenCalled()
+      } finally {
+        warn.mockRestore()
+        err.mockRestore()
+      }
+    })
+
+    // The recorder's checkpoint at the end of the last step commits, then the
+    // connection drops. The turn still owns its row: the final write compares on
+    // the text it may hold, lands, and the id and the image stay.
+    it('lost-ack-on-checkpoint-keeps-reply-and-images: a checkpoint that committed then threw does not cost the turn its row or its image', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const [chat] = await createStandaloneChat('Chat')
+        const model = stepsModel([step(...text('t1', 'Mine. '), imageCall, toolStepEnd), step(...text('t2', 'Done.'), stop)])
+        let thrown = false
+        const response = await postTurn({ messages: [userMessage('Draw a cat')], chatId: chat.id }, {
+          model, storage: true,
+          chatTurnDb: real => ({
+            updateAssistantReplyContent: async (chatId, id, replyText, previous) => {
+              const ok = await real.updateAssistantReplyContent(chatId, id, replyText, previous)
+              if (replyText === 'Mine. Done.' && !thrown) { thrown = true; throw new Error('connection reset after COMMIT') }
+              return ok
+            },
+          }),
+        })
+        const chunks = await readChunks(response)
+        const rows = await rowsWithReply(chat.id, 'Mine. Done.')
+
+        expect(thrown).toBe(true)
+        expect(chunks.find(c => c.type === 'finish')?.messageMetadata).toMatchObject({ chatId: chat.id, assistantMessageDbId: rows[1].id })
+        await vi.waitFor(async () => {
+          expect(await attachmentsFor(chat.id)).toEqual([{ messageId: rows[1].id, storagePath: uploadedPath(), dataUrl: null, mediaType: 'image/png', fileSize: 3 }])
+        }, { timeout: 5000, interval: 20 })
+        await new Promise(r => setTimeout(r, 100))
+        expect(mockRemoveObjects).not.toHaveBeenCalled()
+      } finally {
+        warn.mockRestore()
+        err.mockRestore()
+      }
+    })
+
+    // Both attempts of the final write throw (nothing takes the row over): the turn
+    // cannot tell whether the row holds its final text, so it reports no id, but it
+    // does not take back the images it linked to a row it still owns.
+    it('unacknowledged-final-write-reports-no-id: the row and its linked image stay, and no id is reported', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const [chat] = await createStandaloneChat('Chat')
+        const model = stepsModel([step(...text('t1', 'Mine. '), imageCall, toolStepEnd), step(...text('t2', 'Done.'), stop)])
+        const response = await postTurn({ messages: [userMessage('Draw a cat')], chatId: chat.id }, {
+          model, storage: true,
+          chatTurnDb: () => ({ updateAssistantReplyContent: async () => { throw new Error('db blip') } }),
+        })
+        const chunks = await readChunks(response)
+        const rows = await rowsWithReply(chat.id, 'Mine. ')
+
+        const finish = chunks.find(c => c.type === 'finish')?.messageMetadata
+        expect(finish).toMatchObject({ chatId: chat.id })
+        expect(finish?.assistantMessageDbId).toBeNull()
+        await vi.waitFor(async () => {
+          expect(await attachmentsFor(chat.id)).toEqual([{ messageId: rows[1].id, storagePath: uploadedPath(), dataUrl: null, mediaType: 'image/png', fileSize: 3 }])
+        }, { timeout: 5000, interval: 20 })
+        await new Promise(r => setTimeout(r, 100))
         expect(mockRemoveObjects).not.toHaveBeenCalled()
       } finally {
         warn.mockRestore()
