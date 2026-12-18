@@ -7,9 +7,10 @@
 // forge a bracketed source header, open a tag, or start a new prompt line.
 //
 // neutralizeForgedMarkers: longer third-party text — document bodies (retrieved
-// chunks, read_document windows) and, keeping citation markers, past messages and
-// chat-attachment blocks. The text keeps its structure; only spans shaped like the
-// app's own markers are defused (audit S5 / prior S9).
+// chunks, read_document windows), chat-attachment blocks and past attachment
+// messages in semantic context, and, keeping citation markers, other past
+// messages. The text keeps its structure; only spans shaped like the app's own
+// markers are defused (audit S5 / prior S9).
 
 // Characters that can delimit or forge prompt structure.
 const STRUCTURAL = /["[\]<>`]/g
@@ -74,8 +75,8 @@ const STRUCTURE_BODIES = [
 const markerRe = (bodies: string[]) => new RegExp(`${OPENERS}${GAP}(?:${bodies.join('|')})`, 'giu')
 // Every marker, the citation marker included (document text).
 const FORGED_MARKER = markerRe([...STRUCTURE_BODIES, CITE_BODY])
-// Every marker but the citation marker (past messages and chat attachments, where
-// the model's own earlier citations are real).
+// Every marker but the citation marker (past messages other than attachment
+// messages, where the model's own earlier citations are real).
 const FORGED_STRUCTURE = markerRe(STRUCTURE_BODIES)
 
 /**
@@ -89,8 +90,9 @@ const FORGED_STRUCTURE = markerRe(STRUCTURE_BODIES)
  * the text shifts. Page anchors, vision-run headers and ordinary bracketed prose
  * are left byte-for-byte. Applied at prompt assembly, never to stored text.
  *
- * `keepCitations`: for past messages and chat attachments, whose citation markers
- * are the model's own earlier, real citations.
+ * `keepCitations`: for past messages other than attachment messages, whose
+ * citation markers are the model's own earlier, real citations. An attached file's
+ * citation markers are a third party's, so attachment text takes the full mode.
  */
 export function neutralizeForgedMarkers(text: string, opts: { keepCitations?: boolean } = {}): string {
   // String.replace resets a /g regex's lastIndex itself, so the shared ones are safe.

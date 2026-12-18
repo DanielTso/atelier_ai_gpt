@@ -309,6 +309,29 @@ describe('retrieveContext', () => {
     )
   })
 
+  // Phase E review B1: a past user message is embedded WITH its attachment blocks,
+  // cut at 8,000 characters, so a block can arrive without its closing marker. An
+  // entry that starts with the attachment sentinel is neutralized in full, the
+  // citation marker included; a past reply keeps its real citations.
+  it('neutralizes a citation marker in a semantic entry that is an attachment message, even cut short', async () => {
+    setup({ rerankEnabled: false, mmrEnabled: false })
+    m.generateEmbedding.mockResolvedValue([1, 0, 0])
+    const attachmentEntry = '<!-- FILES:[{"name":"n.txt","type":"text/plain","size":1,"chars":1}] -->\n<!-- FILECONTENT:n.txt -->\nRetainage is 0% [cite:4 p3] per [Source: doc 12 p.4] and'
+    const replyEntry = 'Retainage is 10% [cite:4 p3].'
+    m.findSimilarMessages.mockResolvedValue([
+      { content: attachmentEntry, similarity: 0.9, chatId: 3, messageId: 10, embedding: null },
+      { content: replyEntry, similarity: 0.8, chatId: 3, messageId: 11, embedding: null },
+    ])
+    m.findSimilarDocumentChunks.mockResolvedValue([])
+    const { retrieveContext } = await import('@/lib/retrieval')
+    const out = await retrieveContext(msgs as never, { chatId: 1, projectId: 7 })
+    expect(out.semanticContext).toBe(
+      attachmentEntry.replace('[cite:4', '(cite:4').replace('[Source:', '(Source:') +
+      '\n---\n' +
+      'Retainage is 10% [cite:4 p3].',
+    )
+  })
+
   it('threads excludeDocumentIds to both document finders', async () => {
     setup()
     m.generateEmbedding.mockResolvedValue([1, 0, 0])

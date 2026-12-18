@@ -58,8 +58,9 @@ export function createReadDocumentTool(ctx: { projectId: number; excludeDocument
           // (retrieval chunks get theirs from the [Source: …] headers). The window
           // is untrusted document text: a forged header, section or citation
           // marker in it is neutralized; its # Page anchors are kept (audit S5).
-          // The offsets above come from sliceWindow on the stored text, before
-          // this; nothing maps positions in this text back to the stored one.
+          // The offsets below (startOffset … nextOffset) come from sliceWindow on
+          // the stored text, before this; nothing maps positions in this text back
+          // to the stored one.
           text: `Cite as [cite:${doc.id} p<N>] using the # Page N markers in this text; if no page markers, cite [cite:${doc.id}].\n${neutralizeForgedMarkers(w.text)}`,
           startOffset: w.startOffset,
           endOffset: w.endOffset,

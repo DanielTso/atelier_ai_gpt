@@ -148,7 +148,10 @@ export function buildFileMessage(text: string, files: AttachedFile[]): string {
     chars: f.charCount,
   }))
 
-  let result = `<!-- FILES:${JSON.stringify(metadata)} -->\n`
+  // "<" and ">" are written as JSON escapes (JSON.parse reads them back), so no
+  // file name can put a "] -->" on the line and end it early (Phase E review B2).
+  const metadataJson = JSON.stringify(metadata).replace(/</g, '\\u003c').replace(/>/g, '\\u003e')
+  let result = `<!-- FILES:${metadataJson} -->\n`
 
   for (const file of files) {
     result += `<!-- FILECONTENT:${sanitizeFilename(file.name)} -->\n`
@@ -163,12 +166,27 @@ export function buildFileMessage(text: string, files: AttachedFile[]): string {
   return result
 }
 
+// The FILES metadata line. Greedy up to the LAST "] -->" on the first line ("."
+// never crosses a line break): the line is JSON ending in " -->", so that is its
+// terminator even in a message stored before names were escaped, whose file name
+// can itself contain "] -->" (Phase E review B2).
+const FILES_LINE = /^<!-- FILES:(\[.*\]) -->/
+const FILES_LINE_AND_BREAK = /^<!-- FILES:\[.*\] -->\n?/
+// A FILECONTENT block, or one cut off before its closing marker (a stored message
+// is capped in length) — for neutralizing only; display keeps the exact form.
+const FILE_BLOCK_OR_CUT = /<!-- FILECONTENT:.*? -->\n[\s\S]*?(?:\n<!-- \/FILECONTENT -->|$)/g
+
+/** A message that opens with the attachment metadata line, possibly cut short. */
+export function isAttachmentMessage(content: string): boolean {
+  return /^\s*<!-- FILES:/.test(content)
+}
+
 /**
  * Extract FileMetadata array from a message that contains file attachments.
  * Returns null if the message doesn't contain file metadata.
  */
 export function parseFileMetadata(content: string): FileMetadata[] | null {
-  const match = content.match(/^<!-- FILES:(\[.*?\]) -->/)
+  const match = content.match(FILES_LINE)
   if (!match) return null
 
   try {
@@ -184,7 +202,7 @@ export function parseFileMetadata(content: string): FileMetadata[] | null {
  */
 export function stripFilePrefix(content: string): string {
   // Remove the FILES metadata line
-  let result = content.replace(/^<!-- FILES:\[.*?\] -->\n?/, '')
+  let result = content.replace(FILES_LINE_AND_BREAK, '')
   // Remove all FILECONTENT blocks
   result = result.replace(/<!-- FILECONTENT:.*? -->\n[\s\S]*?\n<!-- \/FILECONTENT -->\n?/g, '')
   return result.trim()
@@ -192,17 +210,19 @@ export function stripFilePrefix(content: string): string {
 
 /**
  * The copy of an attachment message the model sees: inside the FILES metadata line
- * and each FILECONTENT block (attached files are third-party text), spans shaped
- * like the app's own prompt markers are neutralized; citation markers are kept, and
- * the user's typed text after the blocks is left as typed. Length-preserving, and
- * the result still parses with parseFileMetadata/stripFilePrefix. Applied at
- * prompt assembly in /api/chat, never to the stored message (audit S5).
+ * and each FILECONTENT block (attached files are third-party text, and a block cut
+ * off before its closing marker counts to the end), every span shaped like one of
+ * the app's own prompt markers is neutralized — citation markers too, since a
+ * file's are a third party's, not the model's (Phase E review B1). The user's typed
+ * text after the blocks is left as typed. Length-preserving, and the result still
+ * parses with parseFileMetadata/stripFilePrefix. Applied at prompt assembly in
+ * /api/chat, never to the stored message (audit S5).
  */
 export function neutralizeFileBlocks(content: string): string {
-  const neutralize = (span: string) => neutralizeForgedMarkers(span, { keepCitations: true })
+  const neutralize = (span: string) => neutralizeForgedMarkers(span)
   return content
-    .replace(/^<!-- FILES:\[.*?\] -->/, neutralize)
-    .replace(/<!-- FILECONTENT:.*? -->\n[\s\S]*?\n<!-- \/FILECONTENT -->/g, neutralize)
+    .replace(FILES_LINE, neutralize)
+    .replace(FILE_BLOCK_OR_CUT, neutralize)
 }
 
 /**

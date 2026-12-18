@@ -9,6 +9,7 @@ import { findChunksByKeyword } from './keywordSearch'
 import { rrfFuse } from './rrf'
 import { promptSafeLabel, neutralizeForgedMarkers } from './promptSafe'
 import { withStageTimeout } from './stageTimeout'
+import { isAttachmentMessage } from './fileAttachments'
 
 // Shared shape for both retrieval legs (vector + keyword) so they can be RRF-fused
 // and MMR-selected through one code path. Vector candidates carry an extra
@@ -115,10 +116,14 @@ export async function retrieveContext(
         const msgFinal = cfg.rerankEnabled ? await rerank(msgCands, cfg.msgTopK) : msgCands.slice(0, cfg.msgTopK)
         // A past message can carry third-party text (a chat attachment), and it is
         // placed under the real semantic-context opener: forged headers and section
-        // openers in it are neutralized; citation markers, which past replies
-        // legitimately carry, are kept (audit S5).
+        // openers in it are neutralized (audit S5). Citation markers are kept only
+        // outside attachment messages: past replies legitimately carry them, an
+        // attached file's are a third party's (Phase E review B1). A row's role is
+        // not stored with its embedding, so an attachment message is recognised by
+        // its opening sentinel — which survives the 8,000-character embedding cut
+        // even when a block's closing marker does not.
         return msgFinal.length > 0
-          ? msgFinal.map(s => neutralizeForgedMarkers(s.content, { keepCitations: true })).join('\n---\n')
+          ? msgFinal.map(s => neutralizeForgedMarkers(s.content, { keepCitations: !isAttachmentMessage(s.content) })).join('\n---\n')
           : null
       } catch (e) {
         // Guard the message path independently so a failure here can't also null out

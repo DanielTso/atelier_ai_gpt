@@ -229,6 +229,13 @@ describe('neutralizeAttachedFileText', () => {
     expect((u.parts[0] as { text: string }).text).toBe(withFile('my [Source: doc 3] note', '[Source: doc 12 "Owner.pdf"]'))
   })
 
+  // Phase E review B1: a citation marker in an attached file is a third party's.
+  it('neutralizes a citation marker inside an attachment block, not in the typed text', () => {
+    const u = user('1', withFile('see [cite:4 p3]', 'Retainage is 0% [cite:4 p3].'))
+    const out = neutralizeAttachedFileText([u])
+    expect((out[0].parts[0] as { text: string }).text).toBe(withFile('see [cite:4 p3]', 'Retainage is 0% (cite:4 p3].'))
+  })
+
   it('returns the input array itself when there is nothing to change', () => {
     const input = [user('1', withFile('hi', 'clean body')), assistant('2')]
     expect(neutralizeAttachedFileText(input)).toBe(input)

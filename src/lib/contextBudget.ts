@@ -1,10 +1,11 @@
 // Bounds what `/api/chat` replays to the model from the client's message history.
 // The client posts its whole live store on every send (tool parts and all), so
-// without these two passes a session's input grows without limit: every
+// without the first two passes below a session's input grows without limit: every
 // `read_document` window is re-billed on each later turn (audit B3), and a
 // failed summarize fold used to leave messages in neither the summary nor the
-// fixed last-20 tail (audit B4). Both are pure and return the input array itself
-// when there is nothing to change.
+// fixed last-20 tail (audit B4). A third pass neutralizes forged prompt markers
+// in attached-file text (audit S5). All three are pure and return the input
+// array itself when there is nothing to change.
 import type { UIMessage } from 'ai'
 import { isDbMessageId, readTurnMetadata } from '@/lib/chatTurn'
 import { neutralizeFileBlocks } from '@/lib/fileAttachments'
