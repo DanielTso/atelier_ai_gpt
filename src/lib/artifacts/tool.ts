@@ -5,7 +5,7 @@ import { artifactSheetsSchema, artifactContentShapeError } from './shape'
 import { artifactStoragePath } from './path'
 import { CODE_LANGUAGE_IDS } from './code'
 import { uploadBuffer, createSignedDownloadUrl, removeObjects, ARTIFACT_URL_TTL_SECONDS } from '@/lib/storage'
-import { createArtifact } from '@/app/actions'
+import { createArtifact } from './artifactRows'
 import type { ArtifactType } from './types'
 
 export function createGenerateArtifactTool(ctx: { chatId: number; projectId: number | null }) {

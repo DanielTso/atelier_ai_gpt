@@ -10,12 +10,12 @@ vi.mock('@/db', () => ({
 import {
   createProject,
   createChat,
-  saveMessage,
   getChatMessages,
   deleteMessage,
   getAssistantReplyId,
   getRegenerateTarget,
 } from '@/app/actions'
+import { saveMessage } from '@/lib/chatTurnDb'
 
 describe('message actions', () => {
   let chatId: number

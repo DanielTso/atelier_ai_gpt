@@ -18,7 +18,8 @@ vi.mock('@/lib/storage', () => ({
   DOCUMENT_URL_TTL_SECONDS: 3600,
 }))
 
-import { createProject, createChat, saveMessage, refreshSignedUrls } from '@/app/actions'
+import { createProject, createChat, refreshSignedUrls } from '@/app/actions'
+import { saveMessage } from '@/lib/chatTurnDb'
 
 // A long-open tab's signed URLs expire. refreshSignedUrls re-signs rows the
 // caller names by id, and only rows of the chat (or project) it names: never a

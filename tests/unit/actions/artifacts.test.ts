@@ -27,10 +27,10 @@ vi.mock('@/lib/storage', () => ({
 import {
   createProject,
   createChat,
-  createArtifact,
   getChatArtifacts,
   deleteArtifact,
 } from '@/app/actions'
+import { createArtifact } from '@/lib/artifacts/artifactRows'
 
 describe('artifact persistence actions', () => {
   beforeEach(async () => {

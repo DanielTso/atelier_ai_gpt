@@ -4,11 +4,43 @@
 // modules only (the actions module may import it; it must not re-export it).
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { db } from '@/db'
-import { messages, messageAttachments, messageEmbeddings, artifacts, artifactVersions } from '@/db/schema'
+import { chats, messages, messageAttachments, messageEmbeddings, artifacts, artifactVersions } from '@/db/schema'
 import { isStorageConfigured, removeObjects } from '@/lib/storage'
 
-// Same cap saveMessage applies (actions.ts MAX_MESSAGE_LEN).
+// The cap every write of a message's text applies (saveMessage and the reply
+// writes below).
 const MAX_MESSAGE_LEN = 200_000
+// Keep in sync with the messages_role_chk CHECK in src/db/schema.ts (migration 0025).
+const VALID_MESSAGE_ROLES = new Set(['user', 'assistant', 'system'])
+
+// Bump the project that owns a chat (no-op for standalone chats — project_id is null).
+async function touchProjectForChat(chatId: number) {
+  try {
+    await db.execute(
+      sql`UPDATE projects SET updated_at = now() WHERE id = (SELECT project_id FROM chats WHERE id = ${chatId})`,
+    )
+  } catch (e) {
+    console.error('[touchProjectForChat] failed:', e)
+  }
+}
+
+export async function saveMessage(chatId: number, role: string, content: string) {
+  const safeRole = VALID_MESSAGE_ROLES.has(role) ? role : 'user'
+  const rows = await db.insert(messages)
+    .values({ chatId, role: safeRole, content: content.slice(0, MAX_MESSAGE_LEN) })
+    .returning()
+  // Not awaited (prior audit D6): the touch is best-effort recency on one hot
+  // projects row, and touchProjectForChat never throws, so the save need not wait.
+  void touchProjectForChat(chatId)
+  return rows
+}
+
+export async function updateChatSummary(chatId: number, summary: string, summaryUpToMessageId: number) {
+  return await db.update(chats)
+    .set({ summary, summaryUpToMessageId })
+    .where(eq(chats.id, chatId))
+    .returning()
+}
 
 /**
  * The subset of a reply's attachment `paths` whose Storage objects may be removed

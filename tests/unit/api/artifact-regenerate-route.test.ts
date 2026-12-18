@@ -31,7 +31,8 @@ const m = {
 
 async function importRoute() {
   vi.resetModules()
-  vi.doMock('@/app/actions', () => ({ getArtifactById: m.getArtifactById, addArtifactVersion: m.addArtifactVersion }))
+  vi.doMock('@/app/actions', () => ({ getArtifactById: m.getArtifactById }))
+  vi.doMock('@/lib/artifacts/artifactRows', () => ({ addArtifactVersion: m.addArtifactVersion }))
   vi.doMock('@/lib/storage', () => ({
     isStorageConfigured: m.isStorageConfigured, uploadBuffer: m.uploadBuffer,
     signedArtifactUrl: m.signedArtifactUrl, removeObjects: m.removeObjects,

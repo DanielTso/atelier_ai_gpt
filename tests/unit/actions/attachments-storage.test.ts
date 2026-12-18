@@ -31,17 +31,16 @@ vi.mock('@/lib/storage', () => ({
 import {
   createProject,
   createChat,
-  createArtifact,
-  addArtifactVersion,
   moveChatToProject,
   deleteProject,
   getProjects,
-  saveMessage,
   saveMessageAttachments,
   getChatAttachments,
   deleteChat,
   deleteMessage,
 } from '@/app/actions'
+import { createArtifact, addArtifactVersion } from '@/lib/artifacts/artifactRows'
+import { saveMessage } from '@/lib/chatTurnDb'
 
 describe('attachment storage lifecycle', () => {
   let chatId: number

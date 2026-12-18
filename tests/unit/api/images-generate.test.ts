@@ -22,8 +22,7 @@ async function importRoute() {
     removeObjects: m.removeObjects,
   }))
   vi.doMock('@/lib/image/generate', () => ({ generateImageBytes: m.generateImageBytes }))
-  vi.doMock('@/app/actions', () => ({ createGeneratedImage: m.createGeneratedImage }))
-  vi.doMock('@/lib/image/imageRows', () => ({ isImagePathSaved: m.isImagePathSaved }))
+  vi.doMock('@/lib/image/imageRows', () => ({ createGeneratedImage: m.createGeneratedImage, isImagePathSaved: m.isImagePathSaved }))
   const { POST } = await import('@/app/api/images/generate/route')
   return POST
 }

@@ -106,7 +106,8 @@ describe('POST /api/memory/suggest', () => {
   })
 
   it('returns capped when pending is at the cap, without calling the model', async () => {
-    const { createProject: cp, createMemorySuggestions } = await import('@/app/actions')
+    const { createProject: cp } = await import('@/app/actions')
+    const { createMemorySuggestions } = await import('@/lib/memorySuggestionRows')
     const [p] = await cp('P3')
     const [c] = await createChat(p.id, 'C')
     await createMemorySuggestions(p.id, null, Array.from({ length: 10 }, (_, i) => `fact ${i}`))

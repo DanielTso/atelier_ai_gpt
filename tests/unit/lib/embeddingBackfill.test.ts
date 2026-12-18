@@ -21,9 +21,9 @@ import {
   createChat,
   createStandaloneChat,
   moveChatToProject,
-  saveMessage,
-  saveMessageEmbedding,
 } from '@/app/actions'
+import { saveMessageEmbedding } from '@/lib/embeddingRows'
+import { saveMessage } from '@/lib/chatTurnDb'
 import { backfillMissingEmbeddings, countMissingEmbeddings } from '@/lib/embeddingBackfill'
 
 const vec = () => new Array(768).fill(0.1)

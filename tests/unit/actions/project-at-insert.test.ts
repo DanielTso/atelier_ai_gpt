@@ -14,7 +14,10 @@ vi.mock('@/lib/models/registry', () => ({
   getModelRegistry: () => Promise.resolve({ curated: [], byId: new Map(), source: 'seed' }),
 }))
 
-import { createProject, createChat, createStandaloneChat, moveChatToProject, saveMessage, saveMessageEmbedding, createArtifact } from '@/app/actions'
+import { createProject, createChat, createStandaloneChat, moveChatToProject } from '@/app/actions'
+import { createArtifact } from '@/lib/artifacts/artifactRows'
+import { saveMessageEmbedding } from '@/lib/embeddingRows'
+import { saveMessage } from '@/lib/chatTurnDb'
 import { recordUsage } from '@/lib/usage'
 
 // A chat can be moved to another project while its turn is still running. Rows

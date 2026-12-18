@@ -32,10 +32,9 @@ vi.mock('@ai-sdk/google', () => ({
 import {
   createProject,
   createChat,
-  saveMessage,
   getChatWithContext,
-  updateChatSummary,
 } from '@/app/actions'
+import { saveMessage, updateChatSummary } from '@/lib/chatTurnDb'
 
 function makeRequest(body: Record<string, unknown>) {
   return new Request('http://localhost/api/summarize', {

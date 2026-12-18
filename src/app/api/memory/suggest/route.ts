@@ -7,8 +7,8 @@ import {
   getPendingSuggestions,
   countPendingSuggestions,
   getRecentlyDismissed,
-  createMemorySuggestions,
 } from '@/app/actions'
+import { createMemorySuggestions } from '@/lib/memorySuggestionRows'
 import { apiError } from '@/lib/errors'
 import { memorySuggestRequestSchema } from '@/lib/validation'
 import { messageText } from '@/lib/messageParts'

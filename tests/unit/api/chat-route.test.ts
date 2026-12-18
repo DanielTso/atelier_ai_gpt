@@ -68,8 +68,8 @@ vi.mock('@ai-sdk/anthropic', () => ({
   createAnthropic: () => mockAnthropicFn,
 }))
 
-import { createProject, createChat, createStandaloneChat, updateChatSystemPrompt, updateChatSummary, saveMessage, deleteMessage } from '@/app/actions'
-import { replaceAssistantReply } from '@/lib/chatTurnDb'
+import { createProject, createChat, createStandaloneChat, updateChatSystemPrompt, deleteMessage } from '@/app/actions'
+import { replaceAssistantReply, saveMessage, updateChatSummary } from '@/lib/chatTurnDb'
 
 // Ids the fake registry treats as "known" — mirrors the model set the picker
 // used to hardcode. Anything else falls back, matching production

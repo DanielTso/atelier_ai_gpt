@@ -4,7 +4,7 @@ import { sql, eq, ne, and, not, inArray, notInArray, cosineDistance } from 'driz
 import { db } from '@/db'
 import { messageEmbeddings, documentChunks, documents } from '@/db/schema'
 import { getGeminiApiKey } from './settings'
-import { saveMessageEmbedding } from '@/app/actions'
+import { saveMessageEmbedding } from '@/lib/embeddingRows'
 
 const GEMINI_EMBEDDING_MODEL = 'gemini-embedding-001'
 

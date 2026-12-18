@@ -25,8 +25,8 @@ vi.mock('@/lib/storage', () => ({
   DOCUMENT_URL_TTL_SECONDS: 3600,
 }))
 
-import { createGeneratedImage, getGeneratedImages, deleteGeneratedImage, createProject } from '@/app/actions'
-import { isImagePathSaved } from '@/lib/image/imageRows'
+import { getGeneratedImages, deleteGeneratedImage, createProject } from '@/app/actions'
+import { createGeneratedImage, isImagePathSaved } from '@/lib/image/imageRows'
 
 const BASE_IMAGE = {
   projectId: null,

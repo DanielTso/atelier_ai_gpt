@@ -5,8 +5,7 @@ import { apiError } from '@/lib/errors'
 import { generateImageBytes } from '@/lib/image/generate'
 import { isStorageConfigured, uploadBuffer, createSignedDownloadUrl, removeObjects } from '@/lib/storage'
 import { getGeminiApiKey } from '@/lib/settings'
-import { createGeneratedImage } from '@/app/actions'
-import { isImagePathSaved } from '@/lib/image/imageRows'
+import { createGeneratedImage, isImagePathSaved } from '@/lib/image/imageRows'
 
 const IMAGE_URL_TTL_SECONDS = 60 * 60 // 1h
 

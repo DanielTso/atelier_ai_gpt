@@ -1,0 +1,81 @@
+// Server-only DB writes of artifacts and their versions that must NOT be callable
+// from the browser (each accepts a Storage path from its caller). Deliberately
+// not in the 'use server' actions module (every export there is a network
+// endpoint); import it from route handlers and other server modules only (the
+// actions module may import it; it must not re-export it).
+import { desc, eq } from 'drizzle-orm'
+import { db } from '@/db'
+import { artifacts, artifactVersions } from '@/db/schema'
+import { chatProjectIdAtWrite } from '@/lib/chatProject'
+
+export async function createArtifact(data: {
+  chatId: number; type: string; title: string; storagePath: string
+  status?: string; errorMessage?: string; format?: string | null; content?: string | null
+}) {
+  // Insert the artifact + seed version 1 atomically (source content kept for
+  // preview/edit/regenerate). Returns [row] so existing `[row] = await …` holds.
+  // The project is the chat's when the row is written: the chat can be moved
+  // while the turn that builds the artifact is still running.
+  return await db.transaction(async (tx) => {
+    const [row] = await tx.insert(artifacts).values({
+      chatId: data.chatId, projectId: chatProjectIdAtWrite(data.chatId), type: data.type, title: data.title,
+      storagePath: data.storagePath, status: data.status ?? 'ready', errorMessage: data.errorMessage ?? null,
+      format: data.format ?? null, content: data.content ?? null, currentVersion: 1,
+    }).returning()
+    if (row) {
+      await tx.insert(artifactVersions).values({
+        artifactId: row.id, version: 1, type: data.type, title: data.title,
+        format: data.format ?? null, content: data.content ?? null, storagePath: data.storagePath,
+      })
+    }
+    return row ? [row] : []
+  })
+}
+
+// A Postgres unique violation, whether thrown by the driver or wrapped (with
+// the driver's error as `cause`) by Drizzle.
+function isUniqueViolation(e: unknown): boolean {
+  for (let err = e; err && typeof err === 'object'; err = (err as { cause?: unknown }).cause) {
+    if ((err as { code?: unknown }).code === '23505') return true
+  }
+  return false
+}
+
+const ARTIFACT_VERSION_ATTEMPTS = 3
+
+/**
+ * Append a new artifact version (edit/regenerate) atomically: insert the version
+ * row and point the artifact at it (denormalized current fields + bumped version).
+ * The new binary is rendered/uploaded by the caller; `storagePath` is its path.
+ *
+ * Two saves racing can both read version N (audit X10). The unique
+ * (artifact_id, version) index (migration 0025) refuses the second N+1, and the
+ * losing save is retried as a whole, reading the newest version again, up to
+ * three attempts in all; any other error, or a third conflict, is thrown.
+ */
+export async function addArtifactVersion(artifactId: number, data: {
+  type: string; title: string; format: string | null; content: string | null; storagePath: string
+}) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await db.transaction(async (tx) => {
+        const [latest] = await tx.select({ v: artifactVersions.version }).from(artifactVersions)
+          .where(eq(artifactVersions.artifactId, artifactId))
+          .orderBy(desc(artifactVersions.version))
+          .limit(1)
+        const nextVersion = (latest?.v ?? 0) + 1
+        await tx.insert(artifactVersions).values({
+          artifactId, version: nextVersion, type: data.type, title: data.title,
+          format: data.format, content: data.content, storagePath: data.storagePath,
+        })
+        await tx.update(artifacts).set({
+          type: data.type, title: data.title, format: data.format, content: data.content,
+          storagePath: data.storagePath, currentVersion: nextVersion,
+        }).where(eq(artifacts.id, artifactId))
+        return { version: nextVersion }
+      })
+    } catch (e) {
+      if (attempt >= ARTIFACT_VERSION_ATTEMPTS || !isUniqueViolation(e)) throw e
+    }
+  }
+}

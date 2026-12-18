@@ -23,11 +23,11 @@ import {
   deleteChat,
   getArchivedChats,
   deleteProject,
-  saveMessage,
-  saveMessageEmbedding,
-  createArtifact,
   recordPersonaUsage,
 } from '@/app/actions'
+import { createArtifact } from '@/lib/artifacts/artifactRows'
+import { saveMessageEmbedding } from '@/lib/embeddingRows'
+import { saveMessage } from '@/lib/chatTurnDb'
 
 describe('chat actions', () => {
   beforeEach(async () => {

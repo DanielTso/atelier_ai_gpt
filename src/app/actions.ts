@@ -16,7 +16,7 @@ import { touchProject } from '@/lib/documentIngestDb'
 import { sweepPrefix, sweepTree } from '@/lib/attachmentSweep'
 import { mapWithConcurrency } from '@/lib/concurrency'
 import { pendingAttachmentPrefix } from '@/lib/attachmentPaths'
-import { chatProjectIdAtWrite } from '@/lib/chatProject'
+import { createArtifact } from '@/lib/artifacts/artifactRows'
 import { ATTACHMENT_URL_TTL_SECONDS, SIGNED_URL_REFRESH_MAX_IDS, type RefreshedSignedUrl, type SignedUrlRefreshRequest } from '@/lib/signedUrls'
 
 function sanitizeAttachmentName(name: string): string {
@@ -82,9 +82,6 @@ export async function getProjectFileCounts(): Promise<Record<number, number>> {
 // keep oversized/garbage values out of the DB regardless of the caller (the UI also
 // validates upstream).
 const MAX_NAME_LEN = 200
-const MAX_MESSAGE_LEN = 200_000
-// Keep in sync with the messages_role_chk CHECK in src/db/schema.ts (migration 0025).
-const VALID_MESSAGE_ROLES = new Set(['user', 'assistant', 'system'])
 
 export async function createProject(name: string) {
   return await db.insert(projects).values({ name: name.slice(0, MAX_NAME_LEN) }).returning()
@@ -178,17 +175,6 @@ async function sweepChatPrefixes(chatId: number) {
     sweepPrefix(pendingAttachmentPrefix(chatId), 0),
     sweepPrefix(`attachments/${chatId}/generated/`, 0),
   ])
-}
-
-// Bump the project that owns a chat (no-op for standalone chats — project_id is null).
-async function touchProjectForChat(chatId: number) {
-  try {
-    await db.execute(
-      sql`UPDATE projects SET updated_at = now() WHERE id = (SELECT project_id FROM chats WHERE id = ${chatId})`,
-    )
-  } catch (e) {
-    console.error('[touchProjectForChat] failed:', e)
-  }
 }
 
 export async function updateProjectName(id: number, name: string) {
@@ -298,17 +284,6 @@ export async function deleteChat(id: number) {
 
 export async function updateChatTitle(id: number, title: string) {
   return await db.update(chats).set({ title }).where(eq(chats.id, id)).returning()
-}
-
-export async function saveMessage(chatId: number, role: string, content: string) {
-  const safeRole = VALID_MESSAGE_ROLES.has(role) ? role : 'user'
-  const rows = await db.insert(messages)
-    .values({ chatId, role: safeRole, content: content.slice(0, MAX_MESSAGE_LEN) })
-    .returning()
-  // Not awaited (prior audit D6): the touch is best-effort recency on one hot
-  // projects row, and touchProjectForChat never throws, so the save need not wait.
-  void touchProjectForChat(chatId)
-  return rows
 }
 
 // Removes one message (the message menu's Delete): its attachments' Storage
@@ -423,13 +398,6 @@ export async function updateChatSystemPrompt(chatId: number, systemPrompt: strin
     .returning()
 }
 
-export async function updateChatSummary(chatId: number, summary: string, summaryUpToMessageId: number) {
-  return await db.update(chats)
-    .set({ summary, summaryUpToMessageId })
-    .where(eq(chats.id, chatId))
-    .returning()
-}
-
 export async function getMessageCount(chatId: number) {
   const [result] = await db.select({ count: count() })
     .from(messages)
@@ -519,27 +487,6 @@ export async function setSettings(entries: { key: string; value: string }[]) {
 }
 
 // ── Embedding Actions ──
-
-// The embedding's project is the chat's at the moment the row is written (the
-// chat can move while the text is being embedded), never a caller's value.
-export async function saveMessageEmbedding(
-  messageId: number,
-  chatId: number,
-  content: string,
-  embedding: number[]
-) {
-  return await db.insert(messageEmbeddings).values({
-    messageId,
-    chatId,
-    projectId: chatProjectIdAtWrite(chatId),
-    content,
-    embedding,
-  }).onConflictDoUpdate({
-    target: messageEmbeddings.messageId,
-    set: { content, embedding, createdAt: new Date() },
-  }).returning()
-}
-
 
 export async function getEmbeddingCount(scope?: { chatId?: number; projectId?: number }) {
   if (scope?.projectId) {
@@ -897,30 +844,6 @@ export async function getApiKeyStatus(): Promise<{ gemini: boolean; anthropic: b
 
 // ── Artifact Actions ──
 
-export async function createArtifact(data: {
-  chatId: number; type: string; title: string; storagePath: string
-  status?: string; errorMessage?: string; format?: string | null; content?: string | null
-}) {
-  // Insert the artifact + seed version 1 atomically (source content kept for
-  // preview/edit/regenerate). Returns [row] so existing `[row] = await …` holds.
-  // The project is the chat's when the row is written: the chat can be moved
-  // while the turn that builds the artifact is still running.
-  return await db.transaction(async (tx) => {
-    const [row] = await tx.insert(artifacts).values({
-      chatId: data.chatId, projectId: chatProjectIdAtWrite(data.chatId), type: data.type, title: data.title,
-      storagePath: data.storagePath, status: data.status ?? 'ready', errorMessage: data.errorMessage ?? null,
-      format: data.format ?? null, content: data.content ?? null, currentVersion: 1,
-    }).returning()
-    if (row) {
-      await tx.insert(artifactVersions).values({
-        artifactId: row.id, version: 1, type: data.type, title: data.title,
-        format: data.format ?? null, content: data.content ?? null, storagePath: data.storagePath,
-      })
-    }
-    return row ? [row] : []
-  })
-}
-
 export async function getArtifactById(id: number) {
   const [a] = await db.select().from(artifacts).where(eq(artifacts.id, id))
   return a ?? null
@@ -948,54 +871,6 @@ export async function getArtifactVersions(artifactId: number) {
     createdAt: v.createdAt,
     downloadUrl: await signedArtifactUrl(v.storagePath),
   })))
-}
-
-// A Postgres unique violation, whether thrown by the driver or wrapped (with
-// the driver's error as `cause`) by Drizzle.
-function isUniqueViolation(e: unknown): boolean {
-  for (let err = e; err && typeof err === 'object'; err = (err as { cause?: unknown }).cause) {
-    if ((err as { code?: unknown }).code === '23505') return true
-  }
-  return false
-}
-
-const ARTIFACT_VERSION_ATTEMPTS = 3
-
-/**
- * Append a new artifact version (edit/regenerate) atomically: insert the version
- * row and point the artifact at it (denormalized current fields + bumped version).
- * The new binary is rendered/uploaded by the caller; `storagePath` is its path.
- *
- * Two saves racing can both read version N (audit X10). The unique
- * (artifact_id, version) index (migration 0025) refuses the second N+1, and the
- * losing save is retried as a whole, reading the newest version again, up to
- * three attempts in all; any other error, or a third conflict, is thrown.
- */
-export async function addArtifactVersion(artifactId: number, data: {
-  type: string; title: string; format: string | null; content: string | null; storagePath: string
-}) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await db.transaction(async (tx) => {
-        const [latest] = await tx.select({ v: artifactVersions.version }).from(artifactVersions)
-          .where(eq(artifactVersions.artifactId, artifactId))
-          .orderBy(desc(artifactVersions.version))
-          .limit(1)
-        const nextVersion = (latest?.v ?? 0) + 1
-        await tx.insert(artifactVersions).values({
-          artifactId, version: nextVersion, type: data.type, title: data.title,
-          format: data.format, content: data.content, storagePath: data.storagePath,
-        })
-        await tx.update(artifacts).set({
-          type: data.type, title: data.title, format: data.format, content: data.content,
-          storagePath: data.storagePath, currentVersion: nextVersion,
-        }).where(eq(artifacts.id, artifactId))
-        return { version: nextVersion }
-      })
-    } catch (e) {
-      if (attempt >= ARTIFACT_VERSION_ATTEMPTS || !isUniqueViolation(e)) throw e
-    }
-  }
 }
 
 /** Restore an existing version as current (no new row; just re-point the artifact). */
@@ -1105,12 +980,6 @@ export async function createBlankArtifact(type: ArtifactType): Promise<{
 
 // ── Memory Suggestion Actions (auto-memory) ──
 
-export async function createMemorySuggestions(projectId: number, chatId: number | null, texts: string[]) {
-  if (texts.length === 0) return []
-  const rows = texts.map(text => ({ projectId, chatId, text }))
-  return await db.insert(memorySuggestions).values(rows).returning()
-}
-
 export async function getPendingSuggestions(projectId: number) {
   return await db.select().from(memorySuggestions)
     .where(and(eq(memorySuggestions.projectId, projectId), eq(memorySuggestions.status, 'pending')))
@@ -1163,25 +1032,6 @@ export async function dismissSuggestion(id: number) {
 
 const IMAGE_URL_TTL_SECONDS = 60 * 60 // 1h — generous enough for a browsing session
 const IMAGE_LIST_LIMIT = 60
-
-export async function createGeneratedImage(data: {
-  projectId: number | null
-  prompt: string
-  aspectRatio?: string | null
-  mediaType: string
-  storagePath: string
-  fileSize: number
-}) {
-  const [row] = await db.insert(generatedImages).values({
-    projectId: data.projectId ?? null,
-    prompt: data.prompt,
-    aspectRatio: data.aspectRatio ?? null,
-    mediaType: data.mediaType,
-    storagePath: data.storagePath,
-    fileSize: data.fileSize,
-  }).returning()
-  return row ?? null
-}
 
 /**
  * List generated images, optionally filtered by project, newest-first.

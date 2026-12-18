@@ -16,8 +16,9 @@ vi.mock('@/lib/storage', () => ({
   get removeObjects() { return mockRemoveObjects },
 }))
 
-import { createStandaloneChat, saveMessage, saveMessageEmbedding } from '@/app/actions'
-import { attachmentPathsInUse, linkGeneratedImages, replaceAssistantReply, unlinkGeneratedImages, updateAssistantReplyContent } from '@/lib/chatTurnDb'
+import { createStandaloneChat } from '@/app/actions'
+import { saveMessageEmbedding } from '@/lib/embeddingRows'
+import { attachmentPathsInUse, linkGeneratedImages, replaceAssistantReply, saveMessage, unlinkGeneratedImages, updateAssistantReplyContent } from '@/lib/chatTurnDb'
 
 /** Attachment rows that name existing Storage objects (as /api/chat links generate_image results). */
 const attach = (messageId: number, chatId: number, items: { storagePath: string; mediaType: string; filename: string }[]) =>

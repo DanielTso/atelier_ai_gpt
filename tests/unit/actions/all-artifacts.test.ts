@@ -15,7 +15,8 @@ describe('getAllArtifacts', () => {
   beforeEach(async () => { await createTestDb() })
 
   it('returns all artifacts newest-first with signed urls', async () => {
-    const { createProject, createChat, createArtifact, getAllArtifacts } = await import('@/app/actions')
+    const { createProject, createChat, getAllArtifacts } = await import('@/app/actions')
+    const { createArtifact } = await import('@/lib/artifacts/artifactRows')
     const [p] = await createProject('P')
     const [c] = await createChat(p.id, 'C')
     await createArtifact({ chatId: c.id, type: 'xlsx', title: 'First', storagePath: 'artifacts/a1.xlsx' })
@@ -37,7 +38,8 @@ describe('getAllArtifacts', () => {
   })
 
   it('stores source content + format + version, and seeds version 1', async () => {
-    const { createProject, createChat, createArtifact, getChatArtifacts, getArtifactVersions } = await import('@/app/actions')
+    const { createProject, createChat, getChatArtifacts, getArtifactVersions } = await import('@/app/actions')
+    const { createArtifact } = await import('@/lib/artifacts/artifactRows')
     const [p] = await createProject('P')
     const [c] = await createChat(p.id, 'C')
     const [row] = await createArtifact({
@@ -58,7 +60,8 @@ describe('getAllArtifacts', () => {
   })
 
   it('addArtifactVersion appends v2 and bumps the current pointer', async () => {
-    const { createProject, createChat, createArtifact, addArtifactVersion, getChatArtifacts, getArtifactVersions } = await import('@/app/actions')
+    const { createProject, createChat, getChatArtifacts, getArtifactVersions } = await import('@/app/actions')
+    const { createArtifact, addArtifactVersion } = await import('@/lib/artifacts/artifactRows')
     const [p] = await createProject('P')
     const [c] = await createChat(p.id, 'C')
     const [row] = await createArtifact({ chatId: c.id, type: 'docx', title: 'Doc', storagePath: 'a/1.docx', format: 'markdown', content: '# v1' })
@@ -73,7 +76,8 @@ describe('getAllArtifacts', () => {
   })
 
   it('restoreArtifactVersion re-points current to an older version', async () => {
-    const { createProject, createChat, createArtifact, addArtifactVersion, restoreArtifactVersion, getChatArtifacts } = await import('@/app/actions')
+    const { createProject, createChat, restoreArtifactVersion, getChatArtifacts } = await import('@/app/actions')
+    const { createArtifact, addArtifactVersion } = await import('@/lib/artifacts/artifactRows')
     const [p] = await createProject('P')
     const [c] = await createChat(p.id, 'C')
     const [row] = await createArtifact({ chatId: c.id, type: 'docx', title: 'Doc', storagePath: 'a/1.docx', format: 'markdown', content: '# v1' })
@@ -115,7 +119,8 @@ describe('addArtifactVersion under a concurrent save', () => {
   }
 
   async function artifactWithCompetingV2() {
-    const { createProject, createChat, createArtifact } = await import('@/app/actions')
+    const { createProject, createChat } = await import('@/app/actions')
+    const { createArtifact } = await import('@/lib/artifacts/artifactRows')
     const { artifacts, artifactVersions } = await import('@/db/schema')
     const { eq } = await import('drizzle-orm')
     const [p] = await createProject('P')
@@ -128,7 +133,8 @@ describe('addArtifactVersion under a concurrent save', () => {
   }
 
   it('a save that read a stale version is retried as the next version, keeping both', async () => {
-    const { addArtifactVersion, getArtifactVersions, getChatArtifacts } = await import('@/app/actions')
+    const { getArtifactVersions, getChatArtifacts } = await import('@/app/actions')
+    const { addArtifactVersion } = await import('@/lib/artifacts/artifactRows')
     const { artifactId, chatId } = await artifactWithCompetingV2()
     const stale = readStaleVersion(1, 1)
     try {
@@ -145,7 +151,8 @@ describe('addArtifactVersion under a concurrent save', () => {
   })
 
   it('gives up after three conflicting attempts, writing nothing', async () => {
-    const { addArtifactVersion, getArtifactVersions } = await import('@/app/actions')
+    const { getArtifactVersions } = await import('@/app/actions')
+    const { addArtifactVersion } = await import('@/lib/artifacts/artifactRows')
     const { artifactId } = await artifactWithCompetingV2()
     const stale = readStaleVersion(Infinity, 1)
     try {

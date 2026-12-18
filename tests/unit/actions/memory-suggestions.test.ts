@@ -7,7 +7,8 @@ describe('memory suggestion actions', () => {
   beforeEach(async () => { await createTestDb() })
 
   it('creates pending suggestions and reads them back newest-first', async () => {
-    const { createProject, createMemorySuggestions, getPendingSuggestions } = await import('@/app/actions')
+    const { createProject, getPendingSuggestions } = await import('@/app/actions')
+    const { createMemorySuggestions } = await import('@/lib/memorySuggestionRows')
     const [p] = await createProject('Drover')
     await createMemorySuggestions(p.id, null, ['PE of record is Jane Doe', 'Pour scheduled 2026-07-01'])
     const pending = await getPendingSuggestions(p.id)
@@ -17,14 +18,16 @@ describe('memory suggestion actions', () => {
   })
 
   it('createMemorySuggestions is a no-op on empty input', async () => {
-    const { createProject, createMemorySuggestions, getPendingSuggestions } = await import('@/app/actions')
+    const { createProject, getPendingSuggestions } = await import('@/app/actions')
+    const { createMemorySuggestions } = await import('@/lib/memorySuggestionRows')
     const [p] = await createProject('Drover')
     expect(await createMemorySuggestions(p.id, null, [])).toEqual([])
     expect(await getPendingSuggestions(p.id)).toHaveLength(0)
   })
 
   it('countPendingSuggestions counts only pending', async () => {
-    const { createProject, createMemorySuggestions, getPendingSuggestions, dismissSuggestion, countPendingSuggestions } = await import('@/app/actions')
+    const { createProject, getPendingSuggestions, dismissSuggestion, countPendingSuggestions } = await import('@/app/actions')
+    const { createMemorySuggestions } = await import('@/lib/memorySuggestionRows')
     const [p] = await createProject('Drover')
     await createMemorySuggestions(p.id, null, ['a', 'b', 'c'])
     const pending = await getPendingSuggestions(p.id)
@@ -33,7 +36,8 @@ describe('memory suggestion actions', () => {
   })
 
   it('acceptSuggestion appends to empty memory, then newline-joins', async () => {
-    const { createProject, createMemorySuggestions, getPendingSuggestions, acceptSuggestion, getProjectContext } = await import('@/app/actions')
+    const { createProject, getPendingSuggestions, acceptSuggestion, getProjectContext } = await import('@/app/actions')
+    const { createMemorySuggestions } = await import('@/lib/memorySuggestionRows')
     const [p] = await createProject('Drover')
     await createMemorySuggestions(p.id, null, ['Fact one', 'Fact two'])
     const pending = await getPendingSuggestions(p.id)
@@ -50,7 +54,8 @@ describe('memory suggestion actions', () => {
   })
 
   it('acceptSuggestion appends atomically onto pre-existing memory', async () => {
-    const { createProject, updateProjectContext, createMemorySuggestions, getPendingSuggestions, acceptSuggestion, getProjectContext } = await import('@/app/actions')
+    const { createProject, updateProjectContext, getPendingSuggestions, acceptSuggestion, getProjectContext } = await import('@/app/actions')
+    const { createMemorySuggestions } = await import('@/lib/memorySuggestionRows')
     const [p] = await createProject('Drover')
     await updateProjectContext(p.id, { memory: 'Existing line' })
     await createMemorySuggestions(p.id, null, ['New fact'])
@@ -61,7 +66,8 @@ describe('memory suggestion actions', () => {
   })
 
   it('acceptSuggestion honors an override text', async () => {
-    const { createProject, createMemorySuggestions, getPendingSuggestions, acceptSuggestion } = await import('@/app/actions')
+    const { createProject, getPendingSuggestions, acceptSuggestion } = await import('@/app/actions')
+    const { createMemorySuggestions } = await import('@/lib/memorySuggestionRows')
     const [p] = await createProject('Drover')
     await createMemorySuggestions(p.id, null, ['raw fact'])
     const [s] = await getPendingSuggestions(p.id)
@@ -72,7 +78,8 @@ describe('memory suggestion actions', () => {
   // Audit B15: a second accept of the same suggestion (double click, two tabs)
   // used to append the fact twice, and accepting a dismissed row appended it.
   it('acceptSuggestion appends only for a pending suggestion', async () => {
-    const { createProject, createMemorySuggestions, getPendingSuggestions, acceptSuggestion, dismissSuggestion, getProjectContext } = await import('@/app/actions')
+    const { createProject, getPendingSuggestions, acceptSuggestion, dismissSuggestion, getProjectContext } = await import('@/app/actions')
+    const { createMemorySuggestions } = await import('@/lib/memorySuggestionRows')
     const [p] = await createProject('Drover')
     await createMemorySuggestions(p.id, null, ['GC is Acme Builders', 'Dropped fact'])
     const pending = await getPendingSuggestions(p.id)
@@ -89,7 +96,8 @@ describe('memory suggestion actions', () => {
   // Prior audit D10: accepting a suggestion changes projects.memory, so it bumps
   // the project's updated_at like every other project write.
   it('acceptSuggestion bumps the project updated_at', async () => {
-    const { createProject, createMemorySuggestions, getPendingSuggestions, acceptSuggestion } = await import('@/app/actions')
+    const { createProject, getPendingSuggestions, acceptSuggestion } = await import('@/app/actions')
+    const { createMemorySuggestions } = await import('@/lib/memorySuggestionRows')
     const { projects } = await import('@/db/schema')
     const { eq } = await import('drizzle-orm')
     const [p] = await createProject('Drover')
@@ -103,7 +111,8 @@ describe('memory suggestion actions', () => {
   })
 
   it('getRecentlyDismissed returns dismissed texts only', async () => {
-    const { createProject, createMemorySuggestions, getPendingSuggestions, dismissSuggestion, getRecentlyDismissed } = await import('@/app/actions')
+    const { createProject, getPendingSuggestions, dismissSuggestion, getRecentlyDismissed } = await import('@/app/actions')
+    const { createMemorySuggestions } = await import('@/lib/memorySuggestionRows')
     const [p] = await createProject('Drover')
     await createMemorySuggestions(p.id, null, ['keep', 'drop'])
     const pending = await getPendingSuggestions(p.id)

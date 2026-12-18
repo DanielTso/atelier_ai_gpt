@@ -5,7 +5,9 @@ vi.mock('@/db', () => ({
   get db() { return testDb },
 }))
 
-import { createProject, createChat, saveMessage, saveMessageEmbedding } from '@/app/actions'
+import { createProject, createChat } from '@/app/actions'
+import { saveMessageEmbedding } from '@/lib/embeddingRows'
+import { saveMessage } from '@/lib/chatTurnDb'
 import { findSimilarMessages } from '@/lib/embeddings'
 
 const vec = new Array(768).fill(0.01)

@@ -7,7 +7,7 @@ vi.mock('@/lib/storage', () => ({
   uploadBuffer: vi.fn(), createSignedDownloadUrl: vi.fn(), removeObjects: vi.fn(),
   ARTIFACT_URL_TTL_SECONDS: 1,
 }))
-vi.mock('@/app/actions', () => ({ createArtifact: vi.fn() }))
+vi.mock('@/lib/artifacts/artifactRows', () => ({ createArtifact: vi.fn() }))
 
 import { createGenerateArtifactTool } from '@/lib/artifacts/tool'
 

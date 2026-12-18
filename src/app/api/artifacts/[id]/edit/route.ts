@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
-import { getArtifactById, addArtifactVersion } from '@/app/actions'
+import { getArtifactById } from '@/app/actions'
+import { addArtifactVersion } from '@/lib/artifacts/artifactRows'
 import { isStorageConfigured, uploadBuffer, signedArtifactUrl, removeObjects } from '@/lib/storage'
 import { renderArtifact } from '@/lib/artifacts/render'
 import { artifactContentShapeError } from '@/lib/artifacts/shape'

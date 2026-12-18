@@ -8,9 +8,9 @@ function setup() {
     createGoogleGenerativeAI: () => ({ textEmbeddingModel: (m: string) => ({ modelId: m }) }),
   }))
   vi.doMock('@/lib/settings', () => ({ getGeminiApiKey: () => Promise.resolve('k') }))
-  // embeddings.ts imports the DB and the server actions; neither is touched here.
+  // embeddings.ts imports the DB and the embedding-row writes; neither is touched here.
   vi.doMock('@/db', () => ({ db: {} }))
-  vi.doMock('@/app/actions', () => ({ saveMessageEmbedding: vi.fn() }))
+  vi.doMock('@/lib/embeddingRows', () => ({ saveMessageEmbedding: vi.fn() }))
 }
 
 describe('generateEmbedding', () => {
