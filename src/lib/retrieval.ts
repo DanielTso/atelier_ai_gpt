@@ -113,7 +113,13 @@ export async function retrieveContext(
         )
         if (cfg.mmrEnabled) msgCands = mmr(msgCands as (typeof msgCands[number] & MmrItem)[], cfg.msgTopK * 2, cfg.mmrLambda)
         const msgFinal = cfg.rerankEnabled ? await rerank(msgCands, cfg.msgTopK) : msgCands.slice(0, cfg.msgTopK)
-        return msgFinal.length > 0 ? msgFinal.map(s => s.content).join('\n---\n') : null
+        // A past message can carry third-party text (a chat attachment), and it is
+        // placed under the real semantic-context opener: forged headers and section
+        // openers in it are neutralized; citation markers, which past replies
+        // legitimately carry, are kept (audit S5).
+        return msgFinal.length > 0
+          ? msgFinal.map(s => neutralizeForgedMarkers(s.content, { keepCitations: true })).join('\n---\n')
+          : null
       } catch (e) {
         // Guard the message path independently so a failure here can't also null out
         // document context (which has its own try/catch below).

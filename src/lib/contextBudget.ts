@@ -7,6 +7,7 @@
 // when there is nothing to change.
 import type { UIMessage } from 'ai'
 import { isDbMessageId, readTurnMetadata } from '@/lib/chatTurn'
+import { neutralizeFileBlocks } from '@/lib/fileAttachments'
 
 export const RECENT_MIN = 20
 export const RECENT_MAX = 60
@@ -85,6 +86,31 @@ export function stubOldToolOutputs<M extends UIMessage>(messages: M[]): M[] {
       if (!stub) return part
       partsChanged = true
       return { ...part, output: stub }
+    })
+    if (!partsChanged) return message
+    changed = true
+    return { ...message, parts } as M
+  })
+  return changed ? out : messages
+}
+
+/**
+ * Neutralizes forged prompt markers inside the attached-file blocks of user
+ * messages (`neutralizeFileBlocks`) — third-party text — for the copy sent to the
+ * model. Typed text and assistant replies are untouched; nothing is mutated, and
+ * messages with nothing to change keep their reference (audit S5).
+ */
+export function neutralizeAttachedFileText<M extends UIMessage>(messages: M[]): M[] {
+  let changed = false
+  const out = messages.map(message => {
+    if (message.role !== 'user') return message
+    let partsChanged = false
+    const parts = message.parts.map(part => {
+      if (part.type !== 'text') return part
+      const text = neutralizeFileBlocks(part.text)
+      if (text === part.text) return part
+      partsChanged = true
+      return { ...part, text }
     })
     if (!partsChanged) return message
     changed = true

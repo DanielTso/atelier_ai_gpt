@@ -20,7 +20,7 @@ import { after } from 'next/server';
 import { recordUsage, sumUsage } from '@/lib/usage';
 import { createAssistantTurnRecorder, isDbMessageId, type TurnMetadata } from '@/lib/chatTurn';
 import { messageText } from '@/lib/messageParts';
-import { recentTail, sentMessageDbIds, stubOldToolOutputs } from '@/lib/contextBudget';
+import { neutralizeAttachedFileText, recentTail, sentMessageDbIds, stubOldToolOutputs } from '@/lib/contextBudget';
 
 // Experience-mode turns run long: web research + several image generations + an
 // HTML artifact build in one streamed response. Make the time budget explicit.
@@ -219,10 +219,13 @@ export async function POST(req: Request) {
     // boundary (at least 20, at most 60 — a failed fold can no longer open a gap
     // between the summary and the tail, audit B4), and stub the `read_document`
     // windows of all but the last assistant turn so they are not re-billed on every
-    // later turn (audit B3). See src/lib/contextBudget.ts.
+    // later turn (audit B3). See src/lib/contextBudget.ts. Then, in this model-bound
+    // copy only, forged prompt markers inside attached-file blocks (third-party
+    // text) are neutralized; the user row above was saved from the posted text,
+    // and typed text and replies are left as they are (audit S5).
     const summaryBoundary = chat?.summary ? chat.summaryUpToMessageId ?? null : null;
     const sentTail = recentTail(messages as unknown as UIMessage[], summaryBoundary);
-    let contextMessages = stubOldToolOutputs(sentTail);
+    let contextMessages = neutralizeAttachedFileText(stubOldToolOutputs(sentTail));
     let systemPrompt: string | undefined;
     let semanticContext: string | null = null;
     let documentContext: string | null = null;

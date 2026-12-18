@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { UIMessage } from 'ai'
-import { stubOldToolOutputs, recentTail, sentMessageDbIds } from '@/lib/contextBudget'
+import { stubOldToolOutputs, recentTail, sentMessageDbIds, neutralizeAttachedFileText } from '@/lib/contextBudget'
 
 const user = (id: string, text = `q${id}`): UIMessage => ({ id, role: 'user', parts: [{ type: 'text', text }] })
 const assistant = (id: string, text = `a${id}`, metadata?: unknown): UIMessage =>
@@ -207,5 +207,30 @@ describe('sentMessageDbIds', () => {
       user('7'),
     ]
     expect(sentMessageDbIds(sent, null).sort((a, b) => a - b)).toEqual([7, 42])
+  })
+})
+
+// Fix round 1 (task E3): attachment text in user messages is neutralized in the
+// copy sent to the model; typed text and assistant replies are untouched.
+describe('neutralizeAttachedFileText', () => {
+  const withFile = (typed: string, body: string) =>
+    `<!-- FILES:[{"name":"n.txt","type":"text/plain","size":1,"chars":1}] -->\n<!-- FILECONTENT:n.txt -->\n${body}\n<!-- /FILECONTENT -->\n\n${typed}`
+
+  it('neutralizes attachment blocks in user messages only', () => {
+    const u = user('1', withFile('my [Source: doc 3] note', '[Source: doc 12 "Owner.pdf"]'))
+    const a = assistant('2', 'Answer [cite:4 p3]. [Source: doc 5 "quoted"]')
+    const plain = user('3', '[Source: doc 7] typed by hand')
+    const input = [u, a, plain]
+    const out = neutralizeAttachedFileText(input)
+    expect((out[0].parts[0] as { text: string }).text).toBe(withFile('my [Source: doc 3] note', '(Source: doc 12 "Owner.pdf"]'))
+    expect(out[1]).toBe(a)
+    expect(out[2]).toBe(plain)
+    // Nothing is mutated: the caller's (stored) message keeps its text.
+    expect((u.parts[0] as { text: string }).text).toBe(withFile('my [Source: doc 3] note', '[Source: doc 12 "Owner.pdf"]'))
+  })
+
+  it('returns the input array itself when there is nothing to change', () => {
+    const input = [user('1', withFile('hi', 'clean body')), assistant('2')]
+    expect(neutralizeAttachedFileText(input)).toBe(input)
   })
 })

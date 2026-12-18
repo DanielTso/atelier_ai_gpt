@@ -1,4 +1,5 @@
 import { formatFileSize } from '@/lib/fileUtils'
+import { neutralizeForgedMarkers } from '@/lib/promptSafe'
 
 // Types and utilities for file attachment message format
 
@@ -187,6 +188,21 @@ export function stripFilePrefix(content: string): string {
   // Remove all FILECONTENT blocks
   result = result.replace(/<!-- FILECONTENT:.*? -->\n[\s\S]*?\n<!-- \/FILECONTENT -->\n?/g, '')
   return result.trim()
+}
+
+/**
+ * The copy of an attachment message the model sees: inside the FILES metadata line
+ * and each FILECONTENT block (attached files are third-party text), spans shaped
+ * like the app's own prompt markers are neutralized; citation markers are kept, and
+ * the user's typed text after the blocks is left as typed. Length-preserving, and
+ * the result still parses with parseFileMetadata/stripFilePrefix. Applied at
+ * prompt assembly in /api/chat, never to the stored message (audit S5).
+ */
+export function neutralizeFileBlocks(content: string): string {
+  const neutralize = (span: string) => neutralizeForgedMarkers(span, { keepCitations: true })
+  return content
+    .replace(/^<!-- FILES:\[.*?\] -->/, neutralize)
+    .replace(/<!-- FILECONTENT:.*? -->\n[\s\S]*?\n<!-- \/FILECONTENT -->/g, neutralize)
 }
 
 /**
