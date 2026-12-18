@@ -110,8 +110,12 @@ function knownDbId(message: UIMessage): number | null {
  * `min`, capped at `max`. With no summary it is the history itself, capped at
  * `max`. When the boundary cannot be placed in the history it errs toward
  * sending more (up to `max`) — an overlap with the summary is harmless, a gap is
- * not. A cut that would open the window on a reply steps back one to include the
- * user message it answers. Returns the input array when nothing is trimmed.
+ * not. A cut that would open the window on a reply steps back to the nearest
+ * user message before it, so the window always opens on a user message (two
+ * replies can be adjacent once a user message was deleted); this can send a few
+ * more than `max`. The other end is left as posted: a send ends on the user's new
+ * message, and the route refuses a regenerate that does not. Returns the input
+ * array when nothing is trimmed.
  */
 export function recentTail<M extends UIMessage>(
   messages: M[],
@@ -129,7 +133,7 @@ export function recentTail<M extends UIMessage>(
   const keep = Math.min(max, Math.max(min, newer))
   if (messages.length <= keep) return messages
   let start = messages.length - keep
-  if (messages[start].role !== 'user' && start > 0) start -= 1
+  while (start > 0 && messages[start].role !== 'user') start -= 1
   return messages.slice(start)
 }
 

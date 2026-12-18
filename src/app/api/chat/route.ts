@@ -72,6 +72,9 @@ const GROUNDED_GUIDANCE =
 // details. Anything that is not a provider API error stays generic.
 const PROVIDER_ERROR_MESSAGES = {
   auth: 'The AI provider rejected the API key. Check it in Settings → API Keys.',
+  // A 403 is either a key the provider refuses or a model the key's organization
+  // is not enabled for.
+  forbidden: 'The AI provider refused this request: the API key is not valid, or it does not have access to this model. Check the key in Settings → API Keys, or pick another model.',
   rateLimit: 'The AI provider rate limit was reached. Wait a moment and try again, or check your plan and credits.',
   credits: 'The AI provider account is out of credits. Add credits in the provider console, then try again.',
   contextTooLarge: 'This conversation is too large for the model to read in one request. Start a new chat, or remove large attachments, and try again.',
@@ -94,7 +97,8 @@ function providerErrorMessage(error: unknown): string {
   const raw = String(apiErr.message ?? '');
   console.error('[chat] provider error', status, raw.slice(0, 500));
 
-  if (status === 401 || status === 403) return PROVIDER_ERROR_MESSAGES.auth;
+  if (status === 401) return PROVIDER_ERROR_MESSAGES.auth;
+  if (status === 403) return PROVIDER_ERROR_MESSAGES.forbidden;
   if (status === 429) return PROVIDER_ERROR_MESSAGES.rateLimit;
   if (status === 413) return PROVIDER_ERROR_MESSAGES.contextTooLarge;
   if (status === 400) {
@@ -199,12 +203,14 @@ export async function POST(req: Request) {
       return { modelName: modelId, ...(await createProvider(modelId, effort)) };
     };
 
-    // Concurrent: the insert must not add a round-trip to time-to-first-token. A
-    // provider failure (missing key) still leaves the user's message saved, as it
-    // always was; a failed insert fails the request rather than answering a
+    // The provider first: a turn that cannot start (no API key, an unknown
+    // provider) fails before anything is written, so it leaves no user row
+    // behind. Resolving it is in-memory once the settings and registry caches
+    // are warm, so the insert that follows costs what it did when the two ran
+    // concurrently. A failed insert fails the request rather than answering a
     // message that was never stored.
-    const [userMessageDbId, { modelName, model: selectedModel, tools: providerTools, providerOptions }] =
-      await Promise.all([saveUserTurn(), resolveProvider()]);
+    const { modelName, model: selectedModel, tools: providerTools, providerOptions } = await resolveProvider();
+    const userMessageDbId = await saveUserTurn();
 
     // Build context with hybrid approach: system prompt + semantic context + summary + recent messages.
     //

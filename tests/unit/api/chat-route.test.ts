@@ -837,7 +837,7 @@ describe('POST /api/chat', () => {
       }
 
       check('401', api(401), /api key/i)
-      check('403', api(403), /api key/i)
+      check('403', api(403), /api key.*model|model.*api key/i)
       check('429', api(429), /rate|credit/i)
       check('413', api(413), /too large/i)
       check('400 prompt too long', api(400, `prompt is too long: 250000 tokens > 200000 maximum ${RAW}`), /too large/i)
@@ -2000,6 +2000,74 @@ describe('POST /api/chat — server-side turn persistence', () => {
       const chunks = await readChunks(response)
       expect(chunks.some(c => c.messageMetadata !== undefined)).toBe(false)
       expect(await testDb.select().from(messagesTable)).toEqual([])
+    })
+  })
+
+  describe('provider-403-covers-model-access', () => {
+    // Anthropic answers 403 both for a key it refuses and for a model the key's
+    // organization is not enabled for; the message must be true of both.
+    it('tells the user the key may not have access to the model', async () => {
+      const { APICallError } = await vi.importActual<typeof import('ai')>('ai')
+      const [chat] = await createStandaloneChat('Chat')
+      const model = new MockLanguageModelV3({
+        doStream: async () => {
+          throw new APICallError({ message: 'permission_error: RAW', url: 'https://api.anthropic.test', requestBodyValues: {}, statusCode: 403, isRetryable: false })
+        },
+      })
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const chunks = await readChunks(await postTurn({ messages: [userMessage('Hi')], chatId: chat.id }, { model }))
+        const errorText = (chunks.find(c => c.type === 'error') as { errorText?: string } | undefined)?.errorText
+        expect(errorText).toMatch(/api key/i)
+        expect(errorText).toMatch(/model/i)
+        expect(errorText).not.toContain('RAW')
+      } finally {
+        errSpy.mockRestore()
+      }
+    })
+  })
+
+  describe('provider-before-user-row', () => {
+    it('leaves no user row behind when the provider cannot be created (no API key)', async () => {
+      const [chat] = await createStandaloneChat('Chat')
+      mockCreateProvider.mockRejectedValueOnce(new Error('Anthropic API Key is missing. Set it in Settings or .env.local.'))
+
+      const response = await postTurn({ messages: [userMessage('Will not start')], chatId: chat.id })
+
+      expect(response.status).toBe(500)
+      expect((await response.json()).error).toContain('API Key')
+      // Give an insert that was started alongside the provider time to land.
+      await new Promise(r => setTimeout(r, 100))
+      expect(await rowsFor(chat.id)).toEqual([])
+    })
+  })
+
+  describe('recent-window-opens-on-a-user-message', () => {
+    it('steps back past consecutive replies to the user message they answer', async () => {
+      // 64 messages with no summary: the 60-message window would open on index 4,
+      // a reply whose user message was deleted, so index 3 is a reply too.
+      const history: Array<Record<string, unknown>> = [
+        userMessage('q0', 'cliUser0000000'),
+        { id: 'cliAsst0000001', role: 'assistant', parts: [{ type: 'text', text: 'a1' }] },
+        userMessage('q2', 'cliUser0000002'),
+        { id: 'cliAsst0000003', role: 'assistant', parts: [{ type: 'text', text: 'a3' }] },
+        { id: 'cliAsst0000004', role: 'assistant', parts: [{ type: 'text', text: 'a4' }] },
+      ]
+      for (let i = 5; i < 64; i++) {
+        history.push(i % 2 === 1
+          ? userMessage(`q${i}`, `cliUser${String(i).padStart(7, '0')}`)
+          : { id: `cliAsst${String(i).padStart(7, '0')}`, role: 'assistant', parts: [{ type: 'text', text: `a${i}` }] })
+      }
+      const [chat] = await createStandaloneChat('Chat')
+      const model = scriptedModel()
+
+      await (await postTurn({ messages: history, chatId: chat.id }, { model })).text()
+
+      const prompt = model.doStreamCalls[0].prompt
+      expect(prompt[0]).toMatchObject({ role: 'user', content: [{ type: 'text', text: 'q2' }] })
+      // The other end is unchanged: the window still ends on the message being answered.
+      expect(prompt[prompt.length - 1]).toMatchObject({ role: 'user', content: [{ type: 'text', text: 'q63' }] })
+      await settledRows(chat.id)
     })
   })
 })
