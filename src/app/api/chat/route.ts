@@ -451,7 +451,8 @@ export async function POST(req: Request) {
       // Catch-all: a pipeline that ERRORS (as opposed to emitting an error part)
       // skips the recorder's finish/abort/flush hooks entirely — save what
       // streamed once the drain settles: insert the row, or bring a checkpointed
-      // row up to the final text. No-op when the final text was already written.
+      // row up to the final text (or confirm it with a same-text compare-and-set).
+      // No-op when a finish/abort/flush hook already ran persist() (first wins).
       const settled = drained.then(recorder.persist, recorder.persist);
       // PROMISE form of after(): the write is already in flight (it has to finish
       // before the `finish` chunk goes out), and this keeps the function alive

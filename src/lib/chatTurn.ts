@@ -173,8 +173,14 @@ export type AssistantTurnRecorderOptions = {
  *
  * So that a take-over after the turn's last write is noticed too, `persist()`
  * always runs one compare-and-set before the id is reported, even when the text
- * has not changed since the last checkpoint (`update(id, text, text)`). Only a
- * take-over that writes byte-identical text goes unnoticed (a known gap).
+ * has not changed since the last checkpoint (`update(id, text, text)`). It is not
+ * retried. Known gaps — the id is still reported when:
+ * - the take-over wrote byte-identical text (the compare cannot tell them apart;
+ *   two media-only replies both store empty text, so a media-only regenerate of
+ *   a media-only reply is the likely form of this);
+ * - that final compare-and-set rejects (a DB error is a failed write, not
+ *   supersession);
+ * - the take-over or Delete lands after the final compare-and-set.
  */
 export function createAssistantTurnRecorder({ save, update, checkpointMs = 3000, now = Date.now }: AssistantTurnRecorderOptions) {
   let text = ''
