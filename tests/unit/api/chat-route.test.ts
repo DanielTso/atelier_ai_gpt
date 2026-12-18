@@ -1466,6 +1466,76 @@ describe('POST /api/chat — server-side turn persistence', () => {
       }
     })
 
+    // Review fix round 1, Critical 1: two media-first turns. A's reply row holds ''
+    // while its second image generates; another tab's regenerate B writes '' over
+    // it too, so A's eager link of that image passes the compare. B's text then
+    // lands, A is superseded — and must take back what it linked.
+    it('superseded-media-first-turn-undoes-its-links: a regenerate\'s reply keeps only its own images', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const [chat] = await createStandaloneChat('Chat')
+        let releaseImage!: () => void
+        mockGenerateImageBytes
+          .mockResolvedValueOnce(IMAGE)
+          .mockImplementationOnce(() => new Promise(resolve => { releaseImage = () => resolve(IMAGE) }))
+        let openLastStep!: () => void
+        const lastStepGate = new Promise<void>(resolve => { openLastStep = resolve })
+        const steps: StreamPart[][] = [
+          step(imageCall, toolStepEnd),
+          step({ ...imageCall, toolCallId: 'c2' }, toolStepEnd),
+          step(...text('t3', 'Done.'), stop),
+        ]
+        let call = 0
+        const model = new MockLanguageModelV3({
+          doStream: async () => {
+            const chunks = steps[call++]
+            if (call === 3) await lastStepGate
+            return { stream: new ReadableStream<StreamPart>({ start(c) { for (const p of chunks) c.enqueue(p); c.close() } }) }
+          },
+        })
+        const response = await postTurn({ messages: [userMessage('Draw two cats')], chatId: chat.id }, { model, storage: true })
+        const paths = () => mockUploadBuffer.mock.calls.map(c => c[0])
+
+        // A's first image is linked to its (empty-text) row; the second is generating.
+        let rowId = 0
+        await vi.waitFor(async () => {
+          const reply = (await rowsFor(chat.id)).find(r => r.role === 'assistant')
+          expect(reply?.content).toBe('')
+          rowId = reply!.id
+          expect((await attachmentsFor(chat.id)).map(a => a.storagePath)).toEqual([paths()[0]])
+          expect(mockGenerateImageBytes).toHaveBeenCalledTimes(2)
+        }, { timeout: 5000, interval: 20 })
+
+        // Tab 2's media-first regenerate B: replaces the row with '' (dropping A's
+        // first image) and links its own image.
+        await replaceAssistantReply(chat.id, rowId, '')
+        const theirs = `attachments/${chat.id}/generated/theirs.png`
+        await testDb.insert(messageAttachments).values({ messageId: rowId, chatId: chat.id, filename: 'generated-image.png', mediaType: 'image/png', storagePath: theirs, dataUrl: null, fileSize: 1 })
+
+        // A's second image finishes while the row still holds ''.
+        releaseImage()
+        await vi.waitFor(async () => {
+          expect((await attachmentsFor(chat.id)).map(a => a.storagePath)).toContain(paths()[1])
+        }, { timeout: 5000, interval: 20 })
+
+        // B's text lands; then A writes again, loses the compare and is superseded.
+        await testDb.update(messagesTable).set({ content: 'The other tab\'s reply' }).where(eq(messagesTable.id, rowId))
+        openLastStep()
+        const chunks = await readChunks(response)
+        expect(chunks.find(c => c.type === 'finish')?.messageMetadata?.assistantMessageDbId).toBeNull()
+
+        await vi.waitFor(async () => {
+          expect(await attachmentsFor(chat.id)).toEqual([{ messageId: rowId, storagePath: theirs, dataUrl: null, mediaType: 'image/png', fileSize: 1 }])
+        }, { timeout: 5000, interval: 20 })
+        await vi.waitFor(() => {
+          expect(mockRemoveObjects.mock.calls.flatMap(c => c[0]).sort()).toEqual([...paths()].sort())
+        }, { timeout: 5000, interval: 20 })
+        expect((await rowsFor(chat.id)).find(r => r.id === rowId)?.content).toBe('The other tab\'s reply')
+      } finally {
+        warn.mockRestore()
+      }
+    })
+
     // A function killed mid-stream (maxDuration, a crash, a deploy) never drains:
     // the image is linked as soon as the turn's row holds it, like the R2 checkpoints.
     it('image-survives-server-death: the image is linked while the reply still streams, once its row exists', async () => {

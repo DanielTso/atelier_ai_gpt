@@ -2,7 +2,7 @@
 // browser. Deliberately not in the 'use server' actions module (every export
 // there is a network endpoint); import it from route handlers and other server
 // modules only (the actions module may import it; it must not re-export it).
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import { messages, messageAttachments, messageEmbeddings, artifacts, artifactVersions } from '@/db/schema'
 import { isStorageConfigured, removeObjects } from '@/lib/storage'
@@ -149,8 +149,12 @@ export type GeneratedImage = { storagePath: string; mediaType: string; filename:
  * so a regenerate (`replaceAssistantReply`, which locks it FOR UPDATE first) or
  * a checkpoint of another turn either waits for the link to commit or has
  * already changed the text, and then nothing is linked. All or nothing; resolves
- * to the number of rows inserted (0 when the row is not the turn's). Rejects on
- * a DB error; the caller then removes the objects.
+ * to the number of images linked (0 when the row is not the turn's). Rejects on
+ * a DB error.
+ *
+ * Idempotent: an image this row already names is counted as linked and not
+ * inserted again — a COMMIT whose acknowledgement was lost reads as a failure,
+ * and the caller links the same images again.
  */
 export async function linkGeneratedImages(chatId: number, messageId: number, expectedText: string, images: GeneratedImage[]): Promise<number> {
   if (images.length === 0) return 0
@@ -165,12 +169,44 @@ export async function linkGeneratedImages(chatId: number, messageId: number, exp
       ))
       .for('share')
     if (!owned) return 0
-    const inserted = await tx.insert(messageAttachments)
-      .values(images.map(i => ({
-        messageId, chatId, filename: i.filename, mediaType: i.mediaType,
-        storagePath: i.storagePath, dataUrl: null, fileSize: i.fileSize,
-      })))
-      .returning({ id: messageAttachments.id })
-    return inserted.length
+    const present = await tx.select({ storagePath: messageAttachments.storagePath })
+      .from(messageAttachments)
+      .where(and(eq(messageAttachments.messageId, messageId), inArray(messageAttachments.storagePath, images.map(i => i.storagePath))))
+    const already = new Set(present.map(r => r.storagePath))
+    const missing = images.filter(i => !already.has(i.storagePath))
+    if (missing.length > 0) {
+      await tx.insert(messageAttachments)
+        .values(missing.map(i => ({
+          messageId, chatId, filename: i.filename, mediaType: i.mediaType,
+          storagePath: i.storagePath, dataUrl: null, fileSize: i.fileSize,
+        })))
+    }
+    return images.length
   })
+}
+
+/**
+ * Take back a superseded turn's generated images: delete this chat's attachment
+ * rows that name `paths` — whichever reply they landed on. A turn's eager link
+ * can pass its compare-and-set while another tab's regenerate holds the same text
+ * (two media-first replies both hold ''), and the turn only learns it lost the
+ * row later. The paths are this turn's own uploads (`<uuid>` names), so no other
+ * reply's image is touched. A no-op when the take-over already dropped them.
+ * Resolves to the number of rows deleted.
+ */
+export async function unlinkGeneratedImages(chatId: number, paths: string[]): Promise<number> {
+  if (paths.length === 0) return 0
+  const deleted = await db.delete(messageAttachments)
+    .where(and(eq(messageAttachments.chatId, chatId), inArray(messageAttachments.storagePath, paths)))
+    .returning({ id: messageAttachments.id })
+  return deleted.length
+}
+
+/** The subset of `paths` that some `message_attachments` row still names: never remove those objects. */
+export async function attachmentPathsInUse(paths: string[]): Promise<string[]> {
+  if (paths.length === 0) return []
+  const rows = await db.selectDistinct({ storagePath: messageAttachments.storagePath })
+    .from(messageAttachments)
+    .where(inArray(messageAttachments.storagePath, paths))
+  return rows.map(r => r.storagePath).filter((p): p is string => Boolean(p))
 }

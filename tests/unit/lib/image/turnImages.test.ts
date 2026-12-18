@@ -5,10 +5,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const mockLink = vi.fn<(chatId: number, messageId: number, text: string, images: unknown[]) => Promise<number>>()
 const mockPathsSafeToRemove = vi.fn<(chatId: number, paths: string[]) => Promise<string[]>>()
 const mockRemoveObjects = vi.fn<(paths: string[]) => Promise<void>>()
+const mockUnlink = vi.fn<(chatId: number, paths: string[]) => Promise<number>>()
+const mockPathsInUse = vi.fn<(paths: string[]) => Promise<string[]>>()
 
 vi.mock('@/lib/chatTurnDb', () => ({
   linkGeneratedImages: (...a: Parameters<typeof mockLink>) => mockLink(...a),
   pathsSafeToRemove: (...a: Parameters<typeof mockPathsSafeToRemove>) => mockPathsSafeToRemove(...a),
+  unlinkGeneratedImages: (...a: Parameters<typeof mockUnlink>) => mockUnlink(...a),
+  attachmentPathsInUse: (...a: Parameters<typeof mockPathsInUse>) => mockPathsInUse(...a),
 }))
 vi.mock('@/lib/storage', () => ({
   removeObjects: (...a: Parameters<typeof mockRemoveObjects>) => mockRemoveObjects(...a),
@@ -24,6 +28,8 @@ describe('createTurnImages', () => {
     mockLink.mockImplementation(async (_c, _m, _t, images) => images.length)
     mockPathsSafeToRemove.mockImplementation(async (_c, paths) => paths)
     mockRemoveObjects.mockResolvedValue(undefined)
+    mockUnlink.mockResolvedValue(0)
+    mockPathsInUse.mockResolvedValue([])
   })
 
   it('links-at-turn-end: every image the tool reported goes to the reply row the turn owns, compare-and-set on its text', async () => {
@@ -190,9 +196,12 @@ describe('createTurnImages', () => {
       }
     })
 
-    it('settle-null-leaves-eagerly-linked-images-to-the-takeover: only still-pending images are removed', async () => {
+    // Review fix round 1, Critical 1: an eager link can pass its compare while a
+    // media-first regenerate holds the same '' text; the turn learns it lost the
+    // row only later. Everything it uploaded is taken back.
+    it('superseded-undoes-its-links: settle(null) unlinks every image the turn uploaded, linked or not, then removes them', async () => {
       const turn = createTurnImages(7)
-      turn.rowWritten({ id: 41, text: 'A' })
+      turn.rowWritten({ id: 41, text: '' })
       turn.add(image('linked.png'))
       await flush()
       mockLink.mockResolvedValue(0)
@@ -201,9 +210,94 @@ describe('createTurnImages', () => {
 
       await turn.settle(null)
 
-      // The linked one belongs to the row now: a regenerate or Delete that took the
-      // row drops its attachment row and removes its object (replaceAssistantReply / deleteMessage).
-      expect(mockRemoveObjects).toHaveBeenCalledExactlyOnceWith(['attachments/7/generated/pending.png'])
+      const both = ['attachments/7/generated/linked.png', 'attachments/7/generated/pending.png']
+      expect(mockUnlink).toHaveBeenCalledExactlyOnceWith(7, both)
+      expect(mockRemoveObjects).toHaveBeenCalledExactlyOnceWith(both)
+    })
+
+    it('taken-at-the-final-compare-undoes-its-links too', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const turn = createTurnImages(7)
+        turn.rowWritten({ id: 41, text: '' })
+        turn.add(image('linked.png'))
+        await flush()
+        mockLink.mockResolvedValue(0)
+        turn.add(image('late.png'))
+
+        await turn.settle({ id: 41, text: 'Done.' })
+
+        const both = ['attachments/7/generated/linked.png', 'attachments/7/generated/late.png']
+        expect(mockUnlink).toHaveBeenCalledExactlyOnceWith(7, both)
+        expect(mockRemoveObjects).toHaveBeenCalledExactlyOnceWith(both)
+      } finally {
+        warn.mockRestore()
+      }
+    })
+
+    it('an owned turn takes nothing back', async () => {
+      const turn = createTurnImages(7)
+      turn.rowWritten({ id: 41, text: '' })
+      turn.add(image('a.png'))
+      await flush()
+      await turn.settle({ id: 41, text: 'Done.' })
+      expect(mockUnlink).not.toHaveBeenCalled()
+      expect(mockRemoveObjects).not.toHaveBeenCalled()
+    })
+
+    it('keeps everything when the take-back itself fails: a kept object is recoverable, a removed one is not', async () => {
+      const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        mockUnlink.mockRejectedValue(new Error('db down'))
+        const turn = createTurnImages(7)
+        turn.rowWritten({ id: 41, text: '' })
+        turn.add(image('a.png'))
+        await flush()
+
+        await expect(turn.settle(null)).resolves.toBeUndefined()
+        expect(mockRemoveObjects).not.toHaveBeenCalled()
+      } finally {
+        err.mockRestore()
+      }
+    })
+  })
+
+  // Review fix round 1, Important 1: a COMMIT whose acknowledgement was lost
+  // reads as a failed insert; the clean-up must not remove what the row names.
+  describe('never removes an object a row names', () => {
+    it('lost-ack-keeps-the-object: an insert that committed but threw keeps its object', async () => {
+      const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        mockLink.mockRejectedValue(new Error('connection reset after COMMIT'))
+        mockPathsInUse.mockResolvedValue(['attachments/7/generated/a.png'])
+        const turn = createTurnImages(7)
+        turn.add(image('a.png'))
+        turn.add(image('b.png'))
+
+        await turn.settle({ id: 41, text: 'Mine' })
+
+        expect(mockPathsInUse).toHaveBeenCalledExactlyOnceWith(['attachments/7/generated/a.png', 'attachments/7/generated/b.png'])
+        expect(mockRemoveObjects).toHaveBeenCalledExactlyOnceWith(['attachments/7/generated/b.png'])
+      } finally {
+        err.mockRestore()
+      }
+    })
+
+    it('keeps everything when the in-use lookup fails', async () => {
+      const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        mockLink.mockRejectedValue(new Error('db down'))
+        mockPathsInUse.mockRejectedValue(new Error('db down'))
+        const turn = createTurnImages(7)
+        turn.add(image('a.png'))
+
+        await expect(turn.settle({ id: 41, text: 'Mine' })).resolves.toBeUndefined()
+        expect(mockRemoveObjects).not.toHaveBeenCalled()
+      } finally {
+        err.mockRestore()
+        warn.mockRestore()
+      }
     })
   })
 

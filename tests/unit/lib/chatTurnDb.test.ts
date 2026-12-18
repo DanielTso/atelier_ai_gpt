@@ -17,7 +17,7 @@ vi.mock('@/lib/storage', () => ({
 }))
 
 import { createStandaloneChat, saveMessage, saveMessageEmbedding } from '@/app/actions'
-import { linkGeneratedImages, replaceAssistantReply, updateAssistantReplyContent } from '@/lib/chatTurnDb'
+import { attachmentPathsInUse, linkGeneratedImages, replaceAssistantReply, unlinkGeneratedImages, updateAssistantReplyContent } from '@/lib/chatTurnDb'
 
 /** Attachment rows that name existing Storage objects (as /api/chat links generate_image results). */
 const attach = (messageId: number, chatId: number, items: { storagePath: string; mediaType: string; filename: string }[]) =>
@@ -253,10 +253,60 @@ describe('linkGeneratedImages (generate_image rows, written by the server at tur
     expect(await testDb.select().from(messageAttachments)).toEqual([])
   })
 
+  // Review fix round 1, Important 1: a COMMIT whose acknowledgement was lost
+  // reads as a failure, so the same images are linked again.
+  it('link-is-idempotent: linking images already on the row adds no second row and counts them as linked', async () => {
+    const [reply] = await saveMessage(chatId, 'assistant', 'Here it is')
+    await linkGeneratedImages(chatId, reply.id, 'Here it is', [image('a.png')])
+
+    expect(await linkGeneratedImages(chatId, reply.id, 'Here it is', [image('a.png'), image('b.png')])).toBe(2)
+
+    expect((await attachmentsOf(reply.id)).map(r => r.storagePath)).toEqual([
+      `attachments/${chatId}/generated/a.png`,
+      `attachments/${chatId}/generated/b.png`,
+    ])
+  })
+
   it('compares on the stored (capped) text, like the reply\'s own compare-and-set', async () => {
     const long = 'x'.repeat(200_005)
     const [reply] = await saveMessage(chatId, 'assistant', long)
     expect(await linkGeneratedImages(chatId, reply.id, long, [image('a.png')])).toBe(1)
+  })
+})
+
+describe('unlinkGeneratedImages / attachmentPathsInUse (a superseded turn takes back its images)', () => {
+  let chatId: number
+
+  beforeEach(async () => {
+    await createTestDb()
+    const [chat] = await createStandaloneChat('Chat')
+    chatId = chat.id
+  })
+
+  const path = (name: string) => `attachments/${chatId}/generated/${name}`
+
+  it('unlink-removes-only-the-named-rows-of-this-chat: whatever row they landed on', async () => {
+    const [reply] = await saveMessage(chatId, 'assistant', 'The regenerate\'s reply')
+    await attach(reply.id, chatId, [
+      { storagePath: path('mine.png'), mediaType: 'image/png', filename: 'generated-image.png' },
+      { storagePath: path('theirs.png'), mediaType: 'image/png', filename: 'generated-image.png' },
+    ])
+    const [other] = await createStandaloneChat('Other')
+    const [foreign] = await saveMessage(other.id, 'assistant', 'Foreign')
+    await attach(foreign.id, other.id, [{ storagePath: path('mine.png'), mediaType: 'image/png', filename: 'generated-image.png' }])
+
+    expect(await unlinkGeneratedImages(chatId, [path('mine.png'), path('never-linked.png')])).toBe(1)
+
+    expect((await testDb.select().from(messageAttachments).where(eq(messageAttachments.chatId, chatId))).map(r => r.storagePath)).toEqual([path('theirs.png')])
+    expect(await testDb.select().from(messageAttachments).where(eq(messageAttachments.chatId, other.id))).toHaveLength(1)
+  })
+
+  it('paths-in-use: the subset of paths an attachment row still names', async () => {
+    const [reply] = await saveMessage(chatId, 'assistant', 'Reply')
+    await attach(reply.id, chatId, [{ storagePath: path('named.png'), mediaType: 'image/png', filename: 'generated-image.png' }])
+
+    expect(await attachmentPathsInUse([path('named.png'), path('free.png')])).toEqual([path('named.png')])
+    expect(await attachmentPathsInUse([])).toEqual([])
   })
 })
 
