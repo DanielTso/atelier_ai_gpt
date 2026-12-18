@@ -4,7 +4,7 @@ _Authoritative current-state bootstrap. Read this first, then the project `CLAUD
 
 ## TL;DR — where the project is
 
-- **Audit remediation (`docs/plans/2026-11-12-audit-remediation.md`): Phases A, B, C, R and D are done (D released as v4.58.0 on 2026-12-16). Phase E is done locally and NOT released: 36 commits after v4.58.1 (`1f8db87..98c0afc`) plus its close-out docs commit, none pushed. Migration `0025` is authored and NOT applied; production is at `0000`–`0024`.** What it changed: "What Phase E changed" below. What must happen before the release, in order: "Owner steps before the Phase E release" below (security scan, whole-branch review, one fix round, the migration, the release as v4.59.0).
+- **Audit remediation (`docs/plans/2026-11-12-audit-remediation.md`): Phases A, B, C, R and D are done (D released as v4.58.0 on 2026-12-16). Phase E is released as v4.59.0 on 2026-12-18 (43 commits after v4.58.1, `1f8db87..8b17b62`). Migration `0025` is applied; production is at `0000`–`0025`.** What it changed: "What Phase E changed" below. What was done to release it: "Phase E release record (v4.59.0, 2026-12-18)" below.
 - **Phase R (this session)** fixed the seven findings of a `/code-review` of Phases A–C. Four were gaps in B1's server-side turn persistence. Five tasks (R1–R5) plus one fix wave, each independently reviewed.
 - **Phase R gate on `c975623`:** typecheck 0, lint 0 errors / 23 warnings, cold build OK, **174 files / 1567 tests** (two consecutive clean runs; see "Flaky test" below).
 - **Released as v4.56.0 (2026-11-20, owner request)** — Phases A–C and R, pushed to `master` (auto-deploys). Migrations `0022`–`0024` were applied to production first (`drizzle.__drizzle_migrations` = 25 rows; `0022` found 0 duplicate chunks; `0024` dropped an empty `chat_topics` with no dependents). The Fable whole-branch review did **not** run before this release.
@@ -31,12 +31,12 @@ _Authoritative current-state bootstrap. Read this first, then the project `CLAUD
   - Still not verified: the Mermaid diagram (read as valid by two reviewers, not rendered; look at it on GitHub); the flaky-test fix has four clean full runs behind it (three local gates and CI), which is consistent with the fix but not proof.
   - Harness first-run observations: the session's context was compacted once mid-run and the run resumed from the ledger; a true session restart mid-run still has not happened. The guard refused several commands whose text named protected paths (an implementer's commit messages, one of the controller's chained commands); each was reworded, none was worked around.
 - **v4.58.1 (2026-12-17): one turn-persistence fix, found by a formal check.** A trial of the `pstack` plugin (installed at local scope with its session hook off; the plugin itself is not tracked) ran its `create-formal-verification-skill` on turn persistence. The TLA+ model found, and a replay on the real recorder confirmed, that a turn whose text had not changed since its last checkpoint skipped the compare-and-set in `persist()`, so it never noticed a second tab's regenerate or Delete taking its row and reported that row's id at finish. Fix `dd3ad68`: `persist()` always runs the compare-and-set (one extra small UPDATE per reply, awaited before the finish chunk). Reviewed by Opus (code correct; docs corrected in `56a8066`; two more route tests in `83d70bd`), gate on `3d936bb`: 179 files / 1828 tests. The model is kept as the project skill `chat-turn-persistence` (`947521d`, `3d936bb`): `bash .claude/skills/chat-turn-persistence/run.sh`, about 30 s, needs Java (Temurin 21 JRE was installed on this PC for it). Use it before and after touching `src/lib/chatTurn.ts` or `src/lib/chatTurnDb.ts`. Trial reports: `.superpowers/sdd/pstack-trial/` (local, not tracked).
-- **Phase E (2026-12-17 evening to 2026-12-18 early morning MST, unattended run `/loop /run-phase docs/plans/2026-11-12-audit-remediation.md E`):** seven dispatches (E1a, E1b, E1c, E2a, E2b, E3, E4), each independently reviewed and fixed until clean, then a phase gate, an Opus phase review, one fix wave with a correction round, a scoped re-review and a second gate. Gate on `98c0afc`: typecheck 0 errors, lint 0 errors / 13 warnings, cold build passes, **201 test files / 2230 tests**, 0 failed. The chat-turn-persistence formal check (`run.sh` and the replay) gives the same results as at v4.58.1. The run's ledger is `.superpowers/sdd/2026-11-12-audit-remediation/progress.md` ("## Phase E run"); the task reports sit beside it (local, not tracked).
-- **Next action:** the Phase E release steps, in the order given in "Owner steps before the Phase E release". Still open from before: look at the diagram in `docs/architecture/overview.md` on GitHub. (The release's live checks below still apply to v4.56.0.)
+- **Phase E (2026-12-17 evening to 2026-12-18 early morning MST, unattended run `/loop /run-phase docs/plans/2026-11-12-audit-remediation.md E`):** seven dispatches (E1a, E1b, E1c, E2a, E2b, E3, E4), each independently reviewed and fixed until clean, then a phase gate, an Opus phase review, one fix wave with a correction round, a scoped re-review and a second gate. Gate on `98c0afc`: typecheck 0 errors, lint 0 errors / 13 warnings, cold build passes, **201 test files / 2230 tests**, 0 failed. Final gate on `8b17b62` (independent gate runner, clean tree): typecheck 0 errors, lint 0 errors / 13 warnings, cold build passes, **201 files / 2314 tests**, 0 failed. The `claude-security` scan of `1f8db87..3f49ce7` at medium effort found 0 findings (10 of 10 researchers). The pstack `interrogate` adversary panel (three seats, each finding proven by a run) found four defects, all fixed. The Fable whole-branch review's verdict was "Fix first" (0 Critical, 2 Important, 6 Minor). The final fix round (`0ac0c5c..8b17b62`, six commits, "Deferred to the fix round after the whole-branch review — done" below) answered all of them. The chat-turn-persistence formal check (`run.sh` and the replay) gives the same results as at v4.58.1. The run's ledger is `.superpowers/sdd/2026-11-12-audit-remediation/progress.md` ("## Phase E run"); the task reports sit beside it (local, not tracked).
+- **Next action:** the release steps are done. What remains is the owner's list: the chunk backfill (`--dry-run` first), the browser checklist, the parked `SKILL.md` update, and a look at the diagram in `docs/architecture/overview.md` on GitHub. The follow-ups are under "Phase E: known gaps left open". (The release's live checks below still apply to v4.56.0.)
 
 ## What Phase E changed
 
-Full list: `CHANGELOG.md`, `[Unreleased]`. Commits by dispatch (each group was reviewed until clean):
+Full list: `CHANGELOG.md`, `[4.59.0]`. Commits by dispatch (each group was reviewed until clean):
 
 | Task | Scope | Commits |
 |---|---|---|
@@ -67,7 +67,7 @@ What changed, by area:
 - Whether the AI SDK waits for an in-flight tool call after an abort. That decides whether an image still uploading at Stop is removed at once or left for `deleteChat`'s sweep.
 - That real Supabase Storage refuses a no-overwrite write to an existing path. The tests use a strict fake. With the random path segment a collision is not reachable in practice.
 - Nothing from E1b, E2a or E2b has been seen in a browser. See the owner's browser checklist below.
-- The end-to-end specs first run in CI at the next push. The palette's markup changed; every locator was read against it and still matches.
+- The end-to-end specs first run in CI at the push of this release. The palette's markup changed; every locator was read against it and still matches.
 
 ### Phase E: known gaps left open
 
@@ -82,11 +82,13 @@ What changed, by area:
 - Known and not fixed in this release: the composer is disabled while a reply streams (`ChatInputArea.tsx:587`). Kept on purpose; `CLAUDE.md` describes it.
 - Known and not fixed in this release: the project and chat lists have no loading state.
 - Known and not fixed in this release: server-action arguments are not validated in general (prior S6); only the settings write list is done.
+- Left open: 13 route-only reads stay as allow-listed server actions, each with a reason in `tests/unit/actions/route-only-writes.test.ts`. Three of them return raw Storage paths (`getDocumentById`, `getDocumentRevisions`, `getArtifactById`).
+- Left open: the display strip (`FILE_BLOCK` in `src/lib/fileAttachments.ts`) is still quadratic on many headers with no closing marker, as it was before the fix round.
 - Known and not fixed in this release: the shared document list follows the documents dialog, not the open chat (`src/app/page.tsx:226-230`). With project B's dialog open over a chat in project A, A's citation chips do not resolve until the dialog closes.
 
 ### Deferred to the fix round after the whole-branch review — done
 
-The fix round landed as five local commits (not pushed), `0ac0c5c..0e38d62`, oldest first:
+The fix round landed as six commits, `0ac0c5c..8b17b62`, oldest first (the sixth, `8b17b62`, is the docs for the first five):
 
 - `0ac0c5c` — the forged-marker neutralizer ignores every invisible character: one class (category Cf, `Default_Ignorable_Code_Point`, combining marks) backs every gap in the patterns; `promptSafeLabel` strips Cf and default-ignorable characters and keeps combining marks (`src/lib/promptSafe.ts`).
 - `0276707` — `deleteArtifact` and `getArtifactVersionPaths` moved from `src/app/actions.ts` to `src/lib/artifacts/artifactRows.ts`; `tests/unit/actions/route-only-writes.test.ts` now derives its guard from the source (any action no browser code imports fails unless it is one of 13 allow-listed reads, each with a reason); the `getMonthlyUsageByModel` docstring is fixed.
@@ -94,26 +96,23 @@ The fix round landed as five local commits (not pushed), `0ac0c5c..0e38d62`, old
 - `655363b` — the `isComposing` guard added to the artifact revise input, the chat-title rename input and the image prompt's Ctrl/Cmd+Enter.
 - `0e38d62` — a failed replace of a ready document keeps its `error_message` note (`POST /api/documents/process`). Also the two items this section used to list: the `recentTail` and `generate_image` tool docstrings reworded, and two assertions that could no longer fail replaced.
 
-Each commit was reviewed by the round's driver before it was made. Still open: the controller's full gate on this range, then the release steps.
+Each commit was reviewed by the round's driver (one Opus agent at high effort) before it was made; one unit was sent back once because an unbounded header pattern was quadratic. The six commits were not rescanned by `claude-security`: by the owner's decision the driver's review of each unit stands in. The independent gate on `8b17b62` passed (figures in the TL;DR).
 
 ### Parked, waiting for the owner
 
 - Bring `.claude/skills/chat-turn-persistence/SKILL.md` in line with E1b. Its line 12 still says the client links generated images, and its code-to-model line references and sync commit predate `2cc848c`. The ledger's `Parked:` lines list the stale lines and suggest extending the model with a link-images action and empty-text writes. It is an ask-first edit. The formal check itself still passes unchanged; its model covers the recorder's writes, not image linking.
 
-## Owner steps before the Phase E release
+## Phase E release record (v4.59.0, 2026-12-18)
 
-In this order. Nothing touches production before the owner says who applies the migration.
+Done, in this order:
 
-1. **Security scan first.** The `claude-security` plugin's scan of `1f8db87..HEAD`, with nothing else changing code while it runs.
-2. **Whole-branch review** (the plan's Final gate, Fable), with the pstack `interrogate` experiment beside it.
-3. **One fix round** for what steps 1 and 2 find, plus the deferred minors above. If it changes code, it is reviewed and the scan is repeated on the changed range.
-4. **Migration `0025`, before the push** (standing rule: migrate before pushing).
-   - What it does: it locks `artifact_versions`, renumbers duplicate `(artifact_id, version)` rows instead of deleting them, drops `idx_chunks_document_id` (`IF EXISTS`), creates the unique index `uq_artifact_versions_artifact_version`, and adds the CHECKs `documents_status_chk` and `messages_role_chk`. Reference: `docs/architecture/database.md`.
-   - Read-only pre-checks: the four in `.superpowers/sdd/2026-11-12-audit-remediation/task-E1a-report.md` ("Read-only pre-checks for the owner": duplicate versions, statuses and roles outside the allowed sets, and 25 rows in `drizzle.__drizzle_migrations`), plus two from the ledger: `to_regclass('public.idx_chunks_document_id')` is non-null, and no constraint named `documents_status_chk` or `messages_role_chk` exists yet. A status or role outside the set fails the whole migration and nothing is applied; the owner then decides how to map those rows.
-   - Apply it in a quiet window. It takes strong table locks: SHARE ROW EXCLUSIVE on `artifact_versions`, and ACCESS EXCLUSIVE on `documents` and `messages` while the CHECKs validate every row and on `document_chunks` for the index drop. Its lock order can deadlock with a concurrent ingest. Postgres then aborts one side, the migration rolls back cleanly, and it is simply re-run.
-   - Tell the user: renumbered duplicate artifact versions get numbers after the artifact's newest version, so they appear above the current version in the Versions tab.
-   - Afterwards verify 26 rows in `drizzle.__drizzle_migrations`, and only then change `CLAUDE.md`'s "Applied to Supabase" line to `0000`–`0025`.
-5. **Release as v4.59.0**: stamp the CHANGELOG's `[Unreleased]` section, bump the version, tag, push with tags, wait for CI (the first CI run of the changed end-to-end paths), publish the GitHub release, update this handoff.
+1. **Security scan.** The `claude-security` plugin scanned `1f8db87..3f49ce7` (37 commits, 201 files, about 12,868 lines) at medium effort: 10 of 10 researchers returned, 0 findings, verification status `verified`, 410 s. It reviewed the change, not the whole codebase.
+2. **Whole-branch review and adversary panel.** The Fable review (the plan's Final gate, read-only, nothing run) read `1f8db87..3f49ce7` in depth and swept the audit's roughly 205 finding IDs against the tree. Verdict "Fix first": 0 Critical, 2 Important (the `deleteArtifact` gap made five doc sentences false; this handoff lacked the AI SDK upgrade warning), 6 Minor. Its five Review Focus items held, and it found no defect in migration `0025`. The pstack `interrogate` panel ran beside it with three seats (Opus, Sonnet, Haiku); the controller reran every finding. Four defects: a file name with a line break skipped the forged-marker defence, invisible characters outside category Cf got a forged marker past the neutralizer, `deleteArtifact` was still browser-callable, and Enter during IME composition sent the artifact revise box.
+3. **Final fix round** (`0ac0c5c..8b17b62`, "Deferred to the fix round after the whole-branch review — done" above). Not rescanned, by the owner's decision.
+4. **Migration `0025`, before the push**, applied by the controller on the owner's instruction at 09:10 MST. Read-only pre-checks were clean: 0 duplicate `(artifact_id, version)` pairs, 0 documents outside the status set, 0 messages outside the role set, 25 rows in `drizzle.__drizzle_migrations`, `idx_chunks_document_id` present, `uq_artifact_versions_artifact_version` absent, neither CHECK present, no document uploading or processing, no other active session. It was applied with `drizzle-kit migrate` over the session pooler. Afterwards the same checks showed 26 rows, `idx_chunks_document_id` gone, the unique index present, `documents_status_chk` and `messages_role_chk` present and validated, and row counts unchanged (43 artifact versions, 43 artifacts, 34 documents, 277 messages, 1730 document chunks). No version was renumbered, because there were no duplicates. `CLAUDE.md`'s "Applied to Supabase" line now reads `0000`–`0025`.
+5. **Release as v4.59.0**: the CHANGELOG section stamped, the version bumped to 4.59.0.
+
+CI, deployment and GitHub release: recorded after the push.
 
 After the release:
 
