@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { chatRequestSchema, embedRequestSchema, memorySuggestRequestSchema, webIngestRequestSchema, webMapRequestSchema } from '@/lib/validation'
+import { chatRequestSchema, embedRequestSchema, memorySuggestRequestSchema, summarizeRequestSchema, webIngestRequestSchema, webMapRequestSchema } from '@/lib/validation'
 
 const baseBody = {
   messages: [{ id: '1', role: 'user', parts: [{ type: 'text', text: 'Hi' }] }],
@@ -83,6 +83,30 @@ describe('embed and memory-suggest bodies carry no projectId', () => {
       expect(embed.success && !('projectId' in embed.data)).toBe(true)
       expect(suggest.success && !('projectId' in suggest.data)).toBe(true)
     }
+  })
+})
+
+// The routes pass chatId on to getChatWithContext, a server action that refuses a
+// non-id with 'Invalid arguments'. A malformed chatId is a 400 at the route, not
+// a 500 from inside the action.
+describe('route chatIds are positive integers, like the action they reach', () => {
+  const bodies = {
+    chat: (chatId: unknown) => chatRequestSchema.safeParse({ ...baseBody, chatId }),
+    summarize: (chatId: unknown) => summarizeRequestSchema.safeParse({ chatId, cutoffMessageId: 5 }),
+    embed: (chatId: unknown) => embedRequestSchema.safeParse({ messageId: 1, chatId, content: 'hello' }),
+  }
+
+  it.each(Object.entries(bodies))('%s rejects a negative, zero or fractional chatId', (_name, parse) => {
+    for (const chatId of [-1, 0, 1.5]) expect(parse(chatId).success).toBe(false)
+  })
+
+  it.each(Object.entries(bodies))('%s accepts a positive integer chatId', (_name, parse) => {
+    expect(parse(42).success).toBe(true)
+  })
+
+  it('chat still accepts a null or absent chatId', () => {
+    expect(bodies.chat(null).success).toBe(true)
+    expect(chatRequestSchema.safeParse(baseBody).success).toBe(true)
   })
 })
 

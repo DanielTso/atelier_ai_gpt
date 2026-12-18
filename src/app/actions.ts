@@ -19,6 +19,13 @@ import { mapWithConcurrency } from '@/lib/concurrency'
 import { pendingAttachmentPrefix } from '@/lib/attachmentPaths'
 import { createArtifact } from '@/lib/artifacts/artifactRows'
 import { ATTACHMENT_URL_TTL_SECONDS, SIGNED_URL_REFRESH_MAX_IDS, type RefreshedSignedUrl, type SignedUrlRefreshRequest } from '@/lib/signedUrls'
+import {
+  parseArgs, createProjectArgs, idArgs, updateProjectNameArgs, updateProjectContextArgs, createChatArgs, createStandaloneChatArgs,
+  updateChatTitleArgs, getChatMessagesArgs, twoIdsArgs, moveChatToProjectArgs, updateChatSystemPromptArgs, getSettingArgs,
+  setSettingArgs, setSettingsArgs, updateProjectDefaultsArgs, recordPersonaUsageArgs, getMonthlyUsageByModelArgs,
+  saveMessageAttachmentsArgs, refreshSignedUrlsArgs, restoreArtifactVersionArgs, getAllArtifactsArgs, createBlankArtifactArgs,
+  acceptSuggestionArgs, getGeneratedImagesArgs,
+} from '@/lib/actionArgs'
 
 function sanitizeAttachmentName(name: string): string {
   return name.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^\.+$/, '_')
@@ -86,10 +93,12 @@ export async function getProjectFileCounts(): Promise<Record<number, number>> {
 const MAX_NAME_LEN = 200
 
 export async function createProject(name: string) {
+  parseArgs(createProjectArgs, [name])
   return await db.insert(projects).values({ name: name.slice(0, MAX_NAME_LEN) }).returning()
 }
 
 export async function deleteProject(id: number) {
+  parseArgs(idArgs, [id])
   const sweep = await planProjectStorageSweep(id)
   await db.delete(projects).where(eq(projects.id, id))
   if (sweep) await runProjectStorageSweep(sweep)
@@ -180,6 +189,7 @@ async function sweepChatPrefixes(chatId: number) {
 }
 
 export async function updateProjectName(id: number, name: string) {
+  parseArgs(updateProjectNameArgs, [id, name])
   return await db.update(projects).set({ name, updatedAt: new Date() }).where(eq(projects.id, id)).returning()
 }
 
@@ -187,6 +197,7 @@ export async function updateProjectContext(
   id: number,
   fields: { memory?: string | null; instructions?: string | null },
 ) {
+  parseArgs(updateProjectContextArgs, [id, fields])
   const set: { memory?: string | null; instructions?: string | null; updatedAt: Date } = {
     updatedAt: new Date(),
   }
@@ -207,6 +218,7 @@ const chatListColumns = {
 }
 
 export async function getProjectChatPreviews(projectId: number) {
+  parseArgs(idArgs, [projectId])
   const projectChats = await db.select({ id: chats.id, title: chats.title, createdAt: chats.createdAt }).from(chats).where(
     and(eq(chats.projectId, projectId), eq(chats.archived, false))
   ).orderBy(desc(chats.createdAt))
@@ -254,22 +266,26 @@ export async function getStandaloneChats() {
 }
 
 export async function createChat(projectId: number, title: string) {
+  parseArgs(createChatArgs, [projectId, title])
   const rows = await db.insert(chats).values({ projectId, title: title.slice(0, MAX_NAME_LEN) }).returning()
   await touchProject(projectId)
   return rows
 }
 
 export async function createStandaloneChat(title: string) {
+  parseArgs(createStandaloneChatArgs, [title])
   return await db.insert(chats).values({ projectId: null, title: title.slice(0, MAX_NAME_LEN) }).returning()
 }
 
 export async function deleteChat(id: number) {
+  parseArgs(idArgs, [id])
   await removeAttachmentObjects(eq(messageAttachments.chatId, id))
   await db.delete(chats).where(eq(chats.id, id))
   await sweepChatPrefixes(id)
 }
 
 export async function updateChatTitle(id: number, title: string) {
+  parseArgs(updateChatTitleArgs, [id, title])
   return await db.update(chats).set({ title }).where(eq(chats.id, id)).returning()
 }
 
@@ -279,6 +295,7 @@ export async function updateChatTitle(id: number, title: string) {
 // and embedding cascade). Resolves true when a row was deleted and false when it
 // was already gone.
 export async function deleteMessage(id: number): Promise<boolean> {
+  parseArgs(idArgs, [id])
   if (isStorageConfigured()) {
     const [message] = await db.select({ chatId: messages.chatId }).from(messages).where(eq(messages.id, id))
     if (message) {
@@ -293,6 +310,7 @@ export async function deleteMessage(id: number): Promise<boolean> {
 }
 
 export async function getChatMessages(chatId: number, limit: number = 100) {
+  parseArgs(getChatMessagesArgs, [chatId, limit])
   // Limit messages to improve performance on large chats
   // Load most recent messages by ordering by createdAt DESC and limiting, then reverse
   const recentMessages = await db.select()
@@ -316,6 +334,7 @@ export async function getChatMessages(chatId: number, limit: number = 100) {
  * mistaken for it.
  */
 export async function getAssistantReplyId(chatId: number, userMessageId: number): Promise<number | null> {
+  parseArgs(twoIdsArgs, [chatId, userMessageId])
   const [next] = await db.select({ id: messages.id, role: messages.role })
     .from(messages)
     .where(and(eq(messages.chatId, chatId), gt(messages.id, userMessageId)))
@@ -329,6 +348,7 @@ export async function getAssistantReplyId(chatId: number, userMessageId: number)
 // old project they are invisible from the new one, and deleting the old project
 // would cascade the artifacts, embeddings and persona usage away (audit B2).
 export async function moveChatToProject(chatId: number, projectId: number | null) {
+  parseArgs(moveChatToProjectArgs, [chatId, projectId])
   return await db.transaction(async (tx) => {
     const moved = await tx.update(chats).set({ projectId }).where(eq(chats.id, chatId)).returning()
     if (moved.length === 0) return moved
@@ -341,10 +361,12 @@ export async function moveChatToProject(chatId: number, projectId: number | null
 }
 
 export async function archiveChat(id: number) {
+  parseArgs(idArgs, [id])
   return await db.update(chats).set({ archived: true }).where(eq(chats.id, id)).returning()
 }
 
 export async function restoreChat(id: number) {
+  parseArgs(idArgs, [id])
   return await db.update(chats).set({ archived: false }).where(eq(chats.id, id)).returning()
 }
 
@@ -355,12 +377,14 @@ export async function getArchivedChats() {
 // Context Management Actions
 
 export async function getChatWithContext(chatId: number) {
+  parseArgs(idArgs, [chatId])
   // Get chat with summary and system prompt for context building
   const [result] = await db.select().from(chats).where(eq(chats.id, chatId))
   return result
 }
 
 export async function updateChatSystemPrompt(chatId: number, systemPrompt: string | null) {
+  parseArgs(updateChatSystemPromptArgs, [chatId, systemPrompt])
   return await db.update(chats)
     .set({ systemPrompt })
     .where(eq(chats.id, chatId))
@@ -368,6 +392,7 @@ export async function updateChatSystemPrompt(chatId: number, systemPrompt: strin
 }
 
 export async function getMessageCount(chatId: number) {
+  parseArgs(idArgs, [chatId])
   const [result] = await db.select({ count: count() })
     .from(messages)
     .where(eq(messages.chatId, chatId))
@@ -377,6 +402,7 @@ export async function getMessageCount(chatId: number) {
 // Settings Actions
 
 export async function getSetting(key: string) {
+  parseArgs(getSettingArgs, [key])
   if (SENSITIVE_KEYS.has(key)) {
     throw new Error('Access denied: this setting cannot be read from the client')
   }
@@ -390,6 +416,7 @@ export async function getSetting(key: string) {
 const ANTHROPIC_KEY_SETTING = 'anthropic-api-key'
 
 export async function setSetting(key: string, value: string) {
+  parseArgs(setSettingArgs, [key, value])
   assertWritableSetting(key)
   const result = await db.insert(settings)
     .values({ key, value, updatedAt: new Date() })
@@ -408,6 +435,7 @@ export async function setSetting(key: string, value: string) {
 }
 
 export async function setSettings(entries: { key: string; value: string }[]) {
+  parseArgs(setSettingsArgs, [entries])
   entries.forEach(entry => assertWritableSetting(entry.key))
   const results = await db.transaction(async (tx) => {
     const rows = []
@@ -435,6 +463,7 @@ export async function updateProjectDefaults(
   projectId: number,
   defaults: { defaultPersonaId?: string | null; defaultModel?: string | null }
 ) {
+  parseArgs(updateProjectDefaultsArgs, [projectId, defaults])
   let defaultModel = defaults.defaultModel
   if (defaultModel) {
     // Resolve against the registry before writing — a stale/unrecognized id
@@ -457,6 +486,7 @@ export async function updateProjectDefaults(
 }
 
 export async function getProjectDefaults(projectId: number) {
+  parseArgs(idArgs, [projectId])
   const [result] = await db.select({
     defaultPersonaId: projects.defaultPersonaId,
     defaultModel: projects.defaultModel,
@@ -473,6 +503,7 @@ export async function recordPersonaUsage(data: {
   personaId: string
   modelUsed: string | null
 }) {
+  parseArgs(recordPersonaUsageArgs, [data])
   const [chat] = await db.select({ projectId: chats.projectId }).from(chats).where(eq(chats.id, data.chatId))
   return await db.insert(personaUsage).values({
     projectId: chat?.projectId ?? null,
@@ -485,6 +516,7 @@ export async function recordPersonaUsage(data: {
 }
 
 export async function incrementUsageMessageCount(chatId: number) {
+  parseArgs(idArgs, [chatId])
   // Best-effort analytics. The increment itself is atomic SQL (`messageCount + 1`), but
   // the select-then-update is not transactional, so a row inserted between the two could
   // be missed under concurrent same-chat writes — acceptable here (single-user app; a
@@ -507,6 +539,7 @@ export async function incrementUsageMessageCount(chatId: number) {
 }
 
 export async function getProjectPersonaStats(projectId: number) {
+  parseArgs(idArgs, [projectId])
   return await db.select().from(personaUsage)
     .where(eq(personaUsage.projectId, projectId))
     .orderBy(desc(personaUsage.messageCount))
@@ -533,6 +566,7 @@ export async function getProjectPersonaStats(projectId: number) {
  * not "$0.00".
  */
 export async function getMonthlyUsageByModel(monthsBack = 3): Promise<MonthlyUsageRow[]> {
+  parseArgs(getMonthlyUsageByModelArgs, [monthsBack])
   // Defensive clamp: this is a server action, directly callable with any
   // number. An absurd or non-finite value (Infinity, NaN, a huge integer)
   // would push `since` to an invalid Date and throw; 1..24 comfortably
@@ -588,6 +622,7 @@ export async function getMonthlyUsageByModel(monthsBack = 3): Promise<MonthlyUsa
  * free housekeeping call happened in this chat".
  */
 export async function getChatCost(chatId: number): Promise<{ costUsd: number; estimated: boolean }> {
+  parseArgs(idArgs, [chatId])
   const rows = await db
     .select({
       costUsd: sql<number>`coalesce(sum(${usageEvents.costUsd}), 0)::float8`,
@@ -601,6 +636,7 @@ export async function getChatCost(chatId: number): Promise<{ costUsd: number; es
 // ── Document RAG Actions ──
 
 export async function getDocumentChunks(documentId: number) {
+  parseArgs(idArgs, [documentId])
   return await db.select({
     id: documentChunks.id,
     chunkIndex: documentChunks.chunkIndex,
@@ -617,6 +653,7 @@ export async function saveMessageAttachments(
   chatId: number,
   attachments: { filename: string; mediaType: string; dataUrl: string; fileSize: number }[]
 ) {
+  parseArgs(saveMessageAttachmentsArgs, [messageId, chatId, attachments])
   if (attachments.length === 0) return []
   // The Storage path is built from these ids, so the message must be this chat's
   // (Phase E review A2): otherwise a caller could write under another chat's path.
@@ -677,6 +714,7 @@ export async function saveMessageAttachments(
 // action), so no action here accepts a Storage path from the client.
 
 export async function getChatAttachments(chatId: number) {
+  parseArgs(idArgs, [chatId])
   const rows = await db.select().from(messageAttachments).where(eq(messageAttachments.chatId, chatId))
   const storagePaths = rows.map(r => r.storagePath).filter((p): p is string => Boolean(p))
   const expiresAt = attachmentUrlExpiry()
@@ -709,6 +747,7 @@ const isPositiveInt = (n: unknown): n is number => typeof n === 'number' && Numb
  * returns [] without a Storage call.
  */
 export async function refreshSignedUrls(request: SignedUrlRefreshRequest): Promise<RefreshedSignedUrl[]> {
+  parseArgs(refreshSignedUrlsArgs, [request])
   const ids = Array.isArray(request?.ids) ? [...new Set(request.ids)] : []
   if (ids.length === 0 || ids.length > SIGNED_URL_REFRESH_MAX_IDS || !ids.every(isPositiveInt)) return []
   if (!isStorageConfigured()) return []
@@ -763,6 +802,7 @@ export async function getApiKeyStatus(): Promise<{ gemini: boolean; anthropic: b
 
 /** Versions for an artifact, newest first, each with a signed download URL. */
 export async function getArtifactVersions(artifactId: number) {
+  parseArgs(idArgs, [artifactId])
   const rows = await db.select().from(artifactVersions)
     .where(eq(artifactVersions.artifactId, artifactId))
     .orderBy(desc(artifactVersions.version))
@@ -775,6 +815,7 @@ export async function getArtifactVersions(artifactId: number) {
 
 /** Restore an existing version as current (no new row; just re-point the artifact). */
 export async function restoreArtifactVersion(artifactId: number, version: number) {
+  parseArgs(restoreArtifactVersionArgs, [artifactId, version])
   return await db.transaction(async (tx) => {
     const [v] = await tx.select().from(artifactVersions)
       .where(and(eq(artifactVersions.artifactId, artifactId), eq(artifactVersions.version, version)))
@@ -790,6 +831,7 @@ export async function restoreArtifactVersion(artifactId: number, version: number
 // Bounded gallery list: recent artifacts + source metadata (chat title, project name)
 // and an "edited" timestamp = the latest version's created_at (fallback: the artifact's).
 export async function getAllArtifacts(limit = 60) {
+  parseArgs(getAllArtifactsArgs, [limit])
   const rows = await db
     .select({
       id: artifacts.id, chatId: artifacts.chatId, type: artifacts.type, title: artifacts.title,
@@ -826,6 +868,7 @@ export async function createBlankArtifact(type: ArtifactType): Promise<{
   /** The host chat, so the client can list it without reloading its chats (U16). */
   chat: { id: number; projectId: number | null; title: string; archived: boolean | null }
 }> {
+  parseArgs(createBlankArtifactArgs, [type])
   if (!isStorageConfigured()) throw new Error('File storage is not configured.')
   const tpl = blankArtifactTemplate(type)
   const renderContent: string | SheetSpec[] =
@@ -860,12 +903,14 @@ export async function createBlankArtifact(type: ArtifactType): Promise<{
 // ── Memory Suggestion Actions (auto-memory) ──
 
 export async function getPendingSuggestions(projectId: number) {
+  parseArgs(idArgs, [projectId])
   return await db.select().from(memorySuggestions)
     .where(and(eq(memorySuggestions.projectId, projectId), eq(memorySuggestions.status, 'pending')))
     .orderBy(desc(memorySuggestions.createdAt))
 }
 
 export async function acceptSuggestion(id: number, overrideText?: string) {
+  parseArgs(acceptSuggestionArgs, [id, overrideText])
   // Transactional + SQL-side append so two concurrent accepts (or an accept racing
   // a memory edit) can't lost-update projects.memory, and the project + suggestion
   // never end up inconsistent on a partial failure. Only a PENDING suggestion is
@@ -890,6 +935,7 @@ export async function acceptSuggestion(id: number, overrideText?: string) {
 }
 
 export async function dismissSuggestion(id: number) {
+  parseArgs(idArgs, [id])
   return await db.update(memorySuggestions).set({ status: 'dismissed' }).where(eq(memorySuggestions.id, id))
 }
 
@@ -907,6 +953,7 @@ const IMAGE_LIST_LIMIT = 60
 export async function getGeneratedImages(
   projectId?: number | null,
 ): Promise<import('@/types').GeneratedImageSummary[]> {
+  parseArgs(getGeneratedImagesArgs, [projectId])
   const where =
     projectId === undefined
       ? undefined
@@ -935,6 +982,7 @@ export async function getGeneratedImages(
 }
 
 export async function deleteGeneratedImage(id: number) {
+  parseArgs(idArgs, [id])
   const [row] = await db.select({ storagePath: generatedImages.storagePath })
     .from(generatedImages)
     .where(eq(generatedImages.id, id))

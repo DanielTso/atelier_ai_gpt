@@ -23,7 +23,7 @@ const uiMessageSchema = z.object({
 export const chatRequestSchema = z.object({
   messages: z.array(uiMessageSchema).min(1),
   model: modelIdSchema.optional(),
-  chatId: z.number().nullable().optional(),
+  chatId: z.number().int().positive().nullable().optional(),
   effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
   // Grounded & Cited Answers: grounded restricts answers to project documents;
   // excludedDocumentIds scopes retrieval/manifest/read_document per project
@@ -40,7 +40,7 @@ export const chatRequestSchema = z.object({
 })
 
 export const summarizeRequestSchema = z.object({
-  chatId: z.number(),
+  chatId: z.number().int().positive(),
   cutoffMessageId: z.number(),
 })
 
@@ -62,7 +62,7 @@ export const EMBED_CONTENT_MAX_CHARS = 500_000
 
 export const embedRequestSchema = z.object({
   messageId: z.number(),
-  chatId: z.number(),
+  chatId: z.number().int().positive(),
   // No projectId: the route files the embedding under the chat's DB project. One
   // an older client still sends is stripped (z.object drops unknown keys).
   // Bounds the request only; the route embeds the first EMBED_MAX_CHARS
