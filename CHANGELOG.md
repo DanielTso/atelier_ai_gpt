@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- Chat turn persistence: a turn whose reply row was taken over by a second tab's regenerate, or deleted, after its last checkpoint no longer reports that row's id when it finishes. The final write (`persist()` in `src/lib/chatTurn.ts`) now runs its compare-and-set even when the text has not changed since the last checkpoint, so the turn confirms it still owns the row first, and the client no longer links the turn's generated images and embedding to another reply's row or a deleted one. Found by the chat-turn-persistence formal check. A take-over that writes byte-identical text is still not detected (known gap).
+
 ## [4.58.0] - 2026-12-16 — Audit remediation Phase D: docs and dead-code cleanup
 
 Audit remediation, Phase D (docs and dead-code cleanup, tasks D1-D3); no change to application behaviour. Plan: `docs/plans/2026-11-12-audit-remediation.md`.

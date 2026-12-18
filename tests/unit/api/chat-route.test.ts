@@ -67,7 +67,8 @@ vi.mock('@ai-sdk/anthropic', () => ({
   createAnthropic: () => mockAnthropicFn,
 }))
 
-import { createProject, createChat, createStandaloneChat, updateChatSystemPrompt, updateChatSummary, saveMessage } from '@/app/actions'
+import { createProject, createChat, createStandaloneChat, updateChatSystemPrompt, updateChatSummary, saveMessage, deleteMessage } from '@/app/actions'
+import { replaceAssistantReply } from '@/lib/chatTurnDb'
 
 // Ids the fake registry treats as "known" — mirrors the model set the picker
 // used to hardcode. Anything else falls back, matching production
@@ -1199,6 +1200,55 @@ describe('POST /api/chat — server-side turn persistence', () => {
         expect((await rowsFor(chat.id)).map(r => [r.id, r.role, r.content]))
           .toEqual([[expect.any(Number), 'user', 'Question'], [rowId, 'assistant', 'The other turn\'s reply']])
         const finish = chunks.find(c => c.type === 'finish')?.messageMetadata
+        expect(finish).toMatchObject({ chatId: chat.id })
+        expect(finish?.assistantMessageDbId).toBeNull()
+      } finally {
+        warn.mockRestore()
+      }
+    })
+
+    // The checkpoint already wrote the final text, so the finish has nothing new
+    // to write: the turn must still notice that its row is no longer its own.
+    async function checkpointThenFinish(takeRow: (chatId: number, rowId: number) => Promise<unknown>) {
+      const [chat] = await createStandaloneChat('Chat')
+      const { model, push, close } = controlledModel()
+      const response = await postTurn({ messages: [userMessage('Question')], chatId: chat.id }, { model })
+
+      push(...START, textDelta('Here is the chart.'))
+      let rowId = 0
+      await vi.waitFor(async () => {
+        const rows = await assistantRows(chat.id)
+        expect(rows.map(r => r.content)).toEqual(['Here is the chart.'])
+        rowId = rows[0].id
+      }, { timeout: 5000, interval: 20 })
+
+      await takeRow(chat.id, rowId)
+
+      push(...END)
+      close()
+      const chunks = await readChunks(response)
+      await new Promise(r => setTimeout(r, 100))
+      return { chat, rowId, finish: chunks.find(c => c.type === 'finish')?.messageMetadata }
+    }
+
+    it('stale-claim-after-takeover: a finished turn with unchanged text reports no row id once a regenerate replaced its row', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const { chat, rowId, finish } = await checkpointThenFinish((chatId, id) => replaceAssistantReply(chatId, id, 'The regenerate\'s reply'))
+        expect((await rowsFor(chat.id)).map(r => [r.id, r.role, r.content]))
+          .toEqual([[expect.any(Number), 'user', 'Question'], [rowId, 'assistant', 'The regenerate\'s reply']])
+        expect(finish).toMatchObject({ chatId: chat.id })
+        expect(finish?.assistantMessageDbId).toBeNull()
+      } finally {
+        warn.mockRestore()
+      }
+    })
+
+    it('stale-claim-after-delete: a finished turn with unchanged text reports no row id once its row was deleted', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const { chat, finish } = await checkpointThenFinish((_chatId, id) => deleteMessage(id))
+        expect((await rowsFor(chat.id)).map(r => [r.role, r.content])).toEqual([['user', 'Question']])
         expect(finish).toMatchObject({ chatId: chat.id })
         expect(finish?.assistantMessageDbId).toBeNull()
       } finally {

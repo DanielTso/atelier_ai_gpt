@@ -170,6 +170,11 @@ export type AssistantTurnRecorderOptions = {
  * superseded: it stops writing and reports no row id, so the client links no
  * images or embedding to a row it no longer owns. A rejected `update` (a DB
  * error) is not supersession — it is the failed-write path above.
+ *
+ * So that a take-over after the turn's last write is noticed too, `persist()`
+ * always runs one compare-and-set before the id is reported, even when the text
+ * has not changed since the last checkpoint (`update(id, text, text)`). Only a
+ * take-over that writes byte-identical text goes unnoticed (a known gap).
  */
 export function createAssistantTurnRecorder({ save, update, checkpointMs = 3000, now = Date.now }: AssistantTurnRecorderOptions) {
   let text = ''
@@ -214,12 +219,13 @@ export function createAssistantTurnRecorder({ save, update, checkpointMs = 3000,
 
   // First call wins; later calls (flush after finish, the route's post-drain
   // catch-all) await the same write. Waits for an in-flight checkpoint first, so
-  // writes never overlap and the final text always lands last.
+  // writes never overlap and the final text always lands last. Writes even when
+  // the text is unchanged since the last write: that `update(id, text, text)` is
+  // the turn's confirmation that it still owns the row before it reports the id.
   const persist = (): Promise<void> => {
     persisting ??= (async () => {
       await inFlight
       if (superseded || !hasSavableContent()) return
-      if (assistantMessageDbId != null && text === writtenText) return
       await writeRow(text)
     })()
     return persisting
@@ -261,7 +267,10 @@ export function createAssistantTurnRecorder({ save, update, checkpointMs = 3000,
   return {
     /** Pass as `experimental_transform`. */
     transform,
-    /** Write the final text (insert, or update the checkpointed row). Idempotent; never rejects. */
+    /**
+     * Write the final text (insert, or update the checkpointed row — a confirming
+     * compare-and-set when the text is unchanged). Idempotent; never rejects.
+     */
     persist,
     /**
      * The row's id — set when the first write lands; null if the turn had nothing
