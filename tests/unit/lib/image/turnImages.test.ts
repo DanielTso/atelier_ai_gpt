@@ -215,7 +215,36 @@ describe('createTurnImages', () => {
       expect(mockRemoveObjects).toHaveBeenCalledExactlyOnceWith(both)
     })
 
-    it('taken-at-the-final-compare-undoes-its-links too', async () => {
+    // Fix round 2: an owned turn never takes back what it linked. A final write
+    // that committed but threw leaves the recorder's text one write behind the
+    // row: the pending image is linked on the text the turn last tried to write.
+    it('lost-ack-on-final-write-links-on-the-attempted-text: linked images stay, the pending one is linked', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const turn = createTurnImages(7)
+        turn.rowWritten({ id: 41, text: '' })
+        turn.add(image('linked.png'))
+        await flush()
+        mockLink.mockRejectedValueOnce(new Error('db blip'))
+        turn.add(image('pending.png'))
+        await flush()
+        // The row holds 'Done.' (committed), the recorder still says ''.
+        mockLink.mockImplementation(async (_c, _m, text, images) => (text === 'Done.' ? images.length : 0))
+
+        await turn.settle({ id: 41, text: '' }, 'Done.')
+
+        expect(mockLink.mock.calls.slice(-2).map(c => [c[2], c[3]])).toEqual([
+          ['', [image('pending.png')]],
+          ['Done.', [image('pending.png')]],
+        ])
+        expect(mockUnlink).not.toHaveBeenCalled()
+        expect(mockRemoveObjects).not.toHaveBeenCalled()
+      } finally {
+        warn.mockRestore()
+      }
+    })
+
+    it('owned-turn-removes-only-the-unlinkable-pending-image: nothing linked is taken back', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       try {
         const turn = createTurnImages(7)
@@ -223,13 +252,15 @@ describe('createTurnImages', () => {
         turn.add(image('linked.png'))
         await flush()
         mockLink.mockResolvedValue(0)
-        turn.add(image('late.png'))
+        turn.add(image('pending.png'))
+        await flush()
 
-        await turn.settle({ id: 41, text: 'Done.' })
+        await turn.settle({ id: 41, text: 'Done.' }, 'Done. More')
 
-        const both = ['attachments/7/generated/linked.png', 'attachments/7/generated/late.png']
-        expect(mockUnlink).toHaveBeenCalledExactlyOnceWith(7, both)
-        expect(mockRemoveObjects).toHaveBeenCalledExactlyOnceWith(both)
+        expect(mockLink.mock.calls.slice(-2).map(c => c[2])).toEqual(['Done.', 'Done. More'])
+        expect(mockUnlink).not.toHaveBeenCalled()
+        expect(mockPathsInUse).toHaveBeenCalledExactlyOnceWith(['attachments/7/generated/pending.png'])
+        expect(mockRemoveObjects).toHaveBeenCalledExactlyOnceWith(['attachments/7/generated/pending.png'])
       } finally {
         warn.mockRestore()
       }

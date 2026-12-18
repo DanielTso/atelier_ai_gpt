@@ -177,7 +177,8 @@ export type AssistantTurnRecorderOptions = {
  * whose row was replaced (another tab's regenerate took it over) or deleted is
  * superseded: it stops writing and reports no row id, so the client links no
  * embedding to a row it no longer owns, and `ownedRow()` is null, so the route
- * links none of the turn's generated images to it. A rejected `update` (a DB
+ * takes back any of the turn's generated images it had already linked (see
+ * src/lib/image/turnImages.ts). A rejected `update` (a DB
  * error) is not supersession — it is the failed-write path above.
  *
  * So that a take-over after the turn's last write is noticed too, `persist()`
@@ -200,6 +201,8 @@ export function createAssistantTurnRecorder({ save, update, onWrite, checkpointM
   let writtenText = ''
   // An `update` matched no row: another turn owns it now, or it was deleted.
   let superseded = false
+  // The text of the last write tried, landed or not (`attemptedText()`).
+  let attempted: string | null = null
   let inFlight: Promise<void> | undefined
   let lastWriteStartedAt: number | undefined
   let persisting: Promise<void> | undefined
@@ -220,6 +223,8 @@ export function createAssistantTurnRecorder({ save, update, onWrite, checkpointM
   // resolved null left none), rewrite it afterwards. Never rejects.
   const writeRow = async (snapshot: string) => {
     let landedId: number | null = null
+    // Recorded only; no decision below reads it.
+    attempted = snapshot
     try {
       if (assistantMessageDbId == null) {
         assistantMessageDbId = await save(snapshot)
@@ -316,5 +321,13 @@ export function createAssistantTurnRecorder({ save, update, onWrite, checkpointM
      */
     ownedRow: (): { id: number; text: string } | null =>
       superseded || assistantMessageDbId == null ? null : { id: assistantMessageDbId, text: writtenText },
+    /**
+     * The text of the last write this turn tried (insert or update), whether it
+     * landed or threw; null before the first. A write whose COMMIT landed but
+     * whose acknowledgement was lost leaves `ownedRow().text` one write behind
+     * the row, which then holds this text: the route retries its image link on
+     * it. Read-only: no write or claim decision uses it.
+     */
+    attemptedText: (): string | null => attempted,
   }
 }

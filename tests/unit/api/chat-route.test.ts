@@ -945,12 +945,25 @@ describe('POST /api/chat — server-side turn persistence', () => {
 
   async function postTurn(
     body: Record<string, unknown>,
-    opts: { model?: unknown; signal?: AbortSignal; tools?: Record<string, unknown>; storage?: boolean } = {},
+    opts: {
+      model?: unknown; signal?: AbortSignal; tools?: Record<string, unknown>; storage?: boolean
+      /** Replace some of chatTurnDb's functions (e.g. a write whose COMMIT lands but whose acknowledgement is lost). */
+      chatTurnDb?: (real: typeof import('@/lib/chatTurnDb')) => Partial<typeof import('@/lib/chatTurnDb')>
+    } = {},
   ) {
     vi.resetModules()
     vi.doMock('@/db', () => ({
       get db() { return testDb },
     }))
+    const wrapChatTurnDb = opts.chatTurnDb
+    if (wrapChatTurnDb) {
+      vi.doMock('@/lib/chatTurnDb', async () => {
+        const real = await vi.importActual<typeof import('@/lib/chatTurnDb')>('@/lib/chatTurnDb')
+        return { ...real, ...wrapChatTurnDb(real) }
+      })
+    } else {
+      vi.doUnmock('@/lib/chatTurnDb')
+    }
     if (opts.storage) {
       vi.doMock('@/lib/storage', async () => ({
         ...(await vi.importActual<typeof import('@/lib/storage')>('@/lib/storage')),
@@ -1533,6 +1546,63 @@ describe('POST /api/chat — server-side turn persistence', () => {
         expect((await rowsFor(chat.id)).find(r => r.id === rowId)?.content).toBe('The other tab\'s reply')
       } finally {
         warn.mockRestore()
+      }
+    })
+
+    // Fix round 2: the turn's final write commits but its acknowledgement is lost,
+    // so the recorder still owns the row but its text is one write behind. The
+    // turn must keep the image it linked and link the one still pending.
+    it('lost-ack-on-final-write-keeps-and-links: an owned turn whose last write committed but threw keeps its images', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const [chat] = await createStandaloneChat('Chat')
+        const client = new AbortController()
+        const model = stepsModel([
+          step(imageCall, toolStepEnd),
+          step({ ...imageCall, toolCallId: 'c2' }, toolStepEnd),
+          step({ type: 'text-start', id: 't3' }, { type: 'text-delta', id: 't3', delta: 'Partial' }),
+        ], { hangLast: true })
+        let links = 0
+        const response = await postTurn({ messages: [userMessage('Draw two cats')], chatId: chat.id }, {
+          model, signal: client.signal, storage: true,
+          chatTurnDb: real => ({
+            // The second image's eager link hits a transient DB error.
+            linkGeneratedImages: async (...a) => {
+              if (++links === 2) throw new Error('db blip')
+              return real.linkGeneratedImages(...a)
+            },
+            // The final write (at the abort) commits, then the connection drops.
+            updateAssistantReplyContent: async (chatId, id, text, previous) => {
+              const ok = await real.updateAssistantReplyContent(chatId, id, text, previous)
+              if (text === 'Partial') throw new Error('connection reset after COMMIT')
+              return ok
+            },
+          }),
+        })
+
+        const reader = response.body!.getReader()
+        const decoder = new TextDecoder()
+        let received = ''
+        while (!received.includes('"delta":"Partial"')) {
+          const { done, value } = await reader.read()
+          if (done) break
+          received += decoder.decode(value, { stream: true })
+        }
+        client.abort()
+        reader.cancel().catch(() => {})
+
+        const rows = await rowsWithReply(chat.id, 'Partial')
+        const paths = mockUploadBuffer.mock.calls.map(c => c[0])
+        await vi.waitFor(async () => {
+          expect((await attachmentsFor(chat.id)).map(a => [a.messageId, a.storagePath])).toEqual(paths.map(p => [rows[1].id, p]))
+        }, { timeout: 5000, interval: 20 })
+        await new Promise(r => setTimeout(r, 100))
+        expect((await attachmentsFor(chat.id))).toHaveLength(2)
+        expect(mockRemoveObjects).not.toHaveBeenCalled()
+      } finally {
+        warn.mockRestore()
+        err.mockRestore()
       }
     })
 

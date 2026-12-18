@@ -462,13 +462,14 @@ export async function POST(req: Request) {
       // row up to the final text (or confirm it with a same-text compare-and-set).
       // No-op when a finish/abort/flush hook already ran persist() (first wins).
       //
-      // Then, after the turn's last write, link its generate_image images to the
-      // row it still owns — compare-and-set on the text it last wrote there — or,
-      // when it owns none (wrote none, or another tab's regenerate or Delete took
-      // it) or the insert fails, remove their objects (audit B20). Not held
-      // before `finish`: the client writes nothing for these images any more.
+      // Then, after the turn's last write, settle its generate_image images: link
+      // the pending ones to the row it still owns (compare-and-set on the text it
+      // last wrote there, then on the text it last tried to write), removing any
+      // that cannot be linked; or, when the recorder says it was superseded, take
+      // back every image it linked and remove them (audit B20). Not held before
+      // `finish`: the client writes nothing for these images any more.
       const settled = drained.then(recorder.persist, recorder.persist)
-        .then(() => turnImages.settle(recorder.ownedRow()));
+        .then(() => turnImages.settle(recorder.ownedRow(), recorder.attemptedText()));
       // PROMISE form of after(): the write is already in flight (it has to finish
       // before the `finish` chunk goes out), and this keeps the function alive
       // until it and the image linking land when the client has disconnected

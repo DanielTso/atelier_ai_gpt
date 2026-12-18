@@ -702,6 +702,23 @@ describe('createAssistantTurnRecorder', () => {
       }
     })
 
+    // Fix round 2: a write that committed but threw leaves `ownedRow().text` one
+    // write behind the row; the route retries its image link on this text.
+    it('attempted-text: the text of the last write tried on the row, landed or not, and changes nothing else', async () => {
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const update = vi.fn<(id: number, text: string, previous: string) => Promise<boolean>>().mockRejectedValue(new Error('reset after COMMIT'))
+        const { recorder } = recorderWith(vi.fn(async () => 41), { now: () => 0, update })
+        expect(recorder.attemptedText()).toBeNull()
+        await run(recorder, [delta('Saved'), finishStep, delta(' then more'), { type: 'finish', finishReason: 'stop' }])
+        expect(recorder.attemptedText()).toBe('Saved then more')
+        expect(recorder.ownedRow()).toEqual({ id: 41, text: 'Saved' })
+        expect(recorder.assistantMessageDbId()).toBe(41)
+      } finally {
+        errSpy.mockRestore()
+      }
+    })
+
     it('owned-row-null: no row was written, or the row was taken over or deleted', async () => {
       const nothing = recorderWith(vi.fn(async () => 41), { now: () => 0 }).recorder
       await run(nothing, [delta('  '), { type: 'finish', finishReason: 'stop' }])
