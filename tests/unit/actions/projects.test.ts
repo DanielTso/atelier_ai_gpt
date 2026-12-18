@@ -118,6 +118,20 @@ describe('updateProjectDefaults - model validation', () => {
     expect(resolveCalls).toHaveBeenCalledWith('claude-bogus-9', expect.objectContaining({ source: 'live' }))
   })
 
+  // Prior audit D10: every other project write bumps updated_at.
+  it('bumps the project updated_at', async () => {
+    mockRegistry(['claude-opus-4-8'])
+    const { createProject, updateProjectDefaults } = await import('@/app/actions')
+    const { projects } = await import('@/db/schema')
+    const { eq } = await import('drizzle-orm')
+    const [project] = await createProject('Touched')
+    const old = new Date('2026-01-01T00:00:00.000Z')
+    await testDb.update(projects).set({ updatedAt: old }).where(eq(projects.id, project.id))
+    await updateProjectDefaults(project.id, { defaultPersonaId: 'architect' })
+    const [row] = await testDb.select({ updatedAt: projects.updatedAt }).from(projects).where(eq(projects.id, project.id))
+    expect(row.updatedAt!.getTime()).toBeGreaterThan(old.getTime())
+  })
+
   it('persists a valid defaultModel unchanged', async () => {
     mockRegistry(['claude-opus-4-8', 'claude-sonnet-5'])
     const { createProject, updateProjectDefaults, getProjectDefaults } = await import('@/app/actions')

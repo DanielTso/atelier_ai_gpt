@@ -41,9 +41,12 @@ export async function DELETE(request: NextRequest) {
     const doc = await getDocumentById(id)
     if (doc) {
       // Sweep the current file + all retained revision files (revision rows cascade in the DB).
+      // extracted.txt lives at the base path for revision 1 and under rev<N>/ for a
+      // replacement, the current revision's included (audit X6).
       const revisions = await getDocumentRevisions(id)
       const extractedTxtPaths = [
         `documents/${doc.projectId}/${doc.id}/extracted.txt`,
+        ...(doc.revision > 1 ? [`documents/${doc.projectId}/${doc.id}/rev${doc.revision}/extracted.txt`] : []),
         ...revisions.map(r => `documents/${r.projectId}/${doc.id}/rev${r.revision}/extracted.txt`),
       ]
       const paths = [

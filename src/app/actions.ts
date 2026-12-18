@@ -2,7 +2,8 @@
 
 import { db } from '@/db'
 import { projects, chats, messages, settings, messageEmbeddings, personaUsage, documents, documentChunks, documentRevisions, messageAttachments, artifacts, artifactVersions, memorySuggestions, generatedImages, usageEvents } from '@/db/schema'
-import { eq, desc, isNull, isNotNull, and, lte, gt, gte, asc, count, inArray, sql } from 'drizzle-orm'
+import { eq, desc, isNull, isNotNull, and, or, lte, gt, gte, asc, count, inArray, notInArray, like, sql } from 'drizzle-orm'
+import type { AnyColumn } from 'drizzle-orm'
 import { isStorageConfigured, uploadBuffer, createSignedDownloadUrls, removeObjects, signedArtifactUrl, signedArtifactUrls } from '@/lib/storage'
 import { blankArtifactTemplate } from '@/lib/artifacts/templates'
 import { artifactLanguage } from '@/lib/artifacts/code'
@@ -11,7 +12,8 @@ import { artifactStoragePath } from '@/lib/artifacts/path'
 import type { ArtifactType, SheetSpec } from '@/lib/artifacts/types'
 import type { MonthlyUsageRow } from '@/types'
 import { pathsSafeToRemove } from '@/lib/chatTurnDb'
-import { sweepPrefix } from '@/lib/attachmentSweep'
+import { sweepPrefix, sweepTree } from '@/lib/attachmentSweep'
+import { mapWithConcurrency } from '@/lib/concurrency'
 import { pendingAttachmentPrefix } from '@/lib/attachmentPaths'
 
 function sanitizeAttachmentName(name: string): string {
@@ -45,6 +47,17 @@ async function removeAttachmentObjects(where: ReturnType<typeof eq>) {
 }
 
 const SENSITIVE_KEYS = new Set(['gemini-api-key', 'anthropic-api-key', 'tavily-api-key'])
+// Every settings key the app writes (prior audit S6): the display name, the model
+// defaults, the API keys and the pricing overrides. setSetting/setSettings refuse
+// anything else, so a caller cannot create or overwrite an arbitrary row.
+const WRITABLE_SETTING_KEYS = new Set([
+  'display-name', 'default-model', 'default-system-prompt',
+  ...SENSITIVE_KEYS, 'model-pricing-overrides',
+])
+
+function assertWritableSetting(key: string) {
+  if (!WRITABLE_SETTING_KEYS.has(key)) throw new Error('Unknown setting')
+}
 
 export async function getProjects() {
   return await db.select().from(projects)
@@ -74,7 +87,66 @@ export async function createProject(name: string) {
 }
 
 export async function deleteProject(id: number) {
+  await removeProjectStorage(id)
   await db.delete(projects).where(eq(projects.id, id))
+}
+
+// The Storage objects a project delete would otherwise orphan (audit X4): run
+// BEFORE the cascade, since the rows are what tie artifact files and chat
+// attachments to the project. Best-effort: a Storage (or lookup) failure is
+// logged and never fails the delete.
+//   - documents/<id>/ and images/<id>/: whole trees. Documents and generated
+//     images never change project, so everything under them is this project's.
+//   - artifacts/<id>/: the tree, minus files of artifacts that are no longer this
+//     project's. A moved chat takes its artifacts along, but their files keep the
+//     path they were created under. Plus the files of this project's artifacts
+//     that live under another prefix (created before their chat moved in).
+//   - each chat's attachments, exactly as deleteChat removes them.
+async function removeProjectStorage(projectId: number) {
+  if (!isStorageConfigured()) return
+  try {
+    const chatIds = (await db.select({ id: chats.id }).from(chats).where(eq(chats.projectId, projectId))).map(c => c.id)
+    // The artifacts the cascade removes: the project's, and any in its chats.
+    const owned = await db.select({ id: artifacts.id, storagePath: artifacts.storagePath }).from(artifacts)
+      .where(chatIds.length ? or(eq(artifacts.projectId, projectId), inArray(artifacts.chatId, chatIds)) : eq(artifacts.projectId, projectId))
+    const ownedIds = owned.map(a => a.id)
+    const ownedVersionPaths = ownedIds.length
+      ? (await db.select({ storagePath: artifactVersions.storagePath }).from(artifactVersions)
+        .where(inArray(artifactVersions.artifactId, ownedIds))).map(v => v.storagePath)
+      : []
+    const ownedPaths = [...new Set([...owned.map(a => a.storagePath), ...ownedVersionPaths])]
+    // Files another project's (or a standalone) artifact still uses: never removed.
+    const artifactPrefix = `artifacts/${projectId}/`
+    const inUse = (path: AnyColumn) => or(like(path, `${artifactPrefix}%`), ownedPaths.length ? inArray(path, ownedPaths) : undefined)
+    const notOwned = (idColumn: AnyColumn) => ownedIds.length ? notInArray(idColumn, ownedIds) : undefined
+    const keptArtifacts = await db.select({ storagePath: artifacts.storagePath }).from(artifacts)
+      .where(and(notOwned(artifacts.id), inUse(artifacts.storagePath)))
+    const keptVersions = await db.select({ storagePath: artifactVersions.storagePath }).from(artifactVersions)
+      .where(and(notOwned(artifactVersions.artifactId), inUse(artifactVersions.storagePath)))
+    const keep = new Set([...keptArtifacts, ...keptVersions].map(r => r.storagePath))
+
+    const elsewhere = ownedPaths.filter(p => !p.startsWith(artifactPrefix) && !keep.has(p))
+    if (elsewhere.length) await removeObjects(elsewhere).catch(e => console.warn('[projects] storage cleanup failed for paths:', elsewhere, e instanceof Error ? e.message : e))
+    await sweepTree(`documents/${projectId}/`)
+    await sweepTree(`images/${projectId}/`)
+    await sweepTree(artifactPrefix, keep)
+    if (chatIds.length) {
+      await removeAttachmentObjects(inArray(messageAttachments.chatId, chatIds))
+        .catch(e => console.warn('[projects] attachment cleanup failed:', e instanceof Error ? e.message : e))
+      await mapWithConcurrency(chatIds, 5, chatId => sweepChatPrefixes(chatId))
+    }
+  } catch (e) {
+    console.warn('[projects] storage cleanup failed for project:', projectId, e instanceof Error ? e.message : e)
+  }
+}
+
+// Objects no row anchors (audit R4): abandoned extraction uploads, and generated
+// images kept because an artifact embedded them. Best-effort; never throws.
+async function sweepChatPrefixes(chatId: number) {
+  await Promise.all([
+    sweepPrefix(pendingAttachmentPrefix(chatId), 0),
+    sweepPrefix(`attachments/${chatId}/generated/`, 0),
+  ])
 }
 
 // Bump a project's updated_at to "now". Best-effort: a touch failure must never
@@ -200,12 +272,7 @@ export async function createStandaloneChat(title: string) {
 export async function deleteChat(id: number) {
   await removeAttachmentObjects(eq(messageAttachments.chatId, id))
   await db.delete(chats).where(eq(chats.id, id))
-  // Objects no row anchors (audit R4): abandoned extraction uploads, and generated
-  // images kept because an artifact embedded them. Best-effort; never throws.
-  await Promise.all([
-    sweepPrefix(pendingAttachmentPrefix(id), 0),
-    sweepPrefix(`attachments/${id}/generated/`, 0),
-  ])
+  await sweepChatPrefixes(id)
 }
 
 export async function updateChatTitle(id: number, title: string) {
@@ -217,7 +284,9 @@ export async function saveMessage(chatId: number, role: string, content: string)
   const rows = await db.insert(messages)
     .values({ chatId, role: safeRole, content: content.slice(0, MAX_MESSAGE_LEN) })
     .returning()
-  await touchProjectForChat(chatId)
+  // Not awaited (prior audit D6): the touch is best-effort recency on one hot
+  // projects row, and touchProjectForChat never throws, so the save need not wait.
+  void touchProjectForChat(chatId)
   return rows
 }
 
@@ -389,26 +458,25 @@ export async function getSettings(keys: string[]) {
 const ANTHROPIC_KEY_SETTING = 'anthropic-api-key'
 
 export async function setSetting(key: string, value: string) {
-  const { clearSettingsCache } = await import('@/lib/settings')
-  clearSettingsCache()
+  assertWritableSetting(key)
   const result = await db.insert(settings)
     .values({ key, value, updatedAt: new Date() })
     .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() } })
     .returning()
-  // An API-key (or pricing-override) change alters what the model registry
-  // can see — invalidate it too so the next request re-fetches/re-prices.
-  // Cleared AFTER the write commits (not before, alongside clearSettingsCache
-  // above): clearing first leaves a window where a read landing between the
-  // clear and the commit re-populates the cache with pre-write state, which
-  // then stands for the full 5-minute live TTL.
+  // Both caches are cleared AFTER the write commits (audit B23): clearing first
+  // leaves a window where a read landing between the clear and the commit
+  // re-populates the cache with pre-write state, which then stands for the full
+  // TTL (5 minutes). An API-key (or pricing-override) change also alters what the
+  // model registry can see, so it is invalidated too and re-fetches/re-prices.
+  const { clearSettingsCache } = await import('@/lib/settings')
+  clearSettingsCache()
   const { clearModelRegistryCache } = await import('@/lib/models/registry')
   clearModelRegistryCache({ includeLastGood: key === ANTHROPIC_KEY_SETTING })
   return result
 }
 
 export async function setSettings(entries: { key: string; value: string }[]) {
-  const { clearSettingsCache } = await import('@/lib/settings')
-  clearSettingsCache()
+  entries.forEach(entry => assertWritableSetting(entry.key))
   const results = await db.transaction(async (tx) => {
     const rows = []
     for (const entry of entries) {
@@ -420,8 +488,10 @@ export async function setSettings(entries: { key: string; value: string }[]) {
     }
     return rows
   })
-  // See setSetting() above — clear the registry cache AFTER the write
-  // commits so a read racing the clear can't re-cache pre-write state.
+  // See setSetting() above — clear both caches AFTER the write commits so a
+  // read racing the clear can't re-cache pre-write state.
+  const { clearSettingsCache } = await import('@/lib/settings')
+  clearSettingsCache()
   const { clearModelRegistryCache } = await import('@/lib/models/registry')
   clearModelRegistryCache({ includeLastGood: entries.some(e => e.key === ANTHROPIC_KEY_SETTING) })
   return results
@@ -486,7 +556,7 @@ export async function updateProjectDefaults(
     if (usedFallback && registry.source === 'live') defaultModel = null
   }
   return await db.update(projects)
-    .set({ ...defaults, defaultModel })
+    .set({ ...defaults, defaultModel, updatedAt: new Date() })
     .where(eq(projects.id, projectId))
     .returning()
 }
@@ -1200,18 +1270,23 @@ export async function getRecentlyDismissed(projectId: number, limit = 50) {
 export async function acceptSuggestion(id: number, overrideText?: string) {
   // Transactional + SQL-side append so two concurrent accepts (or an accept racing
   // a memory edit) can't lost-update projects.memory, and the project + suggestion
-  // never end up inconsistent on a partial failure.
+  // never end up inconsistent on a partial failure. Only a PENDING suggestion is
+  // accepted (audit B15): the status flip is the claim, so a second accept of the
+  // same row, or an accept of a dismissed one, gets no row back and appends nothing.
   return await db.transaction(async (tx) => {
-    const [row] = await tx.select().from(memorySuggestions).where(eq(memorySuggestions.id, id))
+    const [row] = await tx.update(memorySuggestions)
+      .set({ status: 'accepted' })
+      .where(and(eq(memorySuggestions.id, id), eq(memorySuggestions.status, 'pending')))
+      .returning()
     if (!row) return null
     const text = (overrideText ?? row.text).trim()
     const [updated] = await tx.update(projects)
       .set({
         memory: sql`case when ${projects.memory} is null or ${projects.memory} = '' then ${text} else ${projects.memory} || chr(10) || ${text} end`,
+        updatedAt: new Date(),
       })
       .where(eq(projects.id, row.projectId))
       .returning({ memory: projects.memory })
-    await tx.update(memorySuggestions).set({ status: 'accepted' }).where(eq(memorySuggestions.id, id))
     return { memory: updated?.memory ?? text }
   })
 }

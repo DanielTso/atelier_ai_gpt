@@ -135,13 +135,17 @@ export const imageGenerateRequestSchema = z.object({
   projectId: z.number().int().positive().optional(),
 })
 
+// A web page address for Tavily: http or https only (no file:, javascript:,
+// data:, ftp: …). The app never fetches it itself; it only goes to Tavily.
+const webUrlSchema = z.url({ protocol: /^https?$/ })
+
 export const webMapRequestSchema = z.object({
-  url: z.string().url(),
+  url: webUrlSchema,
   maxDepth: z.number().int().min(1).max(3).optional(),
   limit: z.number().int().min(1).max(100).optional(),
 })
 
 export const webIngestRequestSchema = z.object({
-  url: z.string().url(),
+  url: webUrlSchema,
   projectId: z.number().int().positive(),
 })

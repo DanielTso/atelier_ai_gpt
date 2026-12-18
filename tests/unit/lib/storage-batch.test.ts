@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const mockFrom = {
   createSignedUrls: vi.fn(),
+  list: vi.fn(),
 }
 const mockStorage = { from: vi.fn(() => mockFrom) }
 
@@ -124,5 +125,51 @@ describe('signedArtifactUrls', () => {
     await signedArtifactUrls(['artifacts/doc.pdf'])
     // html batch is empty → short-circuits; only the "other" batch fires
     expect(mockFrom.createSignedUrls).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('listFolder', () => {
+  beforeEach(() => {
+    mockFrom.list.mockReset()
+  })
+
+  const entry = (name: string, isFile: boolean) => isFile
+    ? { name, id: `id-${name}`, metadata: { size: 1 }, created_at: '2026-12-01T00:00:00Z' }
+    : { name, id: null, metadata: null }
+
+  it('splits a listing into files and sub-folders', async () => {
+    setup()
+    mockFrom.list.mockResolvedValue({ data: [entry('rev2', false), entry('a.pdf', true)], error: null })
+    const { listFolder } = await import('@/lib/storage')
+    expect(await listFolder('documents/1/5/')).toEqual({
+      files: [{ name: 'a.pdf', createdAt: '2026-12-01T00:00:00Z' }],
+      folders: ['rev2'],
+    })
+    expect(mockFrom.list).toHaveBeenCalledExactlyOnceWith('documents/1/5/', { limit: 1000, offset: 0 })
+  })
+
+  it('pages through a folder of more than 1000 entries', async () => {
+    setup()
+    const page = (from: number, n: number) => Array.from({ length: n }, (_, i) => entry(`f${from + i}.png`, true))
+    mockFrom.list
+      .mockResolvedValueOnce({ data: page(0, 1000), error: null })
+      .mockResolvedValueOnce({ data: page(1000, 3), error: null })
+    const { listFolder } = await import('@/lib/storage')
+    expect((await listFolder('images/1/')).files).toHaveLength(1003)
+    expect(mockFrom.list).toHaveBeenLastCalledWith('images/1/', { limit: 1000, offset: 1000 })
+  })
+
+  it('refuses a prefix without a trailing separator (documents/1 would also match documents/12)', async () => {
+    setup()
+    const { listFolder } = await import('@/lib/storage')
+    await expect(listFolder('documents/1')).rejects.toThrow()
+    expect(mockFrom.list).not.toHaveBeenCalled()
+  })
+
+  it('throws a listing error', async () => {
+    setup()
+    mockFrom.list.mockResolvedValue({ data: null, error: new Error('denied') })
+    const { listFolder } = await import('@/lib/storage')
+    await expect(listFolder('images/1/')).rejects.toThrow('denied')
   })
 })

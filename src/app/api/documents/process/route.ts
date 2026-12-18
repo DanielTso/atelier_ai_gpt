@@ -5,7 +5,7 @@ import { chunkText } from '@/lib/chunking'
 import { buildPageMap, pageRangeFor, spliceHybridPages } from '@/lib/pageMap'
 import { embedContents } from '@/lib/embedChunks'
 import { ingestText } from '@/lib/ingest'
-import { MAX_FILE_SIZE, DOCUMENT_MAX_CHARS, getExtension, isImageUpload, isSupported, extractTextFromBuffer } from '@/lib/fileExtraction'
+import { MAX_FILE_SIZE, DOCUMENT_MAX_CHARS, getExtension, isImageUpload, isSupported, extractTextFromBuffer, matchesDeclaredType } from '@/lib/fileExtraction'
 import type { ExtractionResult } from '@/lib/fileExtraction'
 import { extractViaVision, extractViaVisionImage, extractPagesViaVision } from '@/lib/visionExtraction'
 import { downloadToBuffer, uploadBuffer, removeObjects, sanitizeStorageName } from '@/lib/storage'
@@ -117,6 +117,13 @@ export async function POST(request: NextRequest) {
       } catch (e) {
         await fail('Failed to download uploaded file.')
         return apiError(e, 'Failed to download uploaded file', 500, false)
+      }
+
+      // The MIME type was declared by the browser (prior audit S5): refuse bytes
+      // that are not what they claim, e.g. an HTML page uploaded as report.pdf.
+      if (!matchesDeclaredType(buffer, effMimeType)) {
+        await fail('File content does not match its declared type.')
+        return NextResponse.json({ error: 'File content does not match its declared type.' }, { status: 400 })
       }
 
       let textContent = ''

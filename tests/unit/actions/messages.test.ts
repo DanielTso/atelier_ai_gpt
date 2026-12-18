@@ -33,6 +33,28 @@ describe('message actions', () => {
     expect(msg.id).toBeDefined()
   })
 
+  // Prior audit D6: every save waited for an UPDATE of the (single, hot) projects
+  // row. The touch is best-effort recency, so the save no longer waits for it.
+  it('does not wait for the project touch', async () => {
+    let releaseTouch!: () => void
+    const touchHeld = new Promise<void>(resolve => { releaseTouch = resolve })
+    const realExecute = testDb.execute.bind(testDb)
+    const spy = vi.spyOn(testDb, 'execute').mockImplementation((async (query: Parameters<typeof realExecute>[0]) => {
+      await touchHeld
+      return realExecute(query)
+    }) as never)
+    try {
+      const saved = await Promise.race([
+        saveMessage(chatId, 'user', 'Hello').then(rows => rows[0]?.content),
+        new Promise(resolve => setTimeout(() => resolve('waited for the touch'), 1000)),
+      ])
+      expect(saved).toBe('Hello')
+    } finally {
+      releaseTouch()
+      spy.mockRestore()
+    }
+  })
+
   it('returns all messages for a chat', async () => {
     await saveMessage(chatId, 'user', 'First')
     await saveMessage(chatId, 'assistant', 'Second')

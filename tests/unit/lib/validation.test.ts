@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { chatRequestSchema } from '@/lib/validation'
+import { chatRequestSchema, webIngestRequestSchema, webMapRequestSchema } from '@/lib/validation'
 
 const baseBody = {
   messages: [{ id: '1', role: 'user', parts: [{ type: 'text', text: 'Hi' }] }],
@@ -62,4 +62,27 @@ describe('chatRequestSchema — effort enum', () => {
     const result = chatRequestSchema.safeParse({ ...baseBody, effort: 'ultra' })
     expect(result.success).toBe(false)
   })
+})
+
+// Prior audit (security low): z.string().url() also accepted file:, javascript:,
+// ftp: and data: URLs. The URL only ever goes to Tavily, but there is no reason
+// to send it anything but a web page.
+describe('web URL schemas accept http(s) only', () => {
+  const schemas = [
+    ['webIngestRequestSchema', (url: string) => webIngestRequestSchema.safeParse({ url, projectId: 1 })],
+    ['webMapRequestSchema', (url: string) => webMapRequestSchema.safeParse({ url })],
+  ] as const
+
+  for (const [name, parse] of schemas) {
+    it(`${name} accepts http and https`, () => {
+      expect(parse('https://example.com/spec').success).toBe(true)
+      expect(parse('http://example.com').success).toBe(true)
+    })
+
+    it(`${name} refuses other schemes`, () => {
+      for (const url of ['file:///etc/passwd', 'javascript:alert(1)', 'ftp://example.com/a', 'data:text/html,hi']) {
+        expect(parse(url).success).toBe(false)
+      }
+    })
+  }
 })

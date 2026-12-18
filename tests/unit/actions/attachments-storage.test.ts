@@ -15,6 +15,8 @@ const mockCreateSignedDownloadUrl = vi.fn(async (p: string) => `signed:${p}`)
 const mockCreateSignedDownloadUrls = vi.fn(async (paths: string[]) => new Map(paths.map((p: string) => [p, `signed:${p}`])))
 const mockRemoveObjects = vi.fn<(paths: string[]) => Promise<void>>(async () => {})
 const mockListObjects = vi.fn<(prefix: string) => Promise<Array<{ name: string; createdAt: string | null }>>>(async () => [])
+type Folder = { files: Array<{ name: string; createdAt: string | null }>; folders: string[] }
+const mockListFolder = vi.fn<(prefix: string) => Promise<Folder>>(async () => ({ files: [], folders: [] }))
 
 vi.mock('@/lib/storage', () => ({
   get isStorageConfigured() { return mockIsStorageConfigured },
@@ -23,11 +25,17 @@ vi.mock('@/lib/storage', () => ({
   get createSignedDownloadUrls() { return mockCreateSignedDownloadUrls },
   get removeObjects() { return mockRemoveObjects },
   get listObjects() { return mockListObjects },
+  get listFolder() { return mockListFolder },
 }))
 
 import {
   createProject,
   createChat,
+  createArtifact,
+  addArtifactVersion,
+  moveChatToProject,
+  deleteProject,
+  getProjects,
   saveMessage,
   saveMessageAttachments,
   saveGeneratedImage,
@@ -53,6 +61,8 @@ describe('attachment storage lifecycle', () => {
     mockRemoveObjects.mockResolvedValue(undefined)
     mockListObjects.mockReset()
     mockListObjects.mockResolvedValue([])
+    mockListFolder.mockReset()
+    mockListFolder.mockResolvedValue({ files: [], folders: [] })
 
     const [project] = await createProject('P')
     const [chat] = await createChat(project.id, 'Chat')
@@ -286,5 +296,130 @@ describe('attachment storage lifecycle', () => {
     } finally {
       warn.mockRestore()
     }
+  })
+})
+
+// Audit X4: deleting a project swept nothing, so every document, image, artifact
+// and attachment object it owned stayed in Storage with no row left to find it.
+describe('deleteProject sweeps the project\'s Storage', () => {
+  let a: number // the project being deleted
+  let b: number // a project that survives
+  let chatA: number
+  let msgA: number
+
+  beforeEach(async () => {
+    await createTestDb()
+    mockIsStorageConfigured.mockReturnValue(true)
+    mockRemoveObjects.mockReset()
+    mockRemoveObjects.mockResolvedValue(undefined)
+    mockListObjects.mockReset()
+    mockListObjects.mockResolvedValue([])
+    mockListFolder.mockReset()
+    mockListFolder.mockResolvedValue({ files: [], folders: [] })
+    mockUploadBuffer.mockReset()
+    mockUploadBuffer.mockResolvedValue(undefined)
+
+    ;[{ id: a }] = await createProject('A')
+    ;[{ id: b }] = await createProject('B')
+    ;[{ id: chatA }] = await createChat(a, 'In A')
+    ;[{ id: msgA }] = await saveMessage(chatA, 'user', 'Hello')
+  })
+
+  const file = (name: string) => ({ name, createdAt: null })
+  const removed = () => mockRemoveObjects.mock.calls.flatMap(c => c[0] as string[]).sort()
+
+  it('removes the project\'s documents, images, artifacts and chat attachments, and nothing of another project', async () => {
+    await saveMessageAttachments(msgA, chatA, [
+      { filename: 'p.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
+    ])
+    mockUploadBuffer.mockClear()
+
+    // An artifact created in A whose file is under A's prefix, with a second version.
+    const [own] = await createArtifact({ chatId: chatA, projectId: a, type: 'pdf', title: 'Own', storagePath: `artifacts/${a}/uuid-own/own-v1.pdf` })
+    await addArtifactVersion(own.id, { type: 'pdf', title: 'Own', format: null, content: null, storagePath: `artifacts/${a}/uuid-own2/own-v2.pdf` })
+    // An artifact created in B, then moved into A: its file stays under B's prefix
+    // but the project delete cascades its row, so its file goes too.
+    const [chatFromB] = await createChat(b, 'Moved into A')
+    await createArtifact({ chatId: chatFromB.id, projectId: b, type: 'pdf', title: 'In', storagePath: `artifacts/${b}/uuid-in/in.pdf` })
+    await moveChatToProject(chatFromB.id, a)
+    // An artifact created in A, then moved out to B: its file stays under A's
+    // prefix but it is B's now, so it must survive the sweep of A's prefix.
+    const [chatToB] = await createChat(a, 'Moved out to B')
+    const [out] = await createArtifact({ chatId: chatToB.id, projectId: a, type: 'html', title: 'Out', storagePath: `artifacts/${a}/uuid-out/out.html` })
+    await moveChatToProject(chatToB.id, b)
+
+    const tree: Record<string, { files: string[]; folders: string[] }> = {
+      [`documents/${a}/`]: { files: [], folders: ['5'] },
+      [`documents/${a}/5/`]: { files: ['a.pdf', 'extracted.txt'], folders: ['rev2'] },
+      [`documents/${a}/5/rev2/`]: { files: ['b.pdf', 'extracted.txt'], folders: [] },
+      [`images/${a}/`]: { files: ['i.png'], folders: [] },
+      [`artifacts/${a}/`]: { files: [], folders: ['uuid-own', 'uuid-own2', 'uuid-out', 'uuid-orphan'] },
+      [`artifacts/${a}/uuid-own/`]: { files: ['own-v1.pdf'], folders: [] },
+      [`artifacts/${a}/uuid-own2/`]: { files: ['own-v2.pdf'], folders: [] },
+      [`artifacts/${a}/uuid-out/`]: { files: ['out.html'], folders: [] },
+      [`artifacts/${a}/uuid-orphan/`]: { files: ['failed-upload.pdf'], folders: [] },
+    }
+    mockListFolder.mockImplementation(async (prefix: string) => {
+      const node = tree[prefix]
+      return node ? { files: node.files.map(file), folders: node.folders } : { files: [], folders: [] }
+    })
+    mockListObjects.mockImplementation(async (prefix: string) => (
+      prefix === `attachments/${chatA}/pending` ? [file('abandoned.txt')]
+        : prefix === `attachments/${chatA}/generated` ? [file('g.png')]
+          : []
+    ))
+
+    await deleteProject(a)
+
+    expect(removed()).toEqual([
+      `artifacts/${a}/uuid-orphan/failed-upload.pdf`,
+      `artifacts/${a}/uuid-own/own-v1.pdf`,
+      `artifacts/${a}/uuid-own2/own-v2.pdf`,
+      `artifacts/${b}/uuid-in/in.pdf`,
+      `attachments/${chatA}/${msgA}/0-p.png`,
+      `attachments/${chatA}/generated/g.png`,
+      `attachments/${chatA}/pending/abandoned.txt`,
+      `documents/${a}/5/a.pdf`,
+      `documents/${a}/5/extracted.txt`,
+      `documents/${a}/5/rev2/b.pdf`,
+      `documents/${a}/5/rev2/extracted.txt`,
+      `images/${a}/i.png`,
+    ])
+    // Every folder is listed with its trailing separator, so documents/1 can
+    // never reach documents/12.
+    expect(mockListFolder.mock.calls.every(([prefix]) => prefix.endsWith('/'))).toBe(true)
+    // The cascade ran; the moved-out artifact and project B are untouched.
+    expect((await getProjects()).map(p => p.id)).toEqual([b])
+    expect(await testDb.select({ id: artifacts.id }).from(artifacts).where(eq(artifacts.id, out.id))).toEqual([{ id: out.id }])
+  })
+
+  it('still deletes the project when Storage fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await saveMessageAttachments(msgA, chatA, [
+        { filename: 'p.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
+      ])
+      await createArtifact({ chatId: chatA, projectId: a, type: 'pdf', title: 'Own', storagePath: `artifacts/${a}/uuid-own/own.pdf` })
+      mockListFolder.mockRejectedValue(new Error('storage down'))
+      mockListObjects.mockRejectedValue(new Error('storage down'))
+      mockRemoveObjects.mockRejectedValue(new Error('storage down'))
+
+      await expect(deleteProject(a)).resolves.toBeUndefined()
+
+      expect((await getProjects()).map(p => p.id)).toEqual([b])
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('makes no Storage call when Storage is not configured', async () => {
+    mockIsStorageConfigured.mockReturnValue(false)
+
+    await deleteProject(a)
+
+    expect(mockListFolder).not.toHaveBeenCalled()
+    expect(mockListObjects).not.toHaveBeenCalled()
+    expect(mockRemoveObjects).not.toHaveBeenCalled()
+    expect((await getProjects()).map(p => p.id)).toEqual([b])
   })
 })

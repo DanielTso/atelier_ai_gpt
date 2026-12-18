@@ -5,6 +5,7 @@ const mockGetDocumentById = vi.fn()
 const mockDeleteDocument = vi.fn()
 const mockCreateSignedDownloadUrls = vi.fn()
 const mockRemoveObjects = vi.fn()
+const mockGetDocumentRevisions = vi.fn(async (): Promise<unknown[]> => [])
 
 async function importRoute() {
   vi.resetModules()
@@ -12,7 +13,7 @@ async function importRoute() {
     getProjectDocuments: mockGetProjectDocuments,
     getDocumentById: mockGetDocumentById,
     deleteDocument: mockDeleteDocument,
-    getDocumentRevisions: vi.fn(async () => []),
+    getDocumentRevisions: mockGetDocumentRevisions,
     reapStaleProcessing: vi.fn(async () => []),
   }))
   vi.doMock('@/lib/storage', () => ({
@@ -76,5 +77,42 @@ describe('DELETE /api/documents', () => {
     // the current file's extracted.txt is swept alongside the original + thumbnail
     expect(mockRemoveObjects).toHaveBeenCalledWith(['documents/1/5/a.pdf', 'documents/1/5/thumb.webp', 'documents/1/5/extracted.txt'])
     expect(mockDeleteDocument).toHaveBeenCalledWith(5)
+  })
+
+  // Audit X6: only the base path (revision 1) and the superseded revisions'
+  // extracted.txt were swept, so a replaced document's CURRENT text stayed behind.
+  it('sweeps the current revision\'s extracted.txt of a replaced document', async () => {
+    mockGetDocumentById.mockResolvedValue({ id: 5, projectId: 1, revision: 3, storagePath: 'documents/1/5/rev3/c.pdf', thumbnailPath: 'documents/1/5/rev3/thumb.webp' })
+    mockGetDocumentRevisions.mockResolvedValueOnce([
+      { projectId: 1, revision: 2, storagePath: 'documents/1/5/rev2/b.pdf', thumbnailPath: null },
+      { projectId: 1, revision: 1, storagePath: 'documents/1/5/a.pdf', thumbnailPath: null },
+    ])
+    mockRemoveObjects.mockResolvedValue(undefined)
+    const { DELETE } = await importRoute()
+    const res = await DELETE(new Request('http://localhost/api/documents?id=5', { method: 'DELETE' }) as never)
+    expect(res.status).toBe(200)
+    const [paths] = mockRemoveObjects.mock.calls[0] as [string[]]
+    expect(paths).toEqual(expect.arrayContaining([
+      'documents/1/5/rev3/c.pdf', 'documents/1/5/rev3/thumb.webp', 'documents/1/5/rev3/extracted.txt',
+      'documents/1/5/rev2/b.pdf', 'documents/1/5/rev2/extracted.txt', 'documents/1/5/a.pdf', 'documents/1/5/extracted.txt',
+    ]))
+    // Every path is this document's own.
+    expect(paths.every(p => p.startsWith('documents/1/5/'))).toBe(true)
+    expect(mockDeleteDocument).toHaveBeenCalledWith(5)
+  })
+
+  it('a Storage failure does not fail the delete', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      mockGetDocumentById.mockResolvedValue({ id: 5, projectId: 1, revision: 2, storagePath: 'documents/1/5/rev2/b.pdf', thumbnailPath: null })
+      mockRemoveObjects.mockRejectedValue(new Error('storage down'))
+      mockDeleteDocument.mockResolvedValue([{ id: 5 }])
+      const { DELETE } = await importRoute()
+      const res = await DELETE(new Request('http://localhost/api/documents?id=5', { method: 'DELETE' }) as never)
+      expect(res.status).toBe(200)
+      expect(mockDeleteDocument).toHaveBeenCalledWith(5)
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

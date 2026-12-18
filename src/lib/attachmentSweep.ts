@@ -1,8 +1,9 @@
-// Best-effort sweeps of chat-attachment Storage prefixes that no DB row anchors:
+// Best-effort sweeps of Storage prefixes that no DB row anchors:
 // `attachments/<chatId|compose>/pending/` (uploads awaiting /api/extract, which
 // deletes them — unless the extract call never arrives) and, on chat delete,
 // `attachments/<chatId>/generated/` (images kept because an artifact embeds them).
-import { isStorageConfigured, listObjects, removeObjects } from '@/lib/storage'
+// sweepTree removes a whole folder tree, for a project delete (audit X4).
+import { isStorageConfigured, listFolder, listObjects, removeObjects } from '@/lib/storage'
 
 // A pending upload is extracted seconds after it lands; one still there after an
 // hour was abandoned (tab closed, network drop).
@@ -36,4 +37,53 @@ export async function sweepPrefix(prefix: string, olderThanMs: number, now = Dat
     console.warn('[attachments] sweep failed for prefix:', folder, e instanceof Error ? e.message : e)
     return 0
   }
+}
+
+// The deepest layout swept is documents/<projectId>/<documentId>/rev<N>/<file>,
+// two folders below the root; one more level is allowed as margin.
+const MAX_TREE_DEPTH = 3
+const REMOVE_BATCH = 1000
+
+// One plain path segment: no separator, not empty, not `.` or `..`.
+const isSegment = (name: string) => Boolean(name) && !name.includes('/') && name !== '.' && name !== '..'
+
+/**
+ * Remove every object under the folder `prefix`, sub-folders included (up to
+ * three levels down), except the paths in `keep`. Each folder is listed with its
+ * trailing separator, so `documents/1` can never reach `documents/12/`. A folder
+ * that fails to list is skipped and logged; a failed remove is logged. Resolves
+ * to the number of objects removed and never throws. No-op when Storage is not
+ * configured.
+ */
+export async function sweepTree(prefix: string, keep: ReadonlySet<string> = new Set()): Promise<number> {
+  if (!isStorageConfigured()) return 0
+  const root = prefix.replace(/\/+$/, '')
+  // Never sweep the bucket root.
+  if (!root) return 0
+  const paths: string[] = []
+  const walk = async (folder: string, depth: number): Promise<void> => {
+    let listed: Awaited<ReturnType<typeof listFolder>>
+    try {
+      listed = await listFolder(`${folder}/`)
+    } catch (e) {
+      console.warn('[storage] sweep could not list folder:', folder, e instanceof Error ? e.message : e)
+      return
+    }
+    for (const f of listed.files) if (isSegment(f.name)) paths.push(`${folder}/${f.name}`)
+    if (depth >= MAX_TREE_DEPTH) return
+    for (const sub of listed.folders) if (isSegment(sub)) await walk(`${folder}/${sub}`, depth + 1)
+  }
+  await walk(root, 0)
+  const doomed = paths.filter(p => !keep.has(p))
+  let removed = 0
+  for (let i = 0; i < doomed.length; i += REMOVE_BATCH) {
+    const batch = doomed.slice(i, i + REMOVE_BATCH)
+    try {
+      await removeObjects(batch)
+      removed += batch.length
+    } catch (e) {
+      console.warn('[storage] sweep failed to remove paths:', batch, e instanceof Error ? e.message : e)
+    }
+  }
+  return removed
 }

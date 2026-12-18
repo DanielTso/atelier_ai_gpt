@@ -42,7 +42,9 @@ describe('POST /api/documents/process', () => {
   beforeEach(() => {
     Object.values(m).forEach(f => f.mockReset())
     m.ensureEmbeddingModel.mockResolvedValue({ available: true })
-    m.downloadToBuffer.mockResolvedValue(Buffer.from('bytes'))
+    // Most documents here are declared application/pdf; /process checks the bytes
+    // against the declared type, so the default download is a PDF.
+    m.downloadToBuffer.mockResolvedValue(Buffer.from('%PDF-1.7\nbytes'))
     m.chunkText.mockReturnValue([{ index: 0, content: 'chunk' }])
     m.claimDocumentForProcessing.mockResolvedValue(true)
     m.commitDocumentIngest.mockResolvedValue(undefined)
@@ -128,6 +130,7 @@ describe('POST /api/documents/process', () => {
 
   it('image upload uses extractViaVisionImage + image thumbnail', async () => {
     m.getDocumentById.mockResolvedValue({ id: 9, projectId: 1, filename: 'p.png', mimeType: 'image/png', storagePath: 'p' })
+    m.downloadToBuffer.mockResolvedValue(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]))
     m.extractViaVisionImage.mockResolvedValue(extRes('image text here'))
     const POST = await importRoute()
     const res = await POST(req(9) as never)
@@ -554,6 +557,31 @@ describe('POST /api/documents/process', () => {
     const POST = await importRoute()
     await POST(req(52) as never)
     expect(m.removeObjects).not.toHaveBeenCalled()
+  })
+
+  // Prior audit S5: the MIME type is declared by the client and never checked, so
+  // HTML bytes uploaded as report.pdf were ingested, and the preview iframes any
+  // application/pdf row. /process now checks the leading bytes first.
+  it('new upload: bytes that do not match the declared type → 400, error status, nothing extracted', async () => {
+    m.getDocumentById.mockResolvedValue({ id: 53, projectId: 1, status: 'uploading', filename: 'report.pdf', mimeType: 'application/pdf', storagePath: 'documents/1/53/report.pdf', chunkCount: 0 })
+    m.downloadToBuffer.mockResolvedValue(Buffer.from('<html><script>alert(1)</script></html>'))
+    const POST = await importRoute()
+    const res = await POST(req(53) as never)
+    expect(res.status).toBe(400)
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(53, 'error', expect.objectContaining({ errorMessage: expect.stringMatching(/does not match/) }))
+    expect(m.extractTextFromBuffer).not.toHaveBeenCalled()
+    expect(m.commitDocumentIngest).not.toHaveBeenCalled()
+  })
+
+  it('replace: bytes that do not match the declared type keep the document ready and remove the upload', async () => {
+    m.getDocumentById.mockResolvedValue(readyDoc())
+    m.downloadToBuffer.mockResolvedValue(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+    const POST = await importRoute()
+    const res = await POST(replaceReq(50) as never)
+    expect(res.status).toBe(400)
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready')
+    expect(m.removeObjects).toHaveBeenCalledWith(['documents/1/50/rev3/new.pdf'])
+    expect(m.commitDocumentReplacement).not.toHaveBeenCalled()
   })
 
   // D2: a second /process call for a document already being processed is a

@@ -133,6 +133,35 @@ export async function listObjects(prefix: string): Promise<Array<{ name: string;
     .map(item => ({ name: item.name, createdAt: item.created_at ?? null }))
 }
 
+const LIST_PAGE = 1000
+const MAX_LIST_PAGES = 50
+
+/**
+ * Everything directly under the folder `prefix` (which must end in `/`, so
+ * `documents/1/` can never list `documents/12/`): its files, as names inside the
+ * folder plus their creation time, and the names of its sub-folders. Pages
+ * through up to 50,000 entries.
+ */
+export async function listFolder(prefix: string): Promise<{
+  files: Array<{ name: string; createdAt: string | null }>
+  folders: string[]
+}> {
+  if (!prefix.endsWith('/')) throw new Error('listFolder needs a folder prefix ending in /')
+  const files: Array<{ name: string; createdAt: string | null }> = []
+  const folders: string[] = []
+  for (let page = 0; page < MAX_LIST_PAGES; page++) {
+    const { data, error } = await bucket().list(prefix, { limit: LIST_PAGE, offset: page * LIST_PAGE })
+    if (error || !data) throw error ?? new Error('Failed to list objects')
+    for (const item of data) {
+      // A supabase-js listing marks a folder by having no id / metadata.
+      if (item.id && item.metadata) files.push({ name: item.name, createdAt: item.created_at ?? null })
+      else folders.push(item.name)
+    }
+    if (data.length < LIST_PAGE) break
+  }
+  return { files, folders }
+}
+
 export async function removeObjects(paths: string[]): Promise<void> {
   const valid = paths.filter(Boolean)
   if (valid.length === 0) return

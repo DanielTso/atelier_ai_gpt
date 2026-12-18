@@ -127,6 +127,42 @@ describe('POST /api/memory/suggest', () => {
     expect((await res.json()).created).toBe(0)
   })
 
+  // Audit B26: String.replace with a string replacement expands $& $' $` $$, so a
+  // memory holding "$$100" or "$&" reached the model rewritten; with chained
+  // replaces, a memory holding "{pending}" had the suggestion list spliced into it.
+  it('puts the project memory into the prompt verbatim, dollar patterns included', async () => {
+    const { updateProjectContext } = await import('@/app/actions')
+    const [p] = await createProject('P5')
+    const [c] = await createChat(p.id, 'C')
+    const memory = "Fee is $$100 ($& and $' and $` stay, so does {pending})"
+    await updateProjectContext(p.id, { memory })
+    const POST = await importRoute()
+    await POST(makeRequest({ chatId: c.id, messages: [{ role: 'user', content: 'x' }] }))
+    const { prompt } = mockGenerateText.mock.calls[0][0] as { prompt: string }
+    expect(prompt).toContain(`EXISTING MEMORY:\n${memory}\n`)
+    expect(prompt).toContain('ALREADY SUGGESTED:\n(none)\n')
+  })
+
+  // Prior audit (security low): a parse failure logged the raw model reply, i.e.
+  // the project facts it extracted, into the server logs.
+  it('logs no model text when the reply does not parse', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const [p] = await createProject('P6')
+      const [c] = await createChat(p.id, 'C')
+      mockGenerateText.mockResolvedValue({ text: '["PE of record is Jane Doe",]', totalUsage: FAKE_TOTAL_USAGE })
+      const POST = await importRoute()
+      const res = await POST(makeRequest({ chatId: c.id, messages: [{ role: 'user', content: 'x' }] }))
+      expect((await res.json()).created).toBe(0)
+      const logged = JSON.stringify([...error.mock.calls, ...warn.mock.calls])
+      expect(logged).not.toContain('Jane Doe')
+    } finally {
+      error.mockRestore()
+      warn.mockRestore()
+    }
+  })
+
   // Audit U3/B13: suggestions are filed on the chat's DB project, never on the
   // client's (possibly stale) nav project.
   describe('project scope', () => {

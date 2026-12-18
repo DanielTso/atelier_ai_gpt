@@ -1,6 +1,6 @@
 # Authentication — Access Gate
 
-_Last updated: 2026-11-13. How the app is protected, how it was set up, and how to operate it._
+_Last updated: 2026-12-17. How the app is protected, how it was set up, and how to operate it._
 
 ## What it is
 
@@ -54,7 +54,17 @@ To verify: open the production URL in a private window → you should be redirec
 
 - **Disable the gate:** remove `APP_ACCESS_PASSWORD` (local: delete the line in `.env.local`; prod: delete the Vercel var) and redeploy.
 - **Rotate the password:** change `APP_ACCESS_PASSWORD` and redeploy. (Existing sessions stay valid until you also rotate `AUTH_SECRET`, which invalidates all cookies.)
-- **Force everyone to re-login:** change `AUTH_SECRET`.
+- **Force everyone to re-login:** change `AUTH_SECRET`. This also breaks every generated image already embedded in an HTML artifact — see below.
+
+### Generated-image signatures (`/api/files/raw`)
+
+A generated image is signed once, when the `generate_image` tool makes it: the tool hands the model a `/api/files/raw?path=…&sig=…` URL, the model writes that URL into the artifact's HTML, and the HTML is stored as is. The `sig` is `HMAC-SHA256(AUTH_SECRET, "file:" + path)` (`signFilePath`, `src/lib/auth.ts`). It never expires and nothing re-signs a stored artifact, so:
+
+- **Rotating `AUTH_SECRET`** breaks every image in every HTML artifact made before the rotation, while the gate is on: their signatures no longer verify, and `/api/files/raw` answers `401`.
+- **No `AUTH_SECRET` when the image was made** (gate off, or local dev with only the password): `signFilePath` returns an empty `sig`. That works while the gate is off, because the route then accepts any signature. **Turning the gate on later** breaks those images, since an empty signature is always refused with the gate on.
+- **Turning the gate off** makes every signature, empty or stale, verify again.
+
+Nothing re-signs old artifacts today; to restore their images after a rotation, regenerate the images (or the artifact), or put the previous `AUTH_SECRET` back.
 
 ## When to upgrade to real auth (Clerk)
 

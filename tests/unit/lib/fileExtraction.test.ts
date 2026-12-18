@@ -100,3 +100,49 @@ describe('isImageUpload — raster allow-list', () => {
     expect(isImageUpload('tiff', 'image/tiff')).toBe(false)
   })
 })
+
+describe('matchesDeclaredType — leading bytes against the declared MIME', () => {
+  const bytes = (...b: number[]) => Buffer.from(b)
+  const PDF = Buffer.from('%PDF-1.7\n')
+  const PNG = bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+  const JPEG = bytes(0xff, 0xd8, 0xff, 0xe0)
+  const WEBP = Buffer.concat([Buffer.from('RIFF'), bytes(0, 0, 0, 0), Buffer.from('WEBP')])
+  const ZIP = bytes(0x50, 0x4b, 0x03, 0x04)
+  const HTML = Buffer.from('<html><script>alert(1)</script>')
+  const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+  it('accepts each binary type whose bytes carry its signature', async () => {
+    const { matchesDeclaredType } = await import('@/lib/fileExtraction')
+    expect(matchesDeclaredType(PDF, 'application/pdf')).toBe(true)
+    expect(matchesDeclaredType(PNG, 'image/png')).toBe(true)
+    expect(matchesDeclaredType(JPEG, 'image/jpeg')).toBe(true)
+    expect(matchesDeclaredType(WEBP, 'image/webp')).toBe(true)
+    expect(matchesDeclaredType(ZIP, DOCX)).toBe(true)
+    expect(matchesDeclaredType(ZIP, XLSX)).toBe(true)
+  })
+
+  it('accepts any supported raster image under any supported image type (a renamed photo still works)', async () => {
+    const { matchesDeclaredType } = await import('@/lib/fileExtraction')
+    expect(matchesDeclaredType(PNG, 'image/jpeg')).toBe(true)
+    expect(matchesDeclaredType(JPEG, 'image/webp')).toBe(true)
+  })
+
+  it('refuses bytes of another kind under a binary type', async () => {
+    const { matchesDeclaredType } = await import('@/lib/fileExtraction')
+    expect(matchesDeclaredType(HTML, 'application/pdf')).toBe(false)
+    expect(matchesDeclaredType(PNG, 'application/pdf')).toBe(false)
+    expect(matchesDeclaredType(PDF, 'image/png')).toBe(false)
+    expect(matchesDeclaredType(HTML, 'image/jpeg')).toBe(false)
+    expect(matchesDeclaredType(Buffer.from('RIFF0000WAVE'), 'image/webp')).toBe(false)
+    expect(matchesDeclaredType(HTML, DOCX)).toBe(false)
+    expect(matchesDeclaredType(Buffer.alloc(0), 'application/pdf')).toBe(false)
+  })
+
+  it('has no signature to check for text and unknown types', async () => {
+    const { matchesDeclaredType } = await import('@/lib/fileExtraction')
+    expect(matchesDeclaredType(HTML, 'text/plain')).toBe(true)
+    expect(matchesDeclaredType(HTML, 'text/csv')).toBe(true)
+    expect(matchesDeclaredType(HTML, 'application/octet-stream')).toBe(true)
+  })
+})

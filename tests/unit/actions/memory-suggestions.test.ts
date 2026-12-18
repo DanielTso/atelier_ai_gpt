@@ -69,6 +69,39 @@ describe('memory suggestion actions', () => {
     expect(r?.memory).toBe('edited fact')
   })
 
+  // Audit B15: a second accept of the same suggestion (double click, two tabs)
+  // used to append the fact twice, and accepting a dismissed row appended it.
+  it('acceptSuggestion appends only for a pending suggestion', async () => {
+    const { createProject, createMemorySuggestions, getPendingSuggestions, acceptSuggestion, dismissSuggestion, getProjectContext } = await import('@/app/actions')
+    const [p] = await createProject('Drover')
+    await createMemorySuggestions(p.id, null, ['GC is Acme Builders', 'Dropped fact'])
+    const pending = await getPendingSuggestions(p.id)
+    const keep = pending.find(s => s.text === 'GC is Acme Builders')!
+    const dropped = pending.find(s => s.text === 'Dropped fact')!
+    await dismissSuggestion(dropped.id)
+
+    expect((await acceptSuggestion(keep.id))?.memory).toBe('GC is Acme Builders')
+    expect(await acceptSuggestion(keep.id)).toBeNull()
+    expect(await acceptSuggestion(dropped.id)).toBeNull()
+    expect((await getProjectContext(p.id))?.memory).toBe('GC is Acme Builders')
+  })
+
+  // Prior audit D10: accepting a suggestion changes projects.memory, so it bumps
+  // the project's updated_at like every other project write.
+  it('acceptSuggestion bumps the project updated_at', async () => {
+    const { createProject, createMemorySuggestions, getPendingSuggestions, acceptSuggestion } = await import('@/app/actions')
+    const { projects } = await import('@/db/schema')
+    const { eq } = await import('drizzle-orm')
+    const [p] = await createProject('Drover')
+    const old = new Date('2026-01-01T00:00:00.000Z')
+    await testDb.update(projects).set({ updatedAt: old }).where(eq(projects.id, p.id))
+    await createMemorySuggestions(p.id, null, ['New fact'])
+    const [s] = await getPendingSuggestions(p.id)
+    await acceptSuggestion(s.id)
+    const [row] = await testDb.select({ updatedAt: projects.updatedAt }).from(projects).where(eq(projects.id, p.id))
+    expect(row.updatedAt!.getTime()).toBeGreaterThan(old.getTime())
+  })
+
   it('getRecentlyDismissed returns dismissed texts only', async () => {
     const { createProject, createMemorySuggestions, getPendingSuggestions, dismissSuggestion, getRecentlyDismissed } = await import('@/app/actions')
     const [p] = await createProject('Drover')

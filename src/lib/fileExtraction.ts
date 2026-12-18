@@ -44,6 +44,37 @@ export function isImageUpload(ext: string, contentType: string): boolean {
   return IMAGE_EXTENSIONS.has(ext) || IMAGE_MIME_TYPES.has(contentType)
 }
 
+// Leading-byte signatures of the binary types the pipeline reads (prior audit S5:
+// the MIME type is declared by the client and was never checked against the bytes).
+const startsWith = (buffer: Buffer, signature: string | number[], at = 0) => {
+  const bytes = typeof signature === 'string' ? Buffer.from(signature, 'latin1') : Buffer.from(signature)
+  return buffer.length >= at + bytes.length && buffer.subarray(at, at + bytes.length).equals(bytes)
+}
+const isRasterImage = (b: Buffer) =>
+  startsWith(b, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) || // PNG
+  startsWith(b, [0xff, 0xd8, 0xff]) || // JPEG
+  (startsWith(b, 'RIFF') && startsWith(b, 'WEBP', 8)) // WebP
+const isZip = (b: Buffer) => startsWith(b, [0x50, 0x4b, 0x03, 0x04]) // docx/xlsx are zip packages
+const SIGNATURE_CHECKS: Record<string, (b: Buffer) => boolean> = {
+  'application/pdf': b => startsWith(b, '%PDF-'),
+  // Any supported raster format under any supported image type: a photo saved
+  // with the wrong extension still renders, and none of them is scriptable.
+  'image/png': isRasterImage,
+  'image/jpeg': isRasterImage,
+  'image/webp': isRasterImage,
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': isZip,
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': isZip,
+}
+
+/**
+ * Whether `buffer` starts with the signature of its declared MIME type. Types
+ * with no signature (text, code, unknown) pass: there is nothing to compare.
+ */
+export function matchesDeclaredType(buffer: Buffer, mimeType: string): boolean {
+  const check = SIGNATURE_CHECKS[mimeType]
+  return check ? check(buffer) : true
+}
+
 const TEXT_MIME_PREFIXES = ['text/', 'application/json', 'application/xml']
 
 export function getExtension(filename: string): string {

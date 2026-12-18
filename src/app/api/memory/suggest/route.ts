@@ -74,11 +74,16 @@ export async function POST(req: Request) {
       .map((m) => `${m.role}: ${messageText(m)}`)
       .join('\n')
 
+    // One pass with a function replacement (audit B26): a string replacement
+    // would expand $&, $', $` and $$ inside the memory or suggestion text, and
+    // chained replaces would substitute a placeholder that text itself contains.
+    const slots: Record<string, string> = {
+      memory: ctx?.memory?.trim() || '(none)',
+      pending: pending.map(p => `- ${p.text}`).join('\n') || '(none)',
+      dismissed: dismissed.map(t => `- ${t}`).join('\n') || '(none)',
+    }
     const prompt =
-      MEMORY_SUGGEST_PROMPT
-        .replace('{memory}', ctx?.memory?.trim() || '(none)')
-        .replace('{pending}', pending.map(p => `- ${p.text}`).join('\n') || '(none)')
-        .replace('{dismissed}', dismissed.map(t => `- ${t}`).join('\n') || '(none)') +
+      MEMORY_SUGGEST_PROMPT.replace(/\{(memory|pending|dismissed)\}/g, (_, slot: string) => slots[slot]) +
       conversationText
 
     const google = createGoogleGenerativeAI({ apiKey })
@@ -100,7 +105,8 @@ export async function POST(req: Request) {
         if (Array.isArray(parsed)) facts = parsed.filter((x): x is string => typeof x === 'string')
       }
     } catch {
-      console.error('[MemorySuggest] Failed to parse LLM response:', result.text)
+      // The reply holds the project facts it extracted: log its size, never its text.
+      console.error(`[MemorySuggest] Failed to parse LLM response (${result.text.length} chars)`)
     }
 
     // Dedup (case-insensitive) against memory + pending + dismissed, then clamp to the cap.

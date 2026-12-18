@@ -3,15 +3,18 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 const mockIsStorageConfigured = vi.fn(() => true)
 const mockListObjects = vi.fn<(prefix: string) => Promise<Array<{ name: string; createdAt: string | null }>>>(async () => [])
 const mockRemoveObjects = vi.fn<(paths: string[]) => Promise<void>>(async () => {})
+type Folder = { files: Array<{ name: string; createdAt: string | null }>; folders: string[] }
+const mockListFolder = vi.fn<(prefix: string) => Promise<Folder>>(async () => ({ files: [], folders: [] }))
 
 // Storage is always mocked — these tests never reach Supabase.
 vi.mock('@/lib/storage', () => ({
   get isStorageConfigured() { return mockIsStorageConfigured },
   get listObjects() { return mockListObjects },
   get removeObjects() { return mockRemoveObjects },
+  get listFolder() { return mockListFolder },
 }))
 
-import { sweepPrefix, PENDING_ATTACHMENT_MAX_AGE_MS } from '@/lib/attachmentSweep'
+import { sweepPrefix, sweepTree, PENDING_ATTACHMENT_MAX_AGE_MS } from '@/lib/attachmentSweep'
 
 const NOW = Date.parse('2026-11-20T12:00:00.000Z')
 const ago = (ms: number) => new Date(NOW - ms).toISOString()
@@ -95,5 +98,82 @@ describe('sweepPrefix', () => {
 
     expect(mockListObjects).not.toHaveBeenCalled()
     expect(mockRemoveObjects).not.toHaveBeenCalled()
+  })
+})
+
+describe('sweepTree', () => {
+  let warn: ReturnType<typeof vi.spyOn>
+  const tree = (nodes: Record<string, { files?: string[]; folders?: string[] }>) =>
+    mockListFolder.mockImplementation(async (prefix: string) => {
+      const node = nodes[prefix]
+      if (!node) return { files: [], folders: [] }
+      return { files: (node.files ?? []).map(name => ({ name, createdAt: null })), folders: node.folders ?? [] }
+    })
+  const removed = () => mockRemoveObjects.mock.calls.flatMap(c => c[0]).sort()
+
+  beforeEach(() => {
+    mockIsStorageConfigured.mockReset().mockReturnValue(true)
+    mockListFolder.mockReset().mockResolvedValue({ files: [], folders: [] })
+    mockRemoveObjects.mockReset().mockResolvedValue(undefined)
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    warn.mockRestore()
+  })
+
+  it('removes every object in the tree except the kept paths, listing each folder with its trailing separator', async () => {
+    tree({
+      'documents/1/': { folders: ['5'] },
+      'documents/1/5/': { files: ['a.pdf', 'extracted.txt'], folders: ['rev2'] },
+      'documents/1/5/rev2/': { files: ['b.pdf'] },
+    })
+
+    expect(await sweepTree('documents/1', new Set(['documents/1/5/a.pdf']))).toBe(2)
+
+    expect(removed()).toEqual(['documents/1/5/extracted.txt', 'documents/1/5/rev2/b.pdf'])
+    expect(mockListFolder.mock.calls.map(c => c[0])).toEqual(['documents/1/', 'documents/1/5/', 'documents/1/5/rev2/'])
+  })
+
+  it('stops three folders below the root and skips names that are not one plain segment', async () => {
+    tree({
+      'r/': { folders: ['a', '..', 'x/y', ''] },
+      'r/a/': { folders: ['b'] },
+      'r/a/b/': { folders: ['c'] },
+      'r/a/b/c/': { files: ['deep.txt'], folders: ['d'] },
+      'r/a/b/c/d/': { files: ['too-deep.txt'] },
+    })
+
+    await sweepTree('r/')
+
+    expect(removed()).toEqual(['r/a/b/c/deep.txt'])
+    expect(mockListFolder).not.toHaveBeenCalledWith('r/a/b/c/d/')
+    expect(mockListFolder).not.toHaveBeenCalledWith('r/../')
+  })
+
+  it('a folder that fails to list is skipped; the rest is still removed', async () => {
+    mockListFolder.mockImplementation(async (prefix: string) => {
+      if (prefix === 'images/1/') return { files: [{ name: 'i.png', createdAt: null }], folders: ['broken'] }
+      throw new Error('storage down')
+    })
+
+    expect(await sweepTree('images/1/')).toBe(1)
+
+    expect(removed()).toEqual(['images/1/i.png'])
+    expect(warn).toHaveBeenCalledOnce()
+  })
+
+  it('a remove failure resolves to 0 and never throws', async () => {
+    tree({ 'images/1/': { files: ['i.png'] } })
+    mockRemoveObjects.mockRejectedValue(new Error('storage down'))
+
+    await expect(sweepTree('images/1/')).resolves.toBe(0)
+  })
+
+  it('never sweeps the bucket root, and makes no call when Storage is not configured', async () => {
+    expect(await sweepTree('/')).toBe(0)
+    mockIsStorageConfigured.mockReturnValue(false)
+    expect(await sweepTree('documents/1/')).toBe(0)
+    expect(mockListFolder).not.toHaveBeenCalled()
   })
 })

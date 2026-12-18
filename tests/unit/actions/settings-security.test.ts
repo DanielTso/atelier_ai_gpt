@@ -23,6 +23,26 @@ describe('sensitive settings are not client-readable', () => {
     expect(result).toEqual({})
   })
 
+  // Prior audit S6: the write side had no allow-list, so any caller holding the
+  // gate cookie could create or overwrite an arbitrary settings row.
+  it('setSetting and setSettings refuse a key outside the allow-list, writing nothing', async () => {
+    const { setSetting, setSettings } = await import('@/app/actions')
+    const { settings } = await import('@/db/schema')
+    await expect(setSetting('not-a-setting', 'x')).rejects.toThrow('Unknown setting')
+    await expect(setSettings([
+      { key: 'display-name', value: 'Dan' },
+      { key: 'not-a-setting', value: 'x' },
+    ])).rejects.toThrow('Unknown setting')
+    expect(await testDb.select().from(settings)).toEqual([])
+  })
+
+  it('setSetting accepts every key the app writes', async () => {
+    const { setSetting } = await import('@/app/actions')
+    for (const key of ['display-name', 'default-model', 'default-system-prompt', 'anthropic-api-key', 'gemini-api-key', 'tavily-api-key', 'model-pricing-overrides']) {
+      await expect(setSetting(key, 'v')).resolves.toBeDefined()
+    }
+  })
+
   it('getApiKeyStatus reports which keys are configured', async () => {
     const { getApiKeyStatus, setSetting } = await import('@/app/actions')
     delete process.env.ANTHROPIC_API_KEY
