@@ -256,6 +256,40 @@ describe('Home — command palette from a tab view (U7)', () => {
     await waitFor(() => expect(action('getChatWithContext')).toHaveBeenCalledWith(9))
     expect(await composer()).toBeTruthy()
   })
+
+  // The palette's other two pickers, from a tab view: each must leave the tab for
+  // what was picked (U7), not only the project-chat picker above.
+  it('opens the picked project instead of leaving the Artifacts view on screen', async () => {
+    action('getProjects').mockResolvedValue([PROJECT])
+    action('getAllArtifacts').mockResolvedValue([])
+    render(<Home />)
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Artifacts' })) })
+    expect(await screen.findByRole('heading', { name: 'Artifacts' })).toBeTruthy()
+
+    act(() => { fireEvent.keyDown(window, { key: 'k', ctrlKey: true }) })
+    const palette = await screen.findByRole('dialog', { name: 'Command palette' })
+    await act(async () => { fireEvent.click(within(palette).getByText('Tower')) })
+
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Artifacts' })).toBeNull())
+    expect(await screen.findByRole('heading', { name: 'Tower' })).toBeTruthy()
+  })
+
+  it('opens the picked quick chat instead of leaving the Projects view on screen', async () => {
+    action('getStandaloneChats').mockResolvedValue([{ id: 4, projectId: null, title: 'Punch list' }])
+    render(<Home />)
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Projects' })) })
+    expect(await screen.findByRole('heading', { name: 'Projects' })).toBeTruthy()
+
+    act(() => { fireEvent.keyDown(window, { key: 'k', ctrlKey: true }) })
+    const palette = await screen.findByRole('dialog', { name: 'Command palette' })
+    await act(async () => { fireEvent.click(within(palette).getByText('Punch list')) })
+
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Projects' })).toBeNull())
+    await waitFor(() => expect(action('getChatWithContext')).toHaveBeenCalledWith(4))
+    expect(await composer()).toBeTruthy()
+  })
 })
 
 // F15: below md the open sidebar (z-30) covers the hamburger (z-20). jsdom
