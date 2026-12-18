@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, act } from '@testing-library/react'
+import { render, screen, act, waitFor } from '@testing-library/react'
 
 vi.mock('@/app/actions', () => ({ getDocumentChunks: vi.fn(async () => [{ id: 1, chunkIndex: 0, content: 'EXTRACTED BODY TEXT' }]) }))
 
@@ -136,7 +136,9 @@ describe('DocumentPreviewDialog', () => {
 
     const target = await screen.findByText(/Beta section with the answer/)
     expect(target.getAttribute('data-chunk-id')).toBe('11')
-    expect(scrollIntoViewMock).toHaveBeenCalledWith({ block: 'start' })
+    // The scroll runs in an effect after the chunks render: findByText can resolve
+    // on the commit, before that effect has flushed.
+    await waitFor(() => expect(scrollIntoViewMock).toHaveBeenCalledWith({ block: 'start' }))
     expect(scrollIntoViewMock.mock.instances[0]).toBe(target)
   })
 
@@ -146,6 +148,9 @@ describe('DocumentPreviewDialog', () => {
 
     expect(await screen.findByText(/Only chunk/)).toBeTruthy()
     expect(screen.getByRole('tab', { name: /extracted text/i }).getAttribute('aria-selected')).toBe('true')
+    // Flush the scroll effect for the rendered chunks first: asserted before it
+    // runs, "not called" would hold whatever the effect did.
+    await act(async () => {})
     expect(scrollIntoViewMock).not.toHaveBeenCalled()
   })
 })
