@@ -68,10 +68,13 @@ export const ProjectDefaultsDialog = memo(function ProjectDefaultsDialog({
             <Dialog.Title className="text-lg font-semibold">
               Project Defaults: {projectName}
             </Dialog.Title>
-            <Dialog.Close className="p-1 rounded hover:bg-accent transition-colors">
+            <Dialog.Close aria-label="Close" className="p-1 rounded hover:bg-accent transition-colors">
               <X className="h-4 w-4" />
             </Dialog.Close>
           </div>
+          <Dialog.Description className="sr-only">
+            The persona and model new chats in this project start with.
+          </Dialog.Description>
 
           {loading ? (
             <div className="text-center py-8 text-muted-foreground text-sm">Loading...</div>

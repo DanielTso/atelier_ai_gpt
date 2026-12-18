@@ -115,19 +115,31 @@ export const ProjectDocumentsDialog = memo(function ProjectDocumentsDialog({
               <FileText className="h-5 w-5 text-blue-400" />
               Documents — {projectName}
             </Dialog.Title>
-            <Dialog.Close className="p-1 rounded hover:bg-accent transition-colors">
+            <Dialog.Close aria-label="Close" className="p-1 rounded hover:bg-accent transition-colors">
               <X className="h-4 w-4" />
             </Dialog.Close>
           </div>
+          <Dialog.Description className="sr-only">
+            Upload, preview, replace and delete the documents this project&apos;s chats draw on.
+          </Dialog.Description>
 
-          {/* Upload zone */}
+          {/* Upload zone — a div (it hosts the drop handlers and block content)
+              given button semantics so the keyboard can open the picker too. */}
           <div
+            role="button"
+            tabIndex={uploading ? -1 : 0}
+            aria-disabled={uploading || undefined}
             className={cn(
-              "border-2 border-dashed rounded-xl p-6 mb-4 text-center transition-colors cursor-pointer",
+              "border-2 border-dashed rounded-xl p-6 mb-4 text-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               dragOver ? "border-primary bg-primary/5" : "border-border hover:border-border",
               uploading && "opacity-50 pointer-events-none"
             )}
             onClick={() => !uploading && fileInputRef.current?.click()}
+            onKeyDown={(e) => {
+              if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
+              e.preventDefault()
+              if (!uploading) fileInputRef.current?.click()
+            }}
             onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
             onDragLeave={() => setDragOver(false)}
             onDrop={handleDrop}

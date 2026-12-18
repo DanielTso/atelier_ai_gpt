@@ -59,7 +59,7 @@ export const SettingsDialog = memo(function SettingsDialog({
               Settings
             </Dialog.Title>
             <Dialog.Close asChild>
-              <button className="p-1 rounded hover:bg-accent transition-colors">
+              <button aria-label="Close" className="p-1 rounded hover:bg-accent transition-colors">
                 <X className="h-4 w-4" />
               </button>
             </Dialog.Close>

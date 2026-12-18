@@ -59,11 +59,14 @@ export const RenameDialog = memo(function RenameDialog({
               </Dialog.Title>
             </div>
             <Dialog.Close asChild>
-              <button className="p-1 rounded hover:bg-accent transition-colors">
+              <button aria-label="Close" className="p-1 rounded hover:bg-accent transition-colors">
                 <X className="h-4 w-4" />
               </button>
             </Dialog.Close>
           </div>
+          <Dialog.Description className="sr-only">
+            Enter the new name, then save.
+          </Dialog.Description>
 
           <form onSubmit={handleSubmit}>
             <input

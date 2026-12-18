@@ -86,10 +86,13 @@ export function AddFromWebDialog({ open, onOpenChange, projectId, onIngested }: 
               <Globe className="h-5 w-5 text-primary" />
               Add from web
             </Dialog.Title>
-            <Dialog.Close className="p-1 rounded hover:bg-accent transition-colors">
+            <Dialog.Close aria-label="Close" className="p-1 rounded hover:bg-accent transition-colors">
               <X className="h-4 w-4" />
             </Dialog.Close>
           </div>
+          <Dialog.Description className="sr-only">
+            Add one web page, or crawl a site and pick its pages, as documents in this project.
+          </Dialog.Description>
 
           {/* Mode tabs */}
           <div className="flex gap-1 p-1 mb-4 bg-muted rounded-lg" role="tablist" aria-label="Add from web mode">

@@ -1,9 +1,11 @@
 "use client"
 
 import { Command } from "cmdk"
+import * as Dialog from "@radix-ui/react-dialog"
 import { useState, memo } from "react"
 import { MessageSquare, Sun, Moon, Plus, Folder, Cpu, Search } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useReturnFocus } from "@/hooks/useReturnFocus"
 import type { Model } from "@/types"
 import type { Project, Chat } from "@/components/chat/sidebar/types"
 
@@ -39,6 +41,8 @@ export const CommandPalette = memo(function CommandPalette({
   onSelectStandaloneChat,
 }: CommandPaletteProps) {
   const [search, setSearch] = useState("")
+  // Opened by Ctrl+K or a menu, never a Dialog.Trigger: hand focus back by hand.
+  const returnFocus = useReturnFocus()
 
   // Handler to close and reset search
   const handleClose = () => {
@@ -46,18 +50,24 @@ export const CommandPalette = memo(function CommandPalette({
     onOpenChange(false)
   }
 
-  if (!open) return null
-
+  // A Radix dialog, like the app's other dialogs: Escape and a backdrop click
+  // close it, focus stays inside while it is open and returns to whatever had
+  // it before, and the page behind is inert to assistive technology.
   return (
-    <div className="fixed inset-0 z-50">
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200"
-        onClick={handleClose}
-      />
+    <Dialog.Root open={open} onOpenChange={(next) => { if (!next) handleClose() }}>
+      <Dialog.Portal>
+        {/* Backdrop */}
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200" />
 
-      {/* Command Dialog */}
-      <div className="absolute left-1/2 top-[20%] -translate-x-1/2 w-full max-w-lg animate-in fade-in slide-in-from-bottom-4 duration-200">
+        {/* Command Dialog */}
+        <Dialog.Content
+          {...returnFocus}
+          className="fixed left-1/2 top-[20%] z-50 -translate-x-1/2 w-full max-w-lg animate-in fade-in slide-in-from-bottom-4 duration-200 focus:outline-none"
+        >
+        <Dialog.Title className="sr-only">Command palette</Dialog.Title>
+        <Dialog.Description className="sr-only">
+          Search chats, projects and models, or run a command.
+        </Dialog.Description>
         <Command
           className="bg-popover border border-border rounded-xl shadow-2xl overflow-hidden"
           shouldFilter={true}
@@ -69,7 +79,8 @@ export const CommandPalette = memo(function CommandPalette({
               onValueChange={setSearch}
               placeholder="Type a command or search..."
               className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-              autoFocus
+              // No autoFocus: Radix focuses this first field itself, after it
+              // has recorded the opener that focus returns to on close.
             />
             <kbd className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 text-xs text-muted-foreground bg-muted rounded border border-border">
               esc
@@ -198,8 +209,9 @@ export const CommandPalette = memo(function CommandPalette({
             </div>
           </div>
         </Command>
-      </div>
-    </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   )
 })
 

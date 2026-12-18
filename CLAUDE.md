@@ -172,7 +172,7 @@ Config: `playwright.config.ts`. Tests in `e2e/`. Chromium only. Auto-starts dev 
 **Key behaviors:**
 - The textarea is enabled while idle (`disabled={isLoading}` in `ChatInputArea`, so it is disabled while a reply streams) — sending a message with no active chat auto-creates a standalone quick chat
 - Command palette opens with `Control+k` (not `Meta+k` on Linux)
-- `CommandPalette` renders a plain `div`, not `dialog` — locate by content
+- `CommandPalette` is a Radix `Dialog` (`role="dialog"`, named "Command palette"; Escape and a backdrop click close it) — the specs locate it by its input placeholder
 
 ## Deployment
 

@@ -120,10 +120,13 @@ export const DocumentPreviewDialog = memo(function DocumentPreviewDialog({
                 {badge.label}
               </span>
             </Dialog.Title>
-            <Dialog.Close className="p-1 rounded hover:bg-accent transition-colors shrink-0 ml-2">
+            <Dialog.Close aria-label="Close" className="p-1 rounded hover:bg-accent transition-colors shrink-0 ml-2">
               <X className="h-4 w-4" />
             </Dialog.Close>
           </div>
+          <Dialog.Description className="sr-only">
+            The document and the text extracted from it for search.
+          </Dialog.Description>
 
           {/* Meta */}
           <div className="flex items-center gap-4 text-xs text-muted-foreground mb-4">
