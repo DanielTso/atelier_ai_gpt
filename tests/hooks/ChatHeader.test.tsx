@@ -32,6 +32,20 @@ describe('ChatHeader breadcrumb', () => {
     expect(edit.className).toContain('focus-visible:opacity-100')
   })
 
+  // IME: Enter that confirms a composition candidate must not commit the rename.
+  it('Enter commits a title edit, but not while an IME composition is open', () => {
+    const onTitleChange = vi.fn()
+    render(<ChatHeader chatId={1} chatTitle="Plan Chat" onTitleChange={onTitleChange} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit chat title' }))
+    const input = screen.getByDisplayValue('Plan Chat')
+    fireEvent.change(input, { target: { value: 'けいかく' } })
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true, keyCode: 229 })
+    expect(onTitleChange).not.toHaveBeenCalled()
+    expect(screen.getByDisplayValue('けいかく')).toBeTruthy() // still editing
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onTitleChange).toHaveBeenCalledWith(1, 'けいかく')
+  })
+
   it('marks a chat with no project as a quick chat', () => {
     render(<ChatHeader chatId={2} chatTitle="Random thoughts" projectName={null} />)
     expect(screen.getByText('Quick chat')).toBeTruthy()

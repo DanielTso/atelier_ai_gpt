@@ -185,7 +185,7 @@ export function ImagesView({ projects }: ImagesViewProps) {
               placeholder="Describe your image"
               rows={2}
               className="w-full resize-none bg-transparent px-2 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
-              onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) handleGenerate() }}
+              onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) handleGenerate() }}
             />
             <div className="mt-1 flex items-center gap-2 flex-wrap">
               <select

@@ -207,7 +207,7 @@ export function ArtifactWorkspace({ artifact, onClose, onChanged, width = 448, o
             aria-label="Regenerate instruction"
             value={instruction}
             onChange={(e) => setInstruction(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !busy) regenerate() }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && !busy) regenerate() }}
             placeholder="Ask Claude to revise…"
             className="flex-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-ring"
           />

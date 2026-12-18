@@ -56,6 +56,8 @@ export const ChatHeader = memo(function ChatHeader({
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
+      // Enter that confirms an IME candidate is not a commit.
+      if (e.nativeEvent.isComposing) return
       handleSave()
     } else if (e.key === 'Escape') {
       handleCancel()

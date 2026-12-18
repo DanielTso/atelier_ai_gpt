@@ -103,6 +103,26 @@ describe('ImagesView', () => {
     }))
   })
 
+  // IME: Ctrl/Cmd+Enter that confirms a composition candidate must not generate.
+  it('Ctrl+Enter in the prompt generates, but not while an IME composition is open', async () => {
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ image: {
+        id: 98, projectId: null, prompt: 'x', aspectRatio: '1:1', mediaType: 'image/webp',
+        url: 'https://example.com/x.webp', fileSize: 1, createdAt: new Date(),
+      } }),
+    } as Response))
+    render(<ImagesView projects={PROJECTS} />)
+    await waitFor(() => expect(screen.getByText('A red sunset over mountains')).toBeTruthy())
+    const textarea = screen.getByPlaceholderText('Describe your image')
+    fireEvent.change(textarea, { target: { value: 'ゆうひ' } })
+    fireEvent.keyDown(textarea, { key: 'Enter', ctrlKey: true, isComposing: true, keyCode: 229 })
+    expect(global.fetch).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.keyDown(textarea, { key: 'Enter', ctrlKey: true }) })
+    expect(global.fetch).toHaveBeenCalledWith('/api/images/generate', expect.objectContaining({ method: 'POST' }))
+  })
+
   it('shows the no-key hint on 503 from generate', async () => {
     global.fetch = vi.fn(async () => ({
       ok: false,

@@ -95,6 +95,17 @@ describe('ArtifactWorkspace', () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
   })
 
+  // IME: Enter that confirms a composition candidate must not send the instruction.
+  it('Enter in the instruction box sends, but not while an IME composition is open', async () => {
+    render(<ArtifactWorkspace artifact={artifact()} onClose={vi.fn()} onChanged={vi.fn()} />)
+    const box = screen.getByLabelText('Regenerate instruction')
+    fireEvent.change(box, { target: { value: 'make it shorter' } })
+    fireEvent.keyDown(box, { key: 'Enter', isComposing: true, keyCode: 229 })
+    expect(fetch).not.toHaveBeenCalled()
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/artifacts/1/regenerate', expect.objectContaining({ method: 'POST' })))
+  })
+
   it("shows the server's reason when a regenerate is refused (e.g. cut off at the token cap)", async () => {
     const reason = 'The regenerated artifact was cut off because it is too long. Nothing was saved; try a smaller change.'
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 422, json: async () => ({ error: reason }) })) as never)
