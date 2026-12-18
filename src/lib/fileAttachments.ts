@@ -187,15 +187,58 @@ export function buildFileMessage(text: string, files: AttachedFile[]): string {
 const FILES_LINE = /^<!-- FILES:(\[[^\n]*\]) -->/
 const FILES_LINE_AND_BREAK = /^<!-- FILES:\[[^\n]*\] -->\n?/
 // A FILECONTENT header: the name may hold any character (a message stored before
-// names were sanitized can hold a line break), so it runs lazily to the first " -->"
-// followed by a line break. Shared by the neutralizer and the display strip.
-// Bounded (the writer caps names at 255): an unbounded scan from every opener in
-// untrusted file text with no closer would be quadratic.
-const FILE_HEADER = '<!-- FILECONTENT:[\\s\\S]{0,1024}? -->\\n'
-// A FILECONTENT block, or one cut off before its closing marker (a stored message
-// is capped in length) — for neutralizing only; display keeps the exact form.
-const FILE_BLOCK_OR_CUT = new RegExp(`${FILE_HEADER}[\\s\\S]*?(?:\\n<!-- \\/FILECONTENT -->|$)`, 'g')
-const FILE_BLOCK = new RegExp(`${FILE_HEADER}[\\s\\S]*?\\n<!-- \\/FILECONTENT -->\\n?`, 'g')
+// names were sanitized can hold a line break), so it runs to the first " -->"
+// followed by a line break. Bounded (the writer caps names at 255): a name longer
+// than this is not a header at that position.
+const HEADER_OPEN = '<!-- FILECONTENT:'
+const HEADER_CLOSE = ' -->\n'
+const MAX_HEADER_NAME = 1024
+const BLOCK_CLOSE = '\n<!-- /FILECONTENT -->'
+
+interface FileBlockSpan {
+  start: number
+  /** Just after the closing marker (not its line feed); the end of the text for a cut block. */
+  end: number
+  /** False for a block cut off before its closing marker (a stored message is capped in length). */
+  closed: boolean
+}
+
+/**
+ * Every FILECONTENT block of a message, found in one forward pass: a header, then the
+ * first closing marker after it (a header inside the body is part of the body). A
+ * header with no closing marker after it is a block cut off, and so is everything
+ * after it — a later header would not find one either, so the scan stops there. A
+ * header whose name is too long, or that has no " -->" line end, is skipped and the
+ * scan resumes at the next opener, which may lie inside that name. The one reader of
+ * block boundaries, so the display strip and the neutralizer cannot disagree.
+ * Linear: no search is repeated over text an earlier one covered.
+ */
+function scanFileBlocks(content: string): FileBlockSpan[] {
+  const spans: FileBlockSpan[] = []
+  let from = 0
+  // The last " -->\n" found: reused while it still lies ahead, -1 once none is left.
+  let headerEnd = -2
+  for (;;) {
+    const start = content.indexOf(HEADER_OPEN, from)
+    if (start === -1) break
+    const nameStart = start + HEADER_OPEN.length
+    if (headerEnd !== -1 && headerEnd < nameStart) headerEnd = content.indexOf(HEADER_CLOSE, nameStart)
+    if (headerEnd === -1) break
+    if (headerEnd - nameStart > MAX_HEADER_NAME) {
+      from = start + 1
+      continue
+    }
+    const closer = content.indexOf(BLOCK_CLOSE, headerEnd + HEADER_CLOSE.length)
+    if (closer === -1) {
+      spans.push({ start, end: content.length, closed: false })
+      break
+    }
+    const end = closer + BLOCK_CLOSE.length
+    spans.push({ start, end, closed: true })
+    from = end
+  }
+  return spans
+}
 
 /** A message that opens with the attachment metadata line, possibly cut short. */
 export function isAttachmentMessage(content: string): boolean {
@@ -224,8 +267,16 @@ export function parseFileMetadata(content: string): FileMetadata[] | null {
 export function stripFilePrefix(content: string): string {
   // Remove the FILES metadata line
   let result = content.replace(FILES_LINE_AND_BREAK, '')
-  // Remove all FILECONTENT blocks
-  result = result.replace(FILE_BLOCK, '')
+  // Remove every complete FILECONTENT block (and the line break after it); a block
+  // cut off before its closing marker is left as it is
+  let kept = ''
+  let at = 0
+  for (const span of scanFileBlocks(result)) {
+    if (!span.closed) continue
+    kept += result.slice(at, span.start)
+    at = result[span.end] === '\n' ? span.end + 1 : span.end
+  }
+  result = kept + result.slice(at)
   return result.trim()
 }
 
@@ -240,10 +291,14 @@ export function stripFilePrefix(content: string): string {
  * /api/chat, never to the stored message (audit S5).
  */
 export function neutralizeFileBlocks(content: string): string {
-  const neutralize = (span: string) => neutralizeForgedMarkers(span)
-  return content
-    .replace(FILES_LINE, neutralize)
-    .replace(FILE_BLOCK_OR_CUT, neutralize)
+  const withMetadata = content.replace(FILES_LINE, (line) => neutralizeForgedMarkers(line))
+  let out = ''
+  let at = 0
+  for (const span of scanFileBlocks(withMetadata)) {
+    out += withMetadata.slice(at, span.start) + neutralizeForgedMarkers(withMetadata.slice(span.start, span.end))
+    at = span.end
+  }
+  return out + withMetadata.slice(at)
 }
 
 /**

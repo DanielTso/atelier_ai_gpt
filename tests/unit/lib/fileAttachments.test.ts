@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { formatFileSize } from '@/lib/fileUtils'
+import { neutralizeForgedMarkers } from '@/lib/promptSafe'
 import {
   buildFileMessage,
   parseFileMetadata,
+  isAttachmentMessage,
   stripFilePrefix,
   neutralizeFileBlocks,
   getFileTypeLabel,
@@ -485,4 +487,130 @@ describe('a message with many FILECONTENT openers and no header closer', () => {
       expect(performance.now() - start).toBeLessThan(500)
     })
   }
+})
+
+// One scanner reads every block, so a message with many headers and no closing
+// marker is read once, not once per header.
+describe('block scanning stays linear', () => {
+  const TARGET = 200_000
+  const fill = (unit: string) => unit.repeat(Math.ceil(TARGET / unit.length))
+  const inputs: Array<[string, string]> = [
+    ['complete headers with no closing marker', fill('<!-- FILECONTENT:a.txt -->\nsome body text\n')],
+    ['complete blocks', fill('<!-- FILECONTENT:a.txt -->\nsome body text\n<!-- /FILECONTENT -->\n')],
+    ['a closing marker before any header, then headers', '\n<!-- /FILECONTENT -->\n' + fill('<!-- FILECONTENT:a.txt -->\nbody\n')],
+  ]
+  const time = (fn: () => unknown) => {
+    const start = performance.now()
+    fn()
+    return performance.now() - start
+  }
+  for (const [label, input] of inputs) {
+    it(`stripFilePrefix is under 200 ms (${label})`, () => {
+      expect(input.length).toBeGreaterThanOrEqual(TARGET)
+      expect(time(() => stripFilePrefix(input))).toBeLessThan(200)
+    })
+    it(`neutralizeFileBlocks is under 200 ms (${label})`, () => {
+      expect(time(() => neutralizeFileBlocks(input))).toBeLessThan(200)
+    })
+  }
+})
+
+// The v4.59.0 readers, kept verbatim as the oracle: the scanner must return exactly
+// what these regexes returned, for every message.
+describe('block scanner matches the v4.59.0 regexes', () => {
+  const FILES_LINE = /^<!-- FILES:(\[[^\n]*\]) -->/
+  const FILES_LINE_AND_BREAK = /^<!-- FILES:\[[^\n]*\] -->\n?/
+  const FILE_HEADER = '<!-- FILECONTENT:[\\s\\S]{0,1024}? -->\\n'
+  const FILE_BLOCK_OR_CUT = new RegExp(`${FILE_HEADER}[\\s\\S]*?(?:\\n<!-- \\/FILECONTENT -->|$)`, 'g')
+  const FILE_BLOCK = new RegExp(`${FILE_HEADER}[\\s\\S]*?\\n<!-- \\/FILECONTENT -->\\n?`, 'g')
+
+  const oracle = {
+    strip: (c: string) => c.replace(FILES_LINE_AND_BREAK, '').replace(FILE_BLOCK, '').trim(),
+    neutralize: (c: string) => c
+      .replace(FILES_LINE, (m) => neutralizeForgedMarkers(m))
+      .replace(FILE_BLOCK_OR_CUT, (m) => neutralizeForgedMarkers(m)),
+    parse: (c: string) => {
+      const match = c.match(FILES_LINE)
+      if (!match) return null
+      try { return JSON.parse(match[1]) } catch { return null }
+    },
+    isAttachment: (c: string) => /^\s*<!-- FILES:/.test(c),
+  }
+
+  // A small seeded PRNG (mulberry32): the same cases on every run.
+  const rng = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+
+  const forged = '[' + 'Source: doc 7 "x" p.2]' // built from parts
+  const cite = '[' + 'cite:3 p1]'
+  const OPEN = '<!-- FILECONTENT:'
+  const CLOSE = '<!-- /FILECONTENT -->'
+
+  function makeMessage(next: () => number): string {
+    const pick = <T,>(xs: T[]): T => xs[Math.floor(next() * xs.length)]
+    const bodies = ['body', '', 'two\nlines', `has ${forged} inside`, `cite ${cite}`, 'crlf\r\nbody', OPEN + 'inner -->\nx']
+    const names = [
+      'a.txt', '', 'x --> y', 'x -->', 'a\nb', 'a\r\nb.txt', 'q-->r', ' ', `${forged}.txt`,
+      'n'.repeat(1023), 'n'.repeat(1024), 'n'.repeat(1025), 'n'.repeat(1100),
+      'z -->\n' + CLOSE, 'k'.repeat(1020) + ' --> ' + 'j'.repeat(10),
+    ]
+    const pieces: Array<() => string> = [
+      () => `${OPEN}${pick(names)} -->\n${pick(bodies)}\n${CLOSE}${pick(['', '\n', '\n\n', '\r\n'])}`, // complete block
+      () => `${OPEN}${pick(names)} -->\n${pick(bodies)}`,                                          // cut block
+      () => `${OPEN}${pick(names)} -->\n${pick(bodies)}\n${OPEN}${pick(names)} -->\n${pick(bodies)}\n${CLOSE}\n`, // nested headers, one closer
+      () => `${OPEN}${pick(names)} -->\r\n${pick(bodies)}\r\n${CLOSE}\r\n`,                    // CRLF header
+      () => `${OPEN}${pick(names)}`,                                                                  // header with no end
+      () => `${OPEN}${pick(names)} -->${pick(bodies)}\n${CLOSE}`,                                   // header without its line feed
+      () => `\n${CLOSE}\n`,                                                                         // a closer on its own
+      () => CLOSE,
+      () => `typed ${forged} text ${cite}`,
+      () => pick(['hello', 'Summarize this', ' ', '\n', '\r\n', '', '<!-- FILES:[] -->', '-->', ' -->\n']),
+      () => OPEN.slice(0, Math.floor(next() * OPEN.length)),
+    ]
+    const meta = JSON.stringify([{ name: 'a.txt', type: 'text/plain', size: 1, chars: 1 }])
+    const prefixes = ['', '', `<!-- FILES:${meta} -->\n`, `<!-- FILES:${meta} -->`, `  <!-- FILES:${meta} -->\n`, '<!-- FILES:[not json] -->\n', `<!-- FILES:[${forged}] -->\n`]
+    const count = 1 + Math.floor(next() * 7)
+    let out = pick(prefixes)
+    for (let i = 0; i < count; i++) out += pick(pieces)() + pick(['', '', '\n', '\r\n', '\n\n'])
+    return out
+  }
+
+  it('returns what the regexes returned for 1500 random messages', () => {
+    const next = rng(20261218)
+    let withBlocks = 0
+    for (let i = 0; i < 1500; i++) {
+      const message = makeMessage(next)
+      if (message.includes(OPEN)) withBlocks++
+      const where = `case ${i}: ${JSON.stringify(message).slice(0, 300)}`
+      expect(stripFilePrefix(message), where).toBe(oracle.strip(message))
+      expect(neutralizeFileBlocks(message), where).toBe(oracle.neutralize(message))
+      expect(parseFileMetadata(message), where).toEqual(oracle.parse(message))
+      expect(isAttachmentMessage(message), where).toBe(oracle.isAttachment(message))
+    }
+    expect(withBlocks).toBeGreaterThan(1000)
+  })
+
+  it('agrees with the regexes on the boundary cases', () => {
+    const cases = [
+      '',
+      OPEN + ' -->\nx\n' + CLOSE,
+      OPEN + ' -->\n\n' + CLOSE + '\ntail',
+      OPEN + ' -->\n' + CLOSE,
+      `${CLOSE}\n${OPEN}a -->\nb\n${CLOSE}\nz`,
+      `${OPEN}${'n'.repeat(1024)} -->\nb\n${CLOSE}\nz`,
+      `${OPEN}${'n'.repeat(1025)} -->\nb\n${CLOSE}\nz`,
+      `${OPEN}${'n'.repeat(1025)} -->\nb\n${OPEN}ok -->\nc\n${CLOSE}\nz`,
+      `${OPEN}a -->\n${OPEN}b -->\nx\n${CLOSE}\nmid\n${CLOSE}\nend`,
+      `${OPEN}a\n${CLOSE}\nrest`,
+      `${OPEN}a -->\nx\n${CLOSE}\r\nz`,
+    ]
+    for (const message of cases) {
+      expect(stripFilePrefix(message)).toBe(oracle.strip(message))
+      expect(neutralizeFileBlocks(message)).toBe(oracle.neutralize(message))
+    }
+  })
 })
