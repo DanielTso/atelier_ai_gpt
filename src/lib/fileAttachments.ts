@@ -111,10 +111,17 @@ export interface FileMetadata {
 }
 
 /**
- * Sanitize a filename for safe embedding in HTML comments.
+ * Sanitize a filename for safe embedding in HTML comments. Control characters and
+ * the Unicode line and paragraph separators become "_", so a marker line is always
+ * one line (the readers below also cope with a name that still holds one).
  */
 function sanitizeFilename(name: string): string {
-  return name.replace(/-->/g, '__').replace(/</g, '_').replace(/>/g, '_').slice(0, 255)
+  return name
+    .replace(/-->/g, '__')
+    .replace(/</g, '_')
+    .replace(/>/g, '_')
+    .replace(/[\p{Cc}\u2028\u2029]/gu, '_')
+    .slice(0, 255)
 }
 
 /**
@@ -148,9 +155,15 @@ export function buildFileMessage(text: string, files: AttachedFile[]): string {
     chars: f.charCount,
   }))
 
-  // "<" and ">" are written as JSON escapes (JSON.parse reads them back), so no
-  // file name can put a "] -->" on the line and end it early (Phase E review B2).
-  const metadataJson = JSON.stringify(metadata).replace(/</g, '\\u003c').replace(/>/g, '\\u003e')
+  // "<", ">" and the Unicode line and paragraph separators are written as JSON
+  // escapes (JSON.parse reads them back), so no file name can put a "] -->" on the
+  // line and end it early (Phase E review B2), or split the line (JSON.stringify
+  // leaves U+2028/U+2029 raw).
+  const metadataJson = JSON.stringify(metadata)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
   let result = `<!-- FILES:${metadataJson} -->\n`
 
   for (const file of files) {
@@ -166,15 +179,23 @@ export function buildFileMessage(text: string, files: AttachedFile[]): string {
   return result
 }
 
-// The FILES metadata line. Greedy up to the LAST "] -->" on the first line ("."
-// never crosses a line break): the line is JSON ending in " -->", so that is its
-// terminator even in a message stored before names were escaped, whose file name
-// can itself contain "] -->" (Phase E review B2).
-const FILES_LINE = /^<!-- FILES:(\[.*\]) -->/
-const FILES_LINE_AND_BREAK = /^<!-- FILES:\[.*\] -->\n?/
+// The FILES metadata line. Greedy up to the LAST "] -->" on the first line (up to
+// the first LF — CR, U+2028 and U+2029 do not end it, so a name holding one cannot
+// hide the rest): the line is JSON ending in " -->", so that is its terminator even
+// in a message stored before names were escaped, whose file name can itself contain
+// "] -->" (Phase E review B2).
+const FILES_LINE = /^<!-- FILES:(\[[^\n]*\]) -->/
+const FILES_LINE_AND_BREAK = /^<!-- FILES:\[[^\n]*\] -->\n?/
+// A FILECONTENT header: the name may hold any character (a message stored before
+// names were sanitized can hold a line break), so it runs lazily to the first " -->"
+// followed by a line break. Shared by the neutralizer and the display strip.
+// Bounded (the writer caps names at 255): an unbounded scan from every opener in
+// untrusted file text with no closer would be quadratic.
+const FILE_HEADER = '<!-- FILECONTENT:[\\s\\S]{0,1024}? -->\\n'
 // A FILECONTENT block, or one cut off before its closing marker (a stored message
 // is capped in length) — for neutralizing only; display keeps the exact form.
-const FILE_BLOCK_OR_CUT = /<!-- FILECONTENT:.*? -->\n[\s\S]*?(?:\n<!-- \/FILECONTENT -->|$)/g
+const FILE_BLOCK_OR_CUT = new RegExp(`${FILE_HEADER}[\\s\\S]*?(?:\\n<!-- \\/FILECONTENT -->|$)`, 'g')
+const FILE_BLOCK = new RegExp(`${FILE_HEADER}[\\s\\S]*?\\n<!-- \\/FILECONTENT -->\\n?`, 'g')
 
 /** A message that opens with the attachment metadata line, possibly cut short. */
 export function isAttachmentMessage(content: string): boolean {
@@ -204,7 +225,7 @@ export function stripFilePrefix(content: string): string {
   // Remove the FILES metadata line
   let result = content.replace(FILES_LINE_AND_BREAK, '')
   // Remove all FILECONTENT blocks
-  result = result.replace(/<!-- FILECONTENT:.*? -->\n[\s\S]*?\n<!-- \/FILECONTENT -->\n?/g, '')
+  result = result.replace(FILE_BLOCK, '')
   return result.trim()
 }
 
