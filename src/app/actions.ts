@@ -1058,21 +1058,9 @@ export async function saveMessageAttachments(
   return saved.map(row => ({ ...row, url: null as string | null }))
 }
 
-// Link an already-uploaded generated image (from the generate_image tool) to a message.
-// The bytes are already in storage at `storagePath`; we just insert the attachment row so
-// getChatAttachments mints a signed URL and the image renders inline like any attachment.
-export async function saveGeneratedImage(
-  messageId: number,
-  chatId: number,
-  items: { storagePath: string; mediaType: string; filename: string; fileSize?: number }[]
-) {
-  if (items.length === 0) return []
-  const rows = items.map(it => ({
-    messageId, chatId, filename: it.filename, mediaType: it.mediaType,
-    storagePath: it.storagePath, dataUrl: null, fileSize: it.fileSize ?? 0,
-  }))
-  return await db.insert(messageAttachments).values(rows).returning()
-}
+// Images from the generate_image tool are linked to their reply by /api/chat
+// itself (linkGeneratedImages in src/lib/chatTurnDb.ts — server-only, not an
+// action), so no action here accepts a Storage path from the client.
 
 export async function getChatAttachments(chatId: number) {
   const rows = await db.select().from(messageAttachments).where(eq(messageAttachments.chatId, chatId))

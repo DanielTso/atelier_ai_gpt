@@ -16,8 +16,12 @@ vi.mock('@/lib/storage', () => ({
   get removeObjects() { return mockRemoveObjects },
 }))
 
-import { createStandaloneChat, saveMessage, saveGeneratedImage, saveMessageEmbedding } from '@/app/actions'
+import { createStandaloneChat, saveMessage, saveMessageEmbedding } from '@/app/actions'
 import { linkGeneratedImages, replaceAssistantReply, updateAssistantReplyContent } from '@/lib/chatTurnDb'
+
+/** Attachment rows that name existing Storage objects (as /api/chat links generate_image results). */
+const attach = (messageId: number, chatId: number, items: { storagePath: string; mediaType: string; filename: string }[]) =>
+  testDb.insert(messageAttachments).values(items.map(i => ({ messageId, chatId, ...i, dataUrl: null, fileSize: 0 })))
 
 describe('replaceAssistantReply (regenerate, audit D2)', () => {
   let chatId: number
@@ -48,7 +52,7 @@ describe('replaceAssistantReply (regenerate, audit D2)', () => {
   it('drops the old reply\'s attachments and embedding, then removes their Storage objects', async () => {
     await saveMessage(chatId, 'user', 'Question')
     const [reply] = await saveMessage(chatId, 'assistant', 'Old answer')
-    await saveGeneratedImage(reply.id, chatId, [{ storagePath: 'images/old.png', mediaType: 'image/png', filename: 'old.png' }])
+    await attach(reply.id, chatId, [{ storagePath: 'images/old.png', mediaType: 'image/png', filename: 'old.png' }])
     await saveMessageEmbedding(reply.id, chatId, null, 'Old answer', Array(768).fill(0.01))
 
     await replaceAssistantReply(chatId, reply.id, 'New answer')
@@ -63,7 +67,7 @@ describe('replaceAssistantReply (regenerate, audit D2)', () => {
     try {
       await saveMessage(chatId, 'user', 'Question')
       const [reply] = await saveMessage(chatId, 'assistant', 'Old answer')
-      await saveGeneratedImage(reply.id, chatId, [{ storagePath: 'images/old.png', mediaType: 'image/png', filename: 'old.png' }])
+      await attach(reply.id, chatId, [{ storagePath: 'images/old.png', mediaType: 'image/png', filename: 'old.png' }])
       mockRemoveObjects.mockRejectedValueOnce(new Error('storage down'))
 
       expect(await replaceAssistantReply(chatId, reply.id, 'New answer')).toBe(reply.id)
@@ -91,9 +95,9 @@ describe('replaceAssistantReply (regenerate, audit D2)', () => {
     const [other] = await createStandaloneChat('Other')
     const [foreign] = await saveMessage(other.id, 'assistant', 'Foreign answer')
     // Both rows carry attachments and an embedding that must survive.
-    await saveGeneratedImage(user.id, chatId, [{ storagePath: 'images/user.png', mediaType: 'image/png', filename: 'user.png' }])
+    await attach(user.id, chatId, [{ storagePath: 'images/user.png', mediaType: 'image/png', filename: 'user.png' }])
     await saveMessageEmbedding(user.id, chatId, null, 'Question', Array(768).fill(0.01))
-    await saveGeneratedImage(foreign.id, other.id, [{ storagePath: 'images/foreign.png', mediaType: 'image/png', filename: 'foreign.png' }])
+    await attach(foreign.id, other.id, [{ storagePath: 'images/foreign.png', mediaType: 'image/png', filename: 'foreign.png' }])
     await saveMessageEmbedding(foreign.id, other.id, null, 'Foreign answer', Array(768).fill(0.02))
 
     await replaceAssistantReply(chatId, user.id, 'X')
@@ -280,7 +284,7 @@ describe('replaceAssistantReply keeps generated images an artifact embeds (audit
     uploadPath = `attachments/${chatId}/${replyId}/0-chart.png`
     embeddedPath = `attachments/${chatId}/generated/0b7f6a2e-1c3d-4e5f-8a9b-0c1d2e3f4a5b.png`
     otherPath = `attachments/${chatId}/generated/9f8e7d6c-5b4a-4321-8fed-cba987654321.webp`
-    await saveGeneratedImage(replyId, chatId, [
+    await attach(replyId, chatId, [
       { storagePath: uploadPath, mediaType: 'image/png', filename: 'chart.png' },
       { storagePath: embeddedPath, mediaType: 'image/png', filename: 'generated-image.png' },
       { storagePath: otherPath, mediaType: 'image/webp', filename: 'generated-image.webp' },

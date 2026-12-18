@@ -38,7 +38,6 @@ import {
   getProjects,
   saveMessage,
   saveMessageAttachments,
-  saveGeneratedImage,
   getChatAttachments,
   deleteChat,
   deleteMessage,
@@ -203,21 +202,13 @@ describe('attachment storage lifecycle', () => {
     ])).rejects.toThrow('Attachment too large')
   })
 
-  it('saveGeneratedImage links an existing storage object (no upload) and renders inline', async () => {
-    const path = `attachments/${chatId}/generated/abc.png`
-    const [row] = await saveGeneratedImage(messageId, chatId, [
-      { storagePath: path, mediaType: 'image/png', filename: 'generated-image.png' },
-    ])
-    // Inserts a row pointing at the already-uploaded object; no re-upload.
-    expect(row.storagePath).toBe(path)
-    expect(row.dataUrl).toBeNull()
-    expect(mockUploadBuffer).not.toHaveBeenCalled()
-
-    const rows = await getChatAttachments(chatId)
-    expect(rows).toHaveLength(1)
-    expect(rows[0].url).toBe(`signed:${path}`)
-    expect(rows[0].mediaType).toBe('image/png')
-    expect(rows[0].messageId).toBe(messageId)
+  // E1a review: saveGeneratedImage stored any client-named storagePath, and
+  // deleteMessage/deleteChat then removed whatever object that row named. The
+  // server links generate_image results itself now (linkGeneratedImages, not an
+  // action), so no server action may accept a Storage path for an attachment.
+  it('no server action links a client-named Storage path to a message', async () => {
+    const actions = await import('@/app/actions')
+    expect('saveGeneratedImage' in actions).toBe(false)
   })
 
   it('configured → deleteChat calls removeObjects with the stored path', async () => {
@@ -251,10 +242,10 @@ describe('attachment storage lifecycle', () => {
     const embedded = `attachments/${chatId}/generated/0b7f6a2e-1c3d-4e5f-8a9b-0c1d2e3f4a5b.png`
     const unreferenced = `attachments/${chatId}/generated/9f8e7d6c-5b4a-4321-8fed-cba987654321.png`
     const [reply] = await saveMessage(chatId, 'assistant', 'Here is the page')
-    await saveGeneratedImage(reply.id, chatId, [
-      { storagePath: embedded, mediaType: 'image/png', filename: 'generated-image.png' },
-      { storagePath: unreferenced, mediaType: 'image/png', filename: 'generated-image.png' },
-    ])
+    // Linked the way /api/chat links generate_image results (linkGeneratedImages).
+    await testDb.insert(messageAttachments).values([embedded, unreferenced].map(storagePath => ({
+      messageId: reply.id, chatId, filename: 'generated-image.png', mediaType: 'image/png', storagePath, dataUrl: null, fileSize: 0,
+    })))
     await testDb.insert(artifacts).values({
       chatId, type: 'html', title: 'Page', storagePath: `artifacts/${chatId}/page.html`, format: 'html',
       content: `<img src="/api/files/raw?path=${encodeURIComponent(embedded)}&sig=deadbeef">`,

@@ -6,7 +6,6 @@ import type { UIMessage } from 'ai'
 // --- Mocks (must be hoisted before module imports that use them) ---
 
 const mockSaveMessage = vi.fn()
-const mockSaveGeneratedImage = vi.fn()
 const mockSaveMessageAttachments = vi.fn()
 const mockIncrementUsageMessageCount = vi.fn()
 const mockGetMessageCount = vi.fn()
@@ -16,7 +15,6 @@ const mockGetAssistantReplyId = vi.fn()
 vi.mock('@/app/actions', () => ({
   // Present only so the tests can prove the client never writes message text.
   saveMessage: (...args: unknown[]) => mockSaveMessage(...args),
-  saveGeneratedImage: (...args: unknown[]) => mockSaveGeneratedImage(...args),
   saveMessageAttachments: (...args: unknown[]) => mockSaveMessageAttachments(...args),
   incrementUsageMessageCount: (...args: unknown[]) => mockIncrementUsageMessageCount(...args),
   getMessageCount: (...args: unknown[]) => mockGetMessageCount(...args),
@@ -134,7 +132,6 @@ describe('useChatPersistence', () => {
       ok: true,
       json: async () => ({ artifacts: [] }),
     }))
-    mockSaveGeneratedImage.mockResolvedValue(undefined)
     mockSaveMessageAttachments.mockResolvedValue(undefined)
     mockIncrementUsageMessageCount.mockResolvedValue(undefined)
     mockGetMessageCount.mockResolvedValue(5)
@@ -357,7 +354,6 @@ describe('useChatPersistence', () => {
 
     // No client write names a Storage path, and the live transcript is left as
     // streamed (the tool card renders the image from the tool output).
-    expect(mockSaveGeneratedImage).not.toHaveBeenCalled()
     expect(mockSaveMessageAttachments).not.toHaveBeenCalled()
     expect(opts.updateChatMessages).not.toHaveBeenCalled()
     // The reply's other steps still run against the row from the metadata.
@@ -463,7 +459,7 @@ describe('useChatPersistence', () => {
 
     expect(mockGetAssistantReplyId).toHaveBeenCalledWith(3, 30)
     // The server linked the stopped turn's image; the client writes no row for it.
-    expect(mockSaveGeneratedImage).not.toHaveBeenCalled()
+    expect(mockSaveMessageAttachments).not.toHaveBeenCalled()
     expect(fetchBodies('/api/embed')).toContainEqual({ messageId: 77, chatId: 3, projectId: null, content: 'Partial' })
     expect(mockIncrementUsageMessageCount).toHaveBeenCalledExactlyOnceWith(3)
   })
@@ -521,7 +517,7 @@ describe('useChatPersistence', () => {
       // Bounded retries, then give up.
       expect(mockGetAssistantReplyId.mock.calls.length).toBeGreaterThan(1)
       expect(mockGetAssistantReplyId.mock.calls.length).toBeLessThanOrEqual(4)
-      expect(mockSaveGeneratedImage).not.toHaveBeenCalled()
+      expect(mockSaveMessageAttachments).not.toHaveBeenCalled()
       expect(fetchBodies('/api/embed')).toEqual([{ messageId: 100, chatId: 1, projectId: null, content: 'user question' }])
       expect(mockIncrementUsageMessageCount).toHaveBeenCalledExactlyOnceWith(1)
       expect(opts.maybeGenerateTitle).toHaveBeenCalledExactlyOnceWith(1)
@@ -765,7 +761,7 @@ describe('useChatPersistence', () => {
     await act(async () => { await result.current.onTurnFinish(makeTurn(message)) })
     await settle()
 
-    expect(mockSaveGeneratedImage).not.toHaveBeenCalled()
+    expect(mockSaveMessageAttachments).not.toHaveBeenCalled()
     expect(fetchBodies('/api/embed').map(b => b.messageId)).toEqual([60])
     expect(mockIncrementUsageMessageCount).toHaveBeenCalledExactlyOnceWith(6)
     expect(opts.maybeGenerateTitle).toHaveBeenCalledExactlyOnceWith(6)
