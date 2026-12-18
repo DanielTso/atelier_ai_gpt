@@ -130,7 +130,7 @@ describe('useLocalStorage', () => {
   // change, `storage` event, in-tab sync) never writes back and never re-broadcasts.
   describe('writes only what set() was called with', () => {
     const syncEvents = (spy: ReturnType<typeof vi.spyOn>) =>
-      spy.mock.calls.filter(([e]) => (e as Event).type === 'local-storage')
+      spy.mock.calls.filter(([e]: unknown[]) => (e as Event).type === 'local-storage')
     let setItemSpy: ReturnType<typeof vi.spyOn>
     let dispatchSpy: ReturnType<typeof vi.spyOn>
 
