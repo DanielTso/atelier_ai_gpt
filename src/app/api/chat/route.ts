@@ -477,8 +477,10 @@ export async function POST(req: Request) {
       // the pending ones to the row it still owns (compare-and-set on the text it
       // last wrote there, then on the text it last tried to write), removing any
       // that cannot be linked; or, when the recorder says it was superseded, take
-      // back every image it linked and remove them (audit B20). Not held before
-      // `finish`: the client writes nothing for these images any more.
+      // back every image it linked and remove them (audit B20). Not awaited before
+      // `finish` (the client writes nothing for these images any more), though a
+      // link that holds the reply row's lock (FOR SHARE) can delay the recorder's
+      // confirming write of that row, which `finish` does wait for.
       const settled = drained.then(recorder.persist, recorder.persist)
         .then(() => turnImages.settle(recorder.ownedRow(), recorder.attemptedText()));
       // PROMISE form of after(): the write is already in flight (it has to finish

@@ -220,8 +220,9 @@ export default function Home() {
   // One document list for the project on screen (U13): the documents dialog, the
   // landing page's Files rail and an open chat's citation chips all read it, so a
   // change made in one shows in the others without a second fetch. Its project:
-  // the dialog's while it is open, else the open chat's own project, else the
-  // project landing or project compose on Home; none behind a tab view.
+  // the dialog's while it is open, else the open chat's own project (even behind a
+  // tab view, so its list stays loaded), else the project landing or project
+  // compose on Home; none on a tab view with no chat selected.
   const documentsProjectId =
     dialogs.projectDocuments.isOpen && dialogs.projectDocuments.target ? dialogs.projectDocuments.target.id
     : activeChatId != null ? currentChatProjectId

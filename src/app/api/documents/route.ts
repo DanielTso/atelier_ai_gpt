@@ -12,8 +12,10 @@ export async function GET(request: NextRequest) {
     if (!projectId || isNaN(projectId)) {
       return NextResponse.json({ error: 'Invalid projectId' }, { status: 400 })
     }
-    // Lazy reaper: surface genuinely-stuck 'processing' rows as 'error' the next time
-    // this project's documents are listed (a platform timeout can bypass every catch).
+    // Lazy reaper: settle genuinely-stuck 'processing' rows (back to 'ready' when their
+    // revision has embedded chunks, else 'error') and abandoned 'uploading' rows the
+    // next time this project's documents are listed (a platform timeout can bypass
+    // every catch).
     await reapStaleProcessing(projectId)
     const docs = await getProjectDocuments(projectId)
     // Taken before signing, so every URL below lives at least this long. The

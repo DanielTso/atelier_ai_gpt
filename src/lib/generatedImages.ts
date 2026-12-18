@@ -1,7 +1,8 @@
 type GeneratedImageOutput = { storagePath: string; url: string; mediaType: string; filename?: string; fileSize?: number }
 
 // The generate_image tool surfaces its result as a tool-result part (not a `file` part).
-// Pull the successful outputs so the persistence pipeline can save them and render inline.
+// Pull the successful outputs so the turn pipeline counts them as reply content; the
+// server links the images to the reply row itself, and the tool card renders them.
 export function extractGeneratedImageOutputs(parts: readonly unknown[]): GeneratedImageOutput[] {
   const out: GeneratedImageOutput[] = []
   for (const p of parts) {

@@ -41,7 +41,7 @@ export const CommandPalette = memo(function CommandPalette({
   onSelectStandaloneChat,
 }: CommandPaletteProps) {
   const [search, setSearch] = useState("")
-  // Opened by Ctrl+K or a menu, never a Dialog.Trigger: hand focus back by hand.
+  // Opened only by Ctrl+K (Cmd+K on a Mac), never a Dialog.Trigger: hand focus back by hand.
   const returnFocus = useReturnFocus()
 
   // Handler to close and reset search

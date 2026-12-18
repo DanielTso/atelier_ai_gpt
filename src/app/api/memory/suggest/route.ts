@@ -42,8 +42,9 @@ export async function POST(req: Request) {
       return apiError(body.error, 'Invalid request body', 400)
     }
     // The body names no project (one an older client sends is stripped by the
-    // schema): suggestions are filed on the chat's DB project. The client's nav project can be stale, which used to file
-    // one project's facts on another (audit U3).
+    // schema): suggestions are filed on the chat's DB project. The client's nav
+    // project can be stale, which used to file one project's facts on another
+    // (audit U3).
     const { chatId, messages } = body.data
 
     const chat = await getChatWithContext(chatId)

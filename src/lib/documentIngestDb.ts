@@ -41,8 +41,8 @@ export async function updateDocumentStoragePath(id: number, storagePath: string)
 // A 'processing' row older than this (by its last status write, falling back to
 // created_at for legacy rows) is treated as stuck — a platform timeout killed the
 // function mid-run, bypassing every catch. 20 min > maxDuration (~13.3 min) so a
-// still-running job is never reaped. Not exported: actions.ts is a 'use server'
-// module, which may only export async functions (a const export fails the build).
+// still-running job is never reaped. Not exported: nothing outside this module
+// needs it.
 const STALE_PROCESSING_MINUTES = 20
 
 // An 'uploading' row is the browser PUTting straight to Storage — a dead tab or

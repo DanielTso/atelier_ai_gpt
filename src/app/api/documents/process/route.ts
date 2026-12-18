@@ -16,8 +16,8 @@ import { apiError } from '@/lib/errors'
 
 // Vision extraction is now segmented (≤500 pages → up to 25 segment calls, 2
 // concurrent); this budget covers the worst case. Pairs with the stale-processing
-// reaper: even if the platform still kills the function, a stuck row is flipped to
-// error on the next list.
+// reaper: even if the platform still kills the function, a stuck row is settled on
+// the next list (back to 'ready' when its revision has embedded chunks, else 'error').
 export const maxDuration = 800
 
 const MIN_TEXT = Number(process.env.EXTRACTION_MIN_TEXT_CHARS) || 100

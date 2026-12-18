@@ -24,8 +24,9 @@ function sanitizeAttachmentName(name: string): string {
 }
 
 // Cap decoded attachment size. User uploads are bounded by the server-action body
-// limit, but AI-generated images (saved in onFinish) are not — guard the decode so
-// an oversized data URL can't balloon server memory.
+// limit, but model-emitted `file` parts (a Gemini image model's images, saved here
+// by the turn pipeline at turn end) are not — guard the decode so an oversized data
+// URL can't balloon server memory.
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024 // 20MB
 // Signed URLs for chat images live in the open page for a session; a short TTL would
 // break already-rendered <img> tags, so they are signed for ATTACHMENT_URL_TTL_SECONDS
