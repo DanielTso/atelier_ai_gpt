@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Model-check the chat turn persistence model (ChatTurn.tla) on every config.
-# Each config's first line says what it is expected to do ("Expected: PASS" or
-# "Expected: FAIL"). This prints one line per config and exits 1 when any
-# config does something else. Full TLC output: model/out/<config>.out
+# Each config's first line says what it is expected to do: "Expected: PASS", or
+# "Expected: FAIL <Invariant>" naming the invariant that must be the one violated
+# (so a TypeOK violation, a model bug, never satisfies an expected FAIL). This
+# prints one line per config and exits 1 when any config does something else.
+# Full TLC output: model/out/<config>.out. TLC's state files go to
+# model/states/<config> and are removed after each config.
 #
 #   bash .claude/skills/chat-turn-persistence/run.sh            # all configs
 #   bash .claude/skills/chat-turn-persistence/run.sh claim      # one config
@@ -43,7 +46,7 @@ mkdir -p out
 
 configs=("$@")
 if [ ${#configs[@]} -eq 0 ]; then
-  configs=(clobber claim claim-delete claim-dberror reach broken-nocas broken-skipconfirm sametext chart)
+  configs=(clobber claim claim-delete claim-dberror-only claim-dberror reach broken-nocas broken-skipconfirm sametext chart)
 fi
 
 status=0
@@ -51,21 +54,37 @@ printf '%-19s %-9s %-9s %-10s %-6s %s\n' CONFIG EXPECTED GOT DISTINCT SECS NOTE
 for c in "${configs[@]}"; do
   cfg="$c.cfg"
   [ -f "$cfg" ] || { echo "no such config: $cfg" >&2; status=1; continue; }
-  expected="$(head -1 "$cfg" | sed -n 's/.*Expected: \(PASS\|FAIL\).*/\1/p')"
+  first="$(head -1 "$cfg" | tr -d '\r')"
+  expected=""; want_inv=""
+  if [[ $first =~ Expected:\ (PASS|FAIL)(\ ([A-Za-z_]+))? ]]; then
+    expected="${BASH_REMATCH[1]}"; want_inv="${BASH_REMATCH[3]}"
+  fi
+  if [ -z "$expected" ] || { [ "$expected" = FAIL ] && [ -z "$want_inv" ]; }; then
+    echo "$cfg: first line must be 'Expected: PASS' or 'Expected: FAIL <Invariant>'" >&2; status=1; continue
+  fi
+  states="$here/model/states/$c"
+  rm -rf "$states"
   start=$(date +%s)
   java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -deadlock -workers 1 \
-    -metadir "${TMPDIR:-${TEMP:-/tmp}}/tlc-chat-turn-$c-$$" -config "$cfg" ChatTurn.tla > "out/$c.out" 2>&1
+    -metadir "$states" -config "$cfg" ChatTurn.tla > "out/$c.out" 2>&1
   secs=$(( $(date +%s) - start ))
+  rm -rf "$states"
+  rmdir "$here/model/states" 2>/dev/null
   rm -f ChatTurn_TTrace_*.tla ChatTurn_TTrace_*.bin  # TLC 1.7.4 writes a trace spec beside the model
+  violated="$(grep -m1 -o 'Invariant [A-Za-z_]* is violated' "out/$c.out" | cut -d' ' -f2)"
   if grep -q "Model checking completed. No error has been found." "out/$c.out"; then
     got=PASS; note=""
-  elif grep -q "is violated" "out/$c.out"; then
-    got=FAIL; note="$(grep -m1 'is violated' "out/$c.out")"
+  elif [ -n "$violated" ]; then
+    got=FAIL; note="$violated violated"
   else
     got=ERROR; note="TLC did not finish - see model/out/$c.out"
   fi
   distinct="$(grep -m1 'distinct states found' "out/$c.out" | sed 's/.* \([0-9][0-9]*\) distinct states found.*/\1/')"
-  [ "$got" = "$expected" ] || { status=1; note="UNEXPECTED. $note"; }
+  if [ "$got" != "$expected" ]; then
+    status=1; note="UNEXPECTED. $note"
+  elif [ "$got" = FAIL ] && [ "$violated" != "$want_inv" ]; then
+    status=1; note="UNEXPECTED: expected $want_inv violated, got $violated"
+  fi
   printf '%-19s %-9s %-9s %-10s %-6s %s\n' "$c" "$expected" "$got" "${distinct:-?}" "$secs" "$note"
 done
 exit $status
