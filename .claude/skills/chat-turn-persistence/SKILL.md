@@ -18,7 +18,7 @@ The promise is written in `docs/architecture/data-flow.md`, "Chat turns", the "A
 From the repo root, in Git Bash (Java 11+ on PATH, Temurin 21 works; `curl` and `sha256sum` for the first run, which fetches the jar):
 
 ```sh
-bash .claude/skills/chat-turn-persistence/run.sh            # all 10 configs, ~20 s
+bash .claude/skills/chat-turn-persistence/run.sh            # all 10 configs, ~30 s
 bash .claude/skills/chat-turn-persistence/run.sh claim      # one config
 node --disable-warning=ExperimentalWarning .claude/skills/chat-turn-persistence/replay/stale-claim.mts
 ```

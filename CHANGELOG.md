@@ -2,7 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [4.58.1] - 2026-12-17 — Turn persistence: confirm row ownership at finish
+
+One small fix to server-side turn persistence and the formal check that found it; no migration. Gate on `3d936bb`: typecheck 0 errors, lint 0 errors / 15 warnings, cold build passes, 179 test files / 1828 tests.
+
+### Added
+
+- Project skill `chat-turn-persistence` (`.claude/skills/chat-turn-persistence/`): a TLA+ model of the reply-row recorder with ten check configurations, run by `bash .claude/skills/chat-turn-persistence/run.sh` (about 30 s; it downloads the pinned `tla2tools.jar` v1.7.4 and verifies its SHA-256 on first use; needs Java), plus a replay script that drives the real recorder. Generated in a trial of the `pstack` plugin. It records what it does not cover.
 
 ### Fixed
 
