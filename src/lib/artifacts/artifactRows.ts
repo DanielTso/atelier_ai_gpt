@@ -32,6 +32,26 @@ export async function createArtifact(data: {
   })
 }
 
+/**
+ * Raw Storage object paths for every version of an artifact (cleanup on delete).
+ * Unlike getArtifactVersions (which signs URLs for the UI), this returns the bare
+ * paths so the DELETE route can sweep superseded blobs before the version rows
+ * cascade away — mirroring the documents revision sweep. Route-only: a browser
+ * must not be able to list raw Storage paths.
+ */
+export async function getArtifactVersionPaths(artifactId: number): Promise<string[]> {
+  const rows = await db.select({ storagePath: artifactVersions.storagePath }).from(artifactVersions)
+    .where(eq(artifactVersions.artifactId, artifactId))
+  return rows.map(r => r.storagePath).filter((p): p is string => Boolean(p))
+}
+
+// Route-only: DELETE /api/artifacts sweeps the Storage objects first and then
+// calls this. As a server action a browser could delete the row and its
+// versions without the sweep, orphaning the files.
+export async function deleteArtifact(id: number) {
+  return await db.delete(artifacts).where(eq(artifacts.id, id)).returning()
+}
+
 // A Postgres unique violation, whether thrown by the driver or wrapped (with
 // the driver's error as `cause`) by Drizzle.
 function isUniqueViolation(e: unknown): boolean {

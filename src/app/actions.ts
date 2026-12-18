@@ -596,9 +596,9 @@ export async function getProjectPersonaStats(projectId: number) {
 /**
  * Monthly spend grouped by model, most recent month first, for the trailing
  * `monthsBack` months (including the current one). No project_id filter —
- * generate-title/classify rows carry a null project_id (those routes never
- * load the chat), so a project-scoped filter would silently drop them; this
- * rollup is global and doesn't have that problem.
+ * this is a global rollup, so a row with a null project_id (a call made with
+ * no chat, or a chat that was since deleted) is still counted. recordUsage
+ * fills `project_id` from the chat row when it has a chat id.
  *
  * `estimated` is a plain bool_or across the (month, model) group — safe here
  * because the group is already scoped to one model, so it can't be polluted
@@ -862,18 +862,6 @@ export async function getArtifactById(id: number) {
   return a ?? null
 }
 
-/**
- * Raw Storage object paths for every version of an artifact (cleanup on delete).
- * Unlike getArtifactVersions (which signs URLs for the UI), this returns the bare
- * paths so the DELETE route can sweep superseded blobs before the version rows
- * cascade away — mirroring the documents revision sweep.
- */
-export async function getArtifactVersionPaths(artifactId: number): Promise<string[]> {
-  const rows = await db.select({ storagePath: artifactVersions.storagePath }).from(artifactVersions)
-    .where(eq(artifactVersions.artifactId, artifactId))
-  return rows.map(r => r.storagePath).filter((p): p is string => Boolean(p))
-}
-
 /** Versions for an artifact, newest first, each with a signed download URL. */
 export async function getArtifactVersions(artifactId: number) {
   const rows = await db.select().from(artifactVersions)
@@ -915,10 +903,6 @@ async function toArtifactSummary(r: typeof artifacts.$inferSelect) {
 export async function getChatArtifacts(chatId: number) {
   const rows = await db.select().from(artifacts).where(eq(artifacts.chatId, chatId)).orderBy(asc(artifacts.createdAt))
   return await Promise.all(rows.map(toArtifactSummary))
-}
-
-export async function deleteArtifact(id: number) {
-  return await db.delete(artifacts).where(eq(artifacts.id, id)).returning()
 }
 
 // Bounded gallery list: recent artifacts + source metadata (chat title, project name)

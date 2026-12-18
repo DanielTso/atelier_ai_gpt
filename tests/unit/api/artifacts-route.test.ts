@@ -10,6 +10,8 @@ async function importRoute() {
   vi.resetModules()
   vi.doMock('@/app/actions', () => ({
     getChatArtifacts: mockGetChatArtifacts, getArtifactById: mockGetArtifactById,
+  }))
+  vi.doMock('@/lib/artifacts/artifactRows', () => ({
     getArtifactVersionPaths: mockGetArtifactVersionPaths, deleteArtifact: mockDeleteArtifact,
   }))
   vi.doMock('@/lib/storage', () => ({ removeObjects: mockRemoveObjects }))
@@ -39,6 +41,9 @@ describe('artifacts route', () => {
     expect(res.status).toBe(200)
     expect(mockRemoveObjects).toHaveBeenCalledWith(['artifacts/5/r.pdf'])
     expect(mockDeleteArtifact).toHaveBeenCalledWith(5)
+    // The sweep reads the version paths and removes the objects BEFORE the row (and its versions) go.
+    expect(mockGetArtifactVersionPaths.mock.invocationCallOrder[0]).toBeLessThan(mockRemoveObjects.mock.invocationCallOrder[0])
+    expect(mockRemoveObjects.mock.invocationCallOrder[0]).toBeLessThan(mockDeleteArtifact.mock.invocationCallOrder[0])
   })
 
   it('DELETE sweeps the current file AND every superseded version file (deduped)', async () => {

@@ -28,9 +28,8 @@ import {
   createProject,
   createChat,
   getChatArtifacts,
-  deleteArtifact,
 } from '@/app/actions'
-import { createArtifact } from '@/lib/artifacts/artifactRows'
+import { createArtifact, addArtifactVersion, deleteArtifact, getArtifactVersionPaths } from '@/lib/artifacts/artifactRows'
 
 describe('artifact persistence actions', () => {
   beforeEach(async () => {
@@ -58,5 +57,16 @@ describe('artifact persistence actions', () => {
     const [a] = await createArtifact({ chatId: c.id, type: 'pdf', title: 'R', storagePath: 'artifacts/x.pdf' })
     const [d] = await deleteArtifact(a.id)
     expect(d.id).toBe(a.id)
+  })
+
+  it('getArtifactVersionPaths lists every version path; deleteArtifact removes the row and its versions', async () => {
+    const [p] = await createProject('P')
+    const [c] = await createChat(p.id, 'C')
+    const [a] = await createArtifact({ chatId: c.id, type: 'html', title: 'T', storagePath: 'artifacts/1/u1/t.html' })
+    await addArtifactVersion(a.id, { type: 'html', title: 'T', format: null, content: 'x', storagePath: 'artifacts/1/u2/t.html' })
+    expect((await getArtifactVersionPaths(a.id)).sort()).toEqual(['artifacts/1/u1/t.html', 'artifacts/1/u2/t.html'])
+    await deleteArtifact(a.id)
+    expect(await getChatArtifacts(c.id)).toEqual([])
+    expect(await getArtifactVersionPaths(a.id)).toEqual([])
   })
 })
