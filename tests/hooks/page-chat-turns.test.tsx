@@ -140,7 +140,7 @@ describe('Home — a reply left streaming when the user moves on', () => {
     // The user's message is embedded as soon as the server reports its row —
     // long before the reply ends.
     await waitFor(() => expect(otherCalls.filter(c => c.url === '/api/embed').map(c => c.body)).toEqual([
-      { messageId: 100, chatId: 1, projectId: null, content: 'Question A' },
+      { messageId: 100, chatId: 1, content: 'Question A' },
     ]))
 
     // Leave mid-stream: sidebar "New chat" → Home. (Exact name: a Recents row
@@ -175,8 +175,8 @@ describe('Home — a reply left streaming when the user moves on', () => {
     await waitFor(() => {
       const embeds = otherCalls.filter(c => c.url === '/api/embed').map(c => c.body)
       expect(embeds).toEqual([
-        { messageId: 100, chatId: 1, projectId: null, content: 'Question A' },
-        { messageId: 101, chatId: 1, projectId: null, content: 'Answer A so far, still going' },
+        { messageId: 100, chatId: 1, content: 'Question A' },
+        { messageId: 101, chatId: 1, content: 'Answer A so far, still going' },
       ])
     })
     expect(action('saveMessage')).not.toHaveBeenCalled()

@@ -30,8 +30,9 @@ export const MEMORY_SUGGEST_EVERY = 6
 const REPLY_LOOKUP_DELAYS_MS = [0, 300, 900]
 
 // Best-effort: a failed embed (502, or 503 with no provider) leaves the message for
-// the operator backfill (scripts/backfill-embeddings.ts).
-function postEmbed(body: { messageId: number; chatId: number; projectId: number | null; content: string }) {
+// the operator backfill (scripts/backfill-embeddings.ts). No project is sent: the
+// route files the embedding under the chat's own project.
+function postEmbed(body: { messageId: number; chatId: number; content: string }) {
   fetch('/api/embed', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -135,7 +136,7 @@ export function useChatPersistence(opts: UseChatPersistenceOpts) {
 
   // ---- The user's message (saved by the server before the model ran) ----
   const runUserMessageSteps = useCallback((turn: TurnMetadata, messages: UIMessage[] | undefined) => {
-    const { chatId, projectId, userMessageDbId } = turn
+    const { chatId, userMessageDbId } = turn
     // Always claim this turn's pending images, even when they can't be saved —
     // left behind, they would attach to the chat's NEXT user message.
     const pendingImages = takePendingImages(chatId)
@@ -182,7 +183,7 @@ export function useChatPersistence(opts: UseChatPersistenceOpts) {
     // Async embed the user message (best-effort)
     const userText = lastUser ? extractText(lastUser.parts) : ''
     if (userText.trim()) {
-      postEmbed({ messageId: userMessageDbId, chatId, projectId, content: userText })
+      postEmbed({ messageId: userMessageDbId, chatId, content: userText })
     }
   }, [takePendingImages, updateChatMessages])
 
@@ -277,7 +278,7 @@ export function useChatPersistence(opts: UseChatPersistenceOpts) {
 
         // Async embed the assistant message (best-effort)
         if (textContent.trim()) {
-          postEmbed({ messageId: assistantMessageDbId, chatId, projectId, content: textContent })
+          postEmbed({ messageId: assistantMessageDbId, chatId, content: textContent })
         }
       }
 
@@ -307,8 +308,9 @@ export function useChatPersistence(opts: UseChatPersistenceOpts) {
       }
 
       // Best-effort: throttled auto-memory suggestion pass (project chats only —
-      // the chat's DB project, from the metadata). Monotonic gate — fire once per
-      // ~6 new messages, robust to count jumps.
+      // the chat's DB project, from the metadata; the route reads the project from
+      // the chat row itself, so the body names only the chat). Monotonic gate —
+      // fire once per ~6 new messages, robust to count jumps.
       const lastSuggested = lastSuggestedAtRef.current.get(chatId) ?? 0
       if (projectId && messageCount - lastSuggested >= MEMORY_SUGGEST_EVERY) {
         lastSuggestedAtRef.current.set(chatId, messageCount)
@@ -318,7 +320,6 @@ export function useChatPersistence(opts: UseChatPersistenceOpts) {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                projectId,
                 chatId,
                 messages: dbMessages.map(m => ({ role: m.role, content: m.content })),
               }),

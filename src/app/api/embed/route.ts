@@ -51,11 +51,11 @@ export async function POST(req: Request) {
     if (!body.success) {
       return apiError(body.error, 'Invalid request body', 400);
     }
-    // A body `projectId` is accepted but ignored: the embedding is filed under the
-    // chat's DB project, read by the insert itself (the chat can be moved while
-    // the text is embedded). The client's nav project can be stale, and
-    // project-scoped retrieval would then surface this message in the wrong
-    // project (audit U3).
+    // The body names no project (one an older client sends is stripped by the
+    // schema): the embedding is filed under the chat's DB project, read by the
+    // insert itself (the chat can be moved while the text is embedded). The
+    // client's nav project can be stale, and project-scoped retrieval would then
+    // surface this message in the wrong project (audit U3).
     const { messageId, chatId, content } = body.data;
 
     const chat = await getChatWithContext(chatId);

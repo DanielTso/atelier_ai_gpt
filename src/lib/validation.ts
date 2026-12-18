@@ -63,18 +63,16 @@ export const EMBED_CONTENT_MAX_CHARS = 500_000
 export const embedRequestSchema = z.object({
   messageId: z.number(),
   chatId: z.number(),
-  // Ignored: the route files the embedding under the chat's DB project. Kept
-  // optional for one release so older clients still validate.
-  projectId: z.number().nullable().optional(),
+  // No projectId: the route files the embedding under the chat's DB project. One
+  // an older client still sends is stripped (z.object drops unknown keys).
   // Bounds the request only; the route embeds the first EMBED_MAX_CHARS
   // (src/lib/embedChunks.ts). Generous so a long message is capped, not rejected.
   content: z.string().min(1).max(EMBED_CONTENT_MAX_CHARS),
 })
 
 export const memorySuggestRequestSchema = z.object({
-  // Ignored: the route derives the project from `chatId`. Kept optional for one
-  // release so older clients still validate.
-  projectId: z.number().int().positive().optional(),
+  // No projectId: the route derives the project from `chatId`. One an older
+  // client still sends is stripped (z.object drops unknown keys).
   chatId: z.number().int().positive(),
   messages: z.array(uiMessageSchema).min(1),
 })

@@ -164,22 +164,23 @@ describe('useChatPersistence', () => {
     await settle()
 
     expect(fetchBodies('/api/embed')).toEqual([
-      { messageId: 30, chatId: 3, projectId: 5, content: 'user question' },
-      { messageId: 31, chatId: 3, projectId: 5, content: 'Hello' },
+      { messageId: 30, chatId: 3, content: 'user question' },
+      { messageId: 31, chatId: 3, content: 'Hello' },
     ])
     expect(mockIncrementUsageMessageCount).toHaveBeenCalledExactlyOnceWith(3)
     expect(mockGetMessageCount).toHaveBeenCalledExactlyOnceWith(3)
     expect(mockGetChatMessages).toHaveBeenCalledExactlyOnceWith(3, 12)
     expect(fetchBodies('/api/memory/suggest')).toEqual([
-      expect.objectContaining({ projectId: 5, chatId: 3 }),
+      expect.objectContaining({ chatId: 3 }),
     ])
     expect(opts.maybeGenerateTitle).toHaveBeenCalledExactlyOnceWith(3)
     expect(opts.lastSuggestedAtRef.current.get(3)).toBe(MEMORY_SUGGEST_EVERY + 1)
 
-    // Nothing anywhere was addressed to the active chat or project.
+    // Nothing anywhere was addressed to the active chat, and no body names a
+    // project: the server files both under the chat's own project.
     const bodies = [...fetchBodies('/api/embed'), ...fetchBodies('/api/memory/suggest')]
     expect(bodies.length).toBe(3)
-    expect(bodies.every(b => b.chatId === 3 && b.projectId === 5)).toBe(true)
+    expect(bodies.every(b => b.chatId === 3 && !('projectId' in b))).toBe(true)
     expect(opts.lastSuggestedAtRef.current.has(7)).toBe(false)
   })
 
@@ -212,7 +213,7 @@ describe('useChatPersistence', () => {
       expect(mockSaveMessageAttachments).toHaveBeenCalledExactlyOnceWith(30, 3, [
         { filename: 'site.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,AAA', fileSize: 3 },
       ])
-      expect(fetchBodies('/api/embed')).toEqual([{ messageId: 30, chatId: 3, projectId: 5, content: 'look at this' }])
+      expect(fetchBodies('/api/embed')).toEqual([{ messageId: 30, chatId: 3, content: 'look at this' }])
       // Nothing that belongs to the END of a turn runs yet.
       expect(mockIncrementUsageMessageCount).not.toHaveBeenCalled()
       expect(opts.maybeGenerateTitle).not.toHaveBeenCalled()
@@ -245,8 +246,8 @@ describe('useChatPersistence', () => {
 
       expect(mockSaveMessageAttachments).toHaveBeenCalledOnce()
       expect(fetchBodies('/api/embed')).toEqual([
-        { messageId: 30, chatId: 3, projectId: 5, content: 'look at this' },
-        { messageId: 31, chatId: 3, projectId: 5, content: 'I see it' },
+        { messageId: 30, chatId: 3, content: 'look at this' },
+        { messageId: 31, chatId: 3, content: 'I see it' },
       ])
     })
 
@@ -357,7 +358,7 @@ describe('useChatPersistence', () => {
     expect(mockSaveMessageAttachments).not.toHaveBeenCalled()
     expect(opts.updateChatMessages).not.toHaveBeenCalled()
     // The reply's other steps still run against the row from the metadata.
-    expect(fetchBodies('/api/embed')).toContainEqual({ messageId: 31, chatId: 3, projectId: null, content: 'Hello' })
+    expect(fetchBodies('/api/embed')).toContainEqual({ messageId: 31, chatId: 3, content: 'Hello' })
     expect(mockIncrementUsageMessageCount).toHaveBeenCalledExactlyOnceWith(3)
   })
 
@@ -435,7 +436,7 @@ describe('useChatPersistence', () => {
     await settle()
 
     expect(mockSaveMessageAttachments).toHaveBeenCalledExactlyOnceWith(100, 1, expect.any(Array))
-    expect(fetchBodies('/api/embed')).toEqual([{ messageId: 100, chatId: 1, projectId: null, content: 'describe this' }])
+    expect(fetchBodies('/api/embed')).toEqual([{ messageId: 100, chatId: 1, content: 'describe this' }])
     // No reply content → no assistant-row lookup, no chat-level housekeeping.
     expect(mockGetAssistantReplyId).not.toHaveBeenCalled()
     expect(mockIncrementUsageMessageCount).not.toHaveBeenCalled()
@@ -460,7 +461,7 @@ describe('useChatPersistence', () => {
     expect(mockGetAssistantReplyId).toHaveBeenCalledWith(3, 30)
     // The server linked the stopped turn's image; the client writes no row for it.
     expect(mockSaveMessageAttachments).not.toHaveBeenCalled()
-    expect(fetchBodies('/api/embed')).toContainEqual({ messageId: 77, chatId: 3, projectId: null, content: 'Partial' })
+    expect(fetchBodies('/api/embed')).toContainEqual({ messageId: 77, chatId: 3, content: 'Partial' })
     expect(mockIncrementUsageMessageCount).toHaveBeenCalledExactlyOnceWith(3)
   })
 
@@ -518,7 +519,7 @@ describe('useChatPersistence', () => {
       expect(mockGetAssistantReplyId.mock.calls.length).toBeGreaterThan(1)
       expect(mockGetAssistantReplyId.mock.calls.length).toBeLessThanOrEqual(4)
       expect(mockSaveMessageAttachments).not.toHaveBeenCalled()
-      expect(fetchBodies('/api/embed')).toEqual([{ messageId: 100, chatId: 1, projectId: null, content: 'user question' }])
+      expect(fetchBodies('/api/embed')).toEqual([{ messageId: 100, chatId: 1, content: 'user question' }])
       expect(mockIncrementUsageMessageCount).toHaveBeenCalledExactlyOnceWith(1)
       expect(opts.maybeGenerateTitle).toHaveBeenCalledExactlyOnceWith(1)
     } finally {
@@ -534,7 +535,7 @@ describe('useChatPersistence', () => {
     })
     await settle()
     expect(mockGetAssistantReplyId).not.toHaveBeenCalled()
-    expect(fetchBodies('/api/embed')).toEqual([{ messageId: 100, chatId: 1, projectId: null, content: 'user question' }])
+    expect(fetchBodies('/api/embed')).toEqual([{ messageId: 100, chatId: 1, content: 'user question' }])
   })
 
   // (c) messageCount > threshold → triggerSummarization fires
@@ -658,7 +659,7 @@ describe('useChatPersistence', () => {
     await settle()
 
     expect(fetchBodies('/api/memory/suggest')).toEqual([
-      { projectId: 99, chatId: 5, messages: [{ role: 'user', content: 'q' }] },
+      { chatId: 5, messages: [{ role: 'user', content: 'q' }] },
     ])
   })
 

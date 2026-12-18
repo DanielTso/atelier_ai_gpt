@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { chatRequestSchema, webIngestRequestSchema, webMapRequestSchema } from '@/lib/validation'
+import { chatRequestSchema, embedRequestSchema, memorySuggestRequestSchema, webIngestRequestSchema, webMapRequestSchema } from '@/lib/validation'
 
 const baseBody = {
   messages: [{ id: '1', role: 'user', parts: [{ type: 'text', text: 'Hi' }] }],
@@ -61,6 +61,28 @@ describe('chatRequestSchema — effort enum', () => {
   it('rejects an unknown effort level', () => {
     const result = chatRequestSchema.safeParse({ ...baseBody, effort: 'ultra' })
     expect(result.success).toBe(false)
+  })
+})
+
+// Audit U3 follow-up: /api/embed and /api/memory/suggest take the project from
+// the chat's DB row, so a body projectId is no longer part of either request. An
+// older client that still sends one validates, and the field is dropped.
+describe('embed and memory-suggest bodies carry no projectId', () => {
+  const embedBody = { messageId: 1, chatId: 2, content: 'hello' }
+  const suggestBody = { chatId: 2, messages: [{ role: 'user', content: 'hi' }] }
+
+  it('accepts a body without projectId', () => {
+    expect(embedRequestSchema.safeParse(embedBody).success).toBe(true)
+    expect(memorySuggestRequestSchema.safeParse(suggestBody).success).toBe(true)
+  })
+
+  it('drops a projectId an older client still sends, whatever its value', () => {
+    for (const projectId of [7, null, -1, 'abc']) {
+      const embed = embedRequestSchema.safeParse({ ...embedBody, projectId })
+      const suggest = memorySuggestRequestSchema.safeParse({ ...suggestBody, projectId })
+      expect(embed.success && !('projectId' in embed.data)).toBe(true)
+      expect(suggest.success && !('projectId' in suggest.data)).toBe(true)
+    }
   })
 })
 

@@ -41,8 +41,8 @@ export async function POST(req: Request) {
     if (!body.success) {
       return apiError(body.error, 'Invalid request body', 400)
     }
-    // A body `projectId` is accepted but ignored: suggestions are filed on the
-    // chat's DB project. The client's nav project can be stale, which used to file
+    // The body names no project (one an older client sends is stripped by the
+    // schema): suggestions are filed on the chat's DB project. The client's nav project can be stale, which used to file
     // one project's facts on another (audit U3).
     const { chatId, messages } = body.data
 
