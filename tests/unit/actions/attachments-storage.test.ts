@@ -412,6 +412,41 @@ describe('deleteProject sweeps the project\'s Storage', () => {
     }
   })
 
+  // Fix round 1: supabase-js has no fetch timeout, so a Storage call that hangs
+  // must not hold the delete back. The rows go first; Storage is swept after.
+  it('deletes the project before any Storage call, so a hung Storage call cannot stop it', async () => {
+    await saveMessageAttachments(msgA, chatA, [
+      { filename: 'p.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
+    ])
+    await createArtifact({ chatId: chatA, projectId: a, type: 'pdf', title: 'Own', storagePath: `artifacts/${a}/uuid-own/own.pdf` })
+    const hang = () => new Promise<never>(() => {})
+    mockListFolder.mockImplementation(hang)
+    mockListObjects.mockImplementation(hang)
+    mockRemoveObjects.mockImplementation(hang)
+
+    void deleteProject(a)
+
+    await vi.waitFor(async () => expect((await getProjects()).map(p => p.id)).toEqual([b]))
+  })
+
+  it('makes no Storage call when the delete itself fails', async () => {
+    await saveMessageAttachments(msgA, chatA, [
+      { filename: 'p.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
+    ])
+    await createArtifact({ chatId: chatA, projectId: a, type: 'pdf', title: 'Own', storagePath: `artifacts/${b}/uuid-in/in.pdf` })
+    const spy = vi.spyOn(testDb, 'delete').mockImplementationOnce((() => { throw new Error('db down') }) as never)
+    try {
+      await expect(deleteProject(a)).rejects.toThrow('db down')
+    } finally {
+      spy.mockRestore()
+    }
+
+    expect(mockListFolder).not.toHaveBeenCalled()
+    expect(mockListObjects).not.toHaveBeenCalled()
+    expect(mockRemoveObjects).not.toHaveBeenCalled()
+    expect((await getProjects()).map(p => p.id).sort()).toEqual([a, b].sort())
+  })
+
   it('makes no Storage call when Storage is not configured', async () => {
     mockIsStorageConfigured.mockReturnValue(false)
 

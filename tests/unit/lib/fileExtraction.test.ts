@@ -122,6 +122,16 @@ describe('matchesDeclaredType — leading bytes against the declared MIME', () =
     expect(matchesDeclaredType(ZIP, XLSX)).toBe(true)
   })
 
+  // Conforming readers (Acrobat, pdf.js) find the header anywhere in the first
+  // 1024 bytes: after a BOM, leading whitespace or a prepended mail/HTTP header.
+  it('accepts a PDF whose header is not at byte 0 but within the first 1024 bytes', async () => {
+    const { matchesDeclaredType } = await import('@/lib/fileExtraction')
+    expect(matchesDeclaredType(Buffer.concat([bytes(0xef, 0xbb, 0xbf), PDF]), 'application/pdf')).toBe(true)
+    expect(matchesDeclaredType(Buffer.from('\r\n%PDF-1.4\n'), 'application/pdf')).toBe(true)
+    expect(matchesDeclaredType(Buffer.concat([Buffer.from('Content-Type: application/pdf\r\n\r\n'), PDF]), 'application/pdf')).toBe(true)
+    expect(matchesDeclaredType(Buffer.concat([Buffer.alloc(1020, 0x20), PDF]), 'application/pdf')).toBe(false)
+  })
+
   it('accepts any supported raster image under any supported image type (a renamed photo still works)', async () => {
     const { matchesDeclaredType } = await import('@/lib/fileExtraction')
     expect(matchesDeclaredType(PNG, 'image/jpeg')).toBe(true)

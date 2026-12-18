@@ -573,6 +573,16 @@ describe('POST /api/documents/process', () => {
     expect(m.commitDocumentIngest).not.toHaveBeenCalled()
   })
 
+  it('new upload: a PDF whose header follows a BOM is still ingested', async () => {
+    m.getDocumentById.mockResolvedValue({ id: 54, projectId: 1, status: 'uploading', filename: 'bom.pdf', mimeType: 'application/pdf', storagePath: 'documents/1/54/bom.pdf', chunkCount: 0 })
+    m.downloadToBuffer.mockResolvedValue(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('%PDF-1.7\nbytes')]))
+    m.extractTextFromBuffer.mockResolvedValue(extRes('A'.repeat(300)))
+    const POST = await importRoute()
+    const res = await POST(req(54) as never)
+    expect(res.status).toBe(200)
+    expect(m.commitDocumentIngest).toHaveBeenCalledWith(54, 'ready', expect.anything(), expect.any(Array))
+  })
+
   it('replace: bytes that do not match the declared type keep the document ready and remove the upload', async () => {
     m.getDocumentById.mockResolvedValue(readyDoc())
     m.downloadToBuffer.mockResolvedValue(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))

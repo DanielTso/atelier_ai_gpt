@@ -56,7 +56,9 @@ const isRasterImage = (b: Buffer) =>
   (startsWith(b, 'RIFF') && startsWith(b, 'WEBP', 8)) // WebP
 const isZip = (b: Buffer) => startsWith(b, [0x50, 0x4b, 0x03, 0x04]) // docx/xlsx are zip packages
 const SIGNATURE_CHECKS: Record<string, (b: Buffer) => boolean> = {
-  'application/pdf': b => startsWith(b, '%PDF-'),
+  // Readers (Acrobat, pdf.js under unpdf) accept the header anywhere in the
+  // first 1024 bytes: after a BOM, whitespace or a prepended mail/HTTP header.
+  'application/pdf': b => b.subarray(0, 1024).includes('%PDF-'),
   // Any supported raster format under any supported image type: a photo saved
   // with the wrong extension still renders, and none of them is scriptable.
   'image/png': isRasterImage,

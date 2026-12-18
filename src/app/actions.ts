@@ -88,14 +88,27 @@ export async function createProject(name: string) {
 }
 
 export async function deleteProject(id: number) {
-  await removeProjectStorage(id)
+  const sweep = await planProjectStorageSweep(id)
   await db.delete(projects).where(eq(projects.id, id))
+  if (sweep) await runProjectStorageSweep(sweep)
 }
 
-// The Storage objects a project delete would otherwise orphan (audit X4): run
-// BEFORE the cascade, since the rows are what tie artifact files and chat
-// attachments to the project. Best-effort: a Storage (or lookup) failure is
-// logged and never fails the delete.
+type ProjectStorageSweep = {
+  projectId: number
+  chatIds: number[]
+  // Files of an artifact the cascade does not remove (another project's, or a
+  // standalone one): never removed, even under this project's prefix.
+  keep: Set<string>
+  // This project's artifact files that live under another prefix.
+  elsewhere: string[]
+  attachmentPaths: string[]
+}
+
+// The Storage objects a project delete would otherwise orphan (audit X4). The rows
+// are what tie artifact files and chat attachments to the project, so everything
+// the sweep needs is read BEFORE the cascade; the Storage calls run only AFTER it
+// (runProjectStorageSweep), so a slow or failing Storage can never hold back or
+// fail the delete. A lookup failure is logged and the delete goes ahead unswept.
 //   - documents/<id>/ and images/<id>/: whole trees. Documents and generated
 //     images never change project, so everything under them is this project's.
 //   - artifacts/<id>/: the tree, minus files of artifacts that are no longer this
@@ -103,8 +116,8 @@ export async function deleteProject(id: number) {
 //     path they were created under. Plus the files of this project's artifacts
 //     that live under another prefix (created before their chat moved in).
 //   - each chat's attachments, exactly as deleteChat removes them.
-async function removeProjectStorage(projectId: number) {
-  if (!isStorageConfigured()) return
+async function planProjectStorageSweep(projectId: number): Promise<ProjectStorageSweep | null> {
+  if (!isStorageConfigured()) return null
   try {
     const chatIds = (await db.select({ id: chats.id }).from(chats).where(eq(chats.projectId, projectId))).map(c => c.id)
     // The artifacts the cascade removes: the project's, and any in its chats.
@@ -116,7 +129,6 @@ async function removeProjectStorage(projectId: number) {
         .where(inArray(artifactVersions.artifactId, ownedIds))).map(v => v.storagePath)
       : []
     const ownedPaths = [...new Set([...owned.map(a => a.storagePath), ...ownedVersionPaths])]
-    // Files another project's (or a standalone) artifact still uses: never removed.
     const artifactPrefix = `artifacts/${projectId}/`
     const inUse = (path: AnyColumn) => or(like(path, `${artifactPrefix}%`), ownedPaths.length ? inArray(path, ownedPaths) : undefined)
     const notOwned = (idColumn: AnyColumn) => ownedIds.length ? notInArray(idColumn, ownedIds) : undefined
@@ -125,17 +137,32 @@ async function removeProjectStorage(projectId: number) {
     const keptVersions = await db.select({ storagePath: artifactVersions.storagePath }).from(artifactVersions)
       .where(and(notOwned(artifactVersions.artifactId), inUse(artifactVersions.storagePath)))
     const keep = new Set([...keptArtifacts, ...keptVersions].map(r => r.storagePath))
+    const attachmentPaths = chatIds.length
+      ? (await db.select({ storagePath: messageAttachments.storagePath }).from(messageAttachments)
+        .where(inArray(messageAttachments.chatId, chatIds))).map(r => r.storagePath).filter((p): p is string => Boolean(p))
+      : []
+    return {
+      projectId, chatIds, keep, attachmentPaths,
+      elsewhere: ownedPaths.filter(p => !p.startsWith(artifactPrefix) && !keep.has(p)),
+    }
+  } catch (e) {
+    console.warn('[projects] storage cleanup lookup failed for project:', projectId, e instanceof Error ? e.message : e)
+    return null
+  }
+}
 
-    const elsewhere = ownedPaths.filter(p => !p.startsWith(artifactPrefix) && !keep.has(p))
-    if (elsewhere.length) await removeObjects(elsewhere).catch(e => console.warn('[projects] storage cleanup failed for paths:', elsewhere, e instanceof Error ? e.message : e))
+// Best-effort: every failure is logged, nothing is thrown.
+async function runProjectStorageSweep({ projectId, chatIds, keep, elsewhere, attachmentPaths }: ProjectStorageSweep) {
+  const removeLogged = async (paths: string[]) => {
+    if (paths.length) await removeObjects(paths).catch(e => console.warn('[projects] storage cleanup failed for paths:', paths, e instanceof Error ? e.message : e))
+  }
+  try {
+    await removeLogged(elsewhere)
     await sweepTree(`documents/${projectId}/`)
     await sweepTree(`images/${projectId}/`)
-    await sweepTree(artifactPrefix, keep)
-    if (chatIds.length) {
-      await removeAttachmentObjects(inArray(messageAttachments.chatId, chatIds))
-        .catch(e => console.warn('[projects] attachment cleanup failed:', e instanceof Error ? e.message : e))
-      await mapWithConcurrency(chatIds, 5, chatId => sweepChatPrefixes(chatId))
-    }
+    await sweepTree(`artifacts/${projectId}/`, keep)
+    await removeLogged(attachmentPaths)
+    await mapWithConcurrency(chatIds, 5, chatId => sweepChatPrefixes(chatId))
   } catch (e) {
     console.warn('[projects] storage cleanup failed for project:', projectId, e instanceof Error ? e.message : e)
   }
