@@ -149,7 +149,8 @@ describe('ingestText page stamping (PGlite)', () => {
 
   async function seedDoc(actions: Awaited<ReturnType<typeof loadReal>>['actions']) {
     const [p] = await actions.createProject('Pages')
-    const [doc] = await actions.createUploadingDocument({ projectId: p.id, filename: 'plan.pdf', mimeType: 'application/pdf', fileSize: 10 })
+    const { createUploadingDocument } = await import('@/lib/documentIngestDb')
+    const [doc] = await createUploadingDocument({ projectId: p.id, filename: 'plan.pdf', mimeType: 'application/pdf', fileSize: 10 })
     return { projectId: p.id, docId: doc.id }
   }
 

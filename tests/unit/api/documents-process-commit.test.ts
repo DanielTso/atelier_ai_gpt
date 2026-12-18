@@ -58,7 +58,7 @@ vi.mock('@/lib/fileExtraction', async (importOriginal) => ({
 
 import { POST } from '@/app/api/documents/process/route'
 import { POST as webIngest } from '@/app/api/documents/web-ingest/route'
-import { reapStaleProcessing } from '@/app/actions'
+import { reapStaleProcessing } from '@/lib/documentIngestDb'
 
 const vec = () => new Array(768).fill(0.2)
 

@@ -13,8 +13,8 @@ describe('document re-versioning actions', () => {
     const [p] = await a.createProject('Drover')
 
     // Rev 1: a "ready" document with chunks.
-    const [doc] = await a.createUploadingDocument({ projectId: p.id, filename: 'grading-revA.pdf', mimeType: 'application/pdf', fileSize: 1000 })
-    await a.updateDocumentStoragePath(doc.id, 'documents/x/1/grading-revA.pdf')
+    const [doc] = await ingestDb.createUploadingDocument({ projectId: p.id, filename: 'grading-revA.pdf', mimeType: 'application/pdf', fileSize: 1000 })
+    await ingestDb.updateDocumentStoragePath(doc.id, 'documents/x/1/grading-revA.pdf')
     await testDb.insert(documentChunks).values([
       { documentId: doc.id, projectId: p.id, chunkIndex: 0, content: 'rev A chunk 0' },
       { documentId: doc.id, projectId: p.id, chunkIndex: 1, content: 'rev A chunk 1' },

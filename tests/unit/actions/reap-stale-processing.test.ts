@@ -8,7 +8,8 @@ vi.mock('@/db', () => ({
   },
 }))
 
-import { reapStaleProcessing, getDocumentById } from '@/app/actions'
+import { getDocumentById } from '@/app/actions'
+import { reapStaleProcessing } from '@/lib/documentIngestDb'
 
 const OLD = new Date(Date.now() - 30 * 60 * 1000)  // 30 min ago (stale)
 const FRESH = new Date(Date.now() - 2 * 60 * 1000)  // 2 min ago (still running)

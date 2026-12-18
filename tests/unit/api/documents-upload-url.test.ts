@@ -16,13 +16,13 @@ async function importRoute() {
     storageBucketName: 'atelier-files',
     sanitizeStorageName: (s: string) => s.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^\.+$/, '_'),
   }))
-  vi.doMock('@/app/actions', () => ({
+  vi.doMock('@/app/actions', () => ({ getDocumentById: mockGetDocumentById }))
+  vi.doMock('@/lib/documentIngestDb', () => ({
     createUploadingDocument: mockCreateUploading,
     updateDocumentStoragePath: mockSetPath,
-    getDocumentById: mockGetDocumentById,
     deleteDocument: mockDeleteDocument,
+    updateDocumentStatus: mockUpdateDocumentStatus,
   }))
-  vi.doMock('@/lib/documentIngestDb', () => ({ updateDocumentStatus: mockUpdateDocumentStatus }))
   const { POST } = await import('@/app/api/documents/upload-url/route')
   return POST
 }

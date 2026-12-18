@@ -10,7 +10,7 @@ describe('document fidelity persistence', () => {
     const a = await import('@/app/actions')
     const ingestDb = await import('@/lib/documentIngestDb')
     const [p] = await a.createProject('Fidelity')
-    const [doc] = await a.createUploadingDocument({ projectId: p.id, filename: 'plan.pdf', mimeType: 'application/pdf', fileSize: 100 })
+    const [doc] = await ingestDb.createUploadingDocument({ projectId: p.id, filename: 'plan.pdf', mimeType: 'application/pdf', fileSize: 100 })
     await ingestDb.updateDocumentStatus(doc.id, 'ready', {
       chunkCount: 3, charCount: 5000, extractionMethod: 'vision',
       pageCount: 80, pagesExtracted: 60, extractionPartial: true,
@@ -25,7 +25,7 @@ describe('document fidelity persistence', () => {
     const a = await import('@/app/actions')
     const ingestDb = await import('@/lib/documentIngestDb')
     const [p] = await a.createProject('FidelityR')
-    const [doc] = await a.createUploadingDocument({ projectId: p.id, filename: 'a.pdf', mimeType: 'application/pdf', fileSize: 10 })
+    const [doc] = await ingestDb.createUploadingDocument({ projectId: p.id, filename: 'a.pdf', mimeType: 'application/pdf', fileSize: 10 })
     await ingestDb.commitDocumentReplacement(doc.id, p.id,
       [{ chunkIndex: 0, content: 'x', embedding: null }],
       {

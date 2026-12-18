@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createUploadingDocument, updateDocumentStoragePath, getDocumentById, deleteDocument } from '@/app/actions'
+import { getDocumentById } from '@/app/actions'
+import { createUploadingDocument, updateDocumentStoragePath, deleteDocument } from '@/lib/documentIngestDb'
 import { isStorageConfigured, createSignedUploadUrl, storageBucketName, sanitizeStorageName as sanitize } from '@/lib/storage'
 import { MAX_FILE_SIZE, isSupported, isImageUpload, getExtension } from '@/lib/fileExtraction'
 import { uploadUrlRequestSchema } from '@/lib/validation'

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getProjectDocuments, getDocumentById, deleteDocument, getDocumentRevisions, reapStaleProcessing } from '@/app/actions'
+import { getProjectDocuments, getDocumentById, getDocumentRevisions } from '@/app/actions'
+import { deleteDocument, reapStaleProcessing } from '@/lib/documentIngestDb'
 import { createSignedDownloadUrls, removeObjects, DOCUMENT_URL_TTL_SECONDS } from '@/lib/storage'
 import { apiError } from '@/lib/errors'
 import { PROJECT_CAPACITY_BYTES } from '@/lib/projectCapacity'

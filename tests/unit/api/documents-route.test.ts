@@ -12,8 +12,10 @@ async function importRoute() {
   vi.doMock('@/app/actions', () => ({
     getProjectDocuments: mockGetProjectDocuments,
     getDocumentById: mockGetDocumentById,
-    deleteDocument: mockDeleteDocument,
     getDocumentRevisions: mockGetDocumentRevisions,
+  }))
+  vi.doMock('@/lib/documentIngestDb', () => ({
+    deleteDocument: mockDeleteDocument,
     reapStaleProcessing: vi.fn(async () => []),
   }))
   vi.doMock('@/lib/storage', () => ({
