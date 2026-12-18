@@ -13,8 +13,6 @@
 
 /** Attempts allowed per key per window (a successful login clears the count). */
 export const LOGIN_MAX_ATTEMPTS = 10
-/** @deprecated Old name from when only failures were counted; use LOGIN_MAX_ATTEMPTS. */
-export const LOGIN_MAX_FAILURES = LOGIN_MAX_ATTEMPTS
 const LOGIN_WINDOW_MS = 15 * 60 * 1000 // 15 minutes
 
 type AttemptRecord = { count: number; resetAt: number }

@@ -1,12 +1,10 @@
 // Bounded-concurrency, retrying embedding. embedContents returns the embeddings so a caller
 // can embed BEFORE any write: the new-upload ingest (src/lib/ingest.ts) and the replace path
 // both commit chunks + status in one transaction afterwards (audit D2), and the message
-// backfill (src/lib/embeddingBackfill.ts) uses it too. embedChunks persists by chunk id and
-// has no production caller since the ingest moved to embedContents.
+// backfill (src/lib/embeddingBackfill.ts) uses it too.
 // Removing the 100K truncation turns a long contract into hundreds of chunks; firing them
 // all at once 429s Gemini and silently drops embeddings.
 import { generateEmbedding } from '@/lib/embeddings'
-import { updateChunkEmbedding } from '@/app/actions'
 import { mapWithConcurrency } from '@/lib/concurrency'
 
 function positiveInt(value: string | undefined, fallback: number): number {
@@ -83,32 +81,6 @@ function breakerEmbed(opts: PoolOpts) {
     return embedding
   }
   return { embedOne, aborted: () => state.tripped, skipped: () => state.skipped }
-}
-
-export async function embedChunks(
-  chunks: { id: number; content: string }[],
-  opts: PoolOpts = {},
-): Promise<{ embedded: number; failed: number; aborted: boolean }> {
-  const { embedOne, aborted } = breakerEmbed(opts)
-  let embedded = 0
-  let failed = 0
-  await mapWithConcurrency(chunks, opts.concurrency ?? DEFAULT_CONCURRENCY, async (chunk) => {
-    const embedding = await embedOne(chunk.content)
-    if (embedding) {
-      try {
-        await updateChunkEmbedding(chunk.id, embedding)
-        embedded++
-      } catch (err) {
-        // The embedding generated fine but persisting it failed (DB hiccup). Count it as a
-        // failure — never let one chunk's write error reject the pool and crash the ingest.
-        console.warn(`[embedChunks] persist failed for chunk ${chunk.id}:`, err instanceof Error ? err.message : err)
-        failed++
-      }
-    } else {
-      failed++
-    }
-  })
-  return { embedded, failed, aborted: aborted() }
 }
 
 export async function embedContents(

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createTestDb, testDb } from '../../helpers/test-db'
+import { documentChunks } from '@/db/schema'
 
 vi.mock('@/db', () => ({ get db() { return testDb } }))
 
@@ -14,7 +15,7 @@ describe('document re-versioning actions', () => {
     // Rev 1: a "ready" document with chunks.
     const [doc] = await a.createUploadingDocument({ projectId: p.id, filename: 'grading-revA.pdf', mimeType: 'application/pdf', fileSize: 1000 })
     await a.updateDocumentStoragePath(doc.id, 'documents/x/1/grading-revA.pdf')
-    await a.saveDocumentChunks([
+    await testDb.insert(documentChunks).values([
       { documentId: doc.id, projectId: p.id, chunkIndex: 0, content: 'rev A chunk 0' },
       { documentId: doc.id, projectId: p.id, chunkIndex: 1, content: 'rev A chunk 1' },
     ])

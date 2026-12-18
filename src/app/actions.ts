@@ -828,35 +828,11 @@ export async function deleteDocument(id: number) {
 
 // --- Re-versioning ---
 
-/** Remove all chunks for a document (used before re-chunking a new revision). */
-export async function deleteDocumentChunks(documentId: number) {
-  return await db.delete(documentChunks).where(eq(documentChunks.documentId, documentId)).returning()
-}
-
 /** Superseded revisions for a document, newest first (for a future history UI). */
 export async function getDocumentRevisions(documentId: number) {
   return await db.select().from(documentRevisions)
     .where(eq(documentRevisions.documentId, documentId))
     .orderBy(desc(documentRevisions.revision))
-}
-
-export async function saveDocumentChunks(chunks: {
-  documentId: number
-  projectId: number
-  chunkIndex: number
-  content: string
-  pageStart?: number | null
-  pageEnd?: number | null
-}[]) {
-  if (chunks.length === 0) return []
-  return await db.insert(documentChunks).values(chunks).returning()
-}
-
-export async function updateChunkEmbedding(chunkId: number, embedding: number[]) {
-  return await db.update(documentChunks)
-    .set({ embedding })
-    .where(eq(documentChunks.id, chunkId))
-    .returning()
 }
 
 export async function getDocumentChunks(documentId: number) {
