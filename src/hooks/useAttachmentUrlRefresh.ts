@@ -65,6 +65,7 @@ export function useAttachmentUrlRefresh({ chatId, messages, isChatBusy, updateCh
   updateChatMessages: (chatId: number, fn: (prev: UIMessage[]) => UIMessage[]) => void
 }): (url: string) => void {
   const messagesRef = useRef(messages)
+  // eslint-disable-next-line react-hooks/refs -- latest-value ref read only inside the effect's check() (timer and visibility handlers), never during render; written in render so a check fired in the same commit as a message update sees the current messages
   messagesRef.current = messages
   const inFlightRef = useRef<Set<number>>(new Set())
 

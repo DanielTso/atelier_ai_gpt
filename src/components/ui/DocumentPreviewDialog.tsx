@@ -72,7 +72,6 @@ export const DocumentPreviewDialog = memo(function DocumentPreviewDialog({
   useEffect(() => {
     if (!open) return
     if (target?.chunkId != null) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setTab('text')
     }
   }, [open, target?.chunkId])
@@ -81,7 +80,6 @@ export const DocumentPreviewDialog = memo(function DocumentPreviewDialog({
   // Preview — otherwise a prior chunk-target open leaves 'text' selected and a
   // fresh PDF open would skip its Preview tab.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!open) setTab('preview')
   }, [open])
 
@@ -93,7 +91,6 @@ export const DocumentPreviewDialog = memo(function DocumentPreviewDialog({
     const el = contentRef.current?.querySelector<HTMLElement>(`[data-chunk-id="${target.chunkId}"]`)
     if (!el) return
     el.scrollIntoView({ block: 'start' })
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setHighlightChunkId(target.chunkId)
     const timer = setTimeout(() => setHighlightChunkId(null), 1500)
     return () => clearTimeout(timer)

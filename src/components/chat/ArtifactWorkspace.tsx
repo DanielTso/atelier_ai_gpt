@@ -68,6 +68,7 @@ export function ArtifactWorkspace({ artifact, onClose, onChanged, width = 448, o
   }, [artifact.id])
   // Also when the artifact's version changes while the list is shown (a revise or
   // a restore made from this tab), so the list never misses the new version.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- loadVersions is async and sets state only after awaiting the fetch (the rule cannot see through it); the effect refetches only when the versions tab opens or the artifact version changes
   useEffect(() => { if (mode === 'versions') loadVersions() }, [mode, loadVersions, artifact.version])
 
   async function saveEdit() {

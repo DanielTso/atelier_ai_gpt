@@ -104,6 +104,7 @@ export default function Home() {
 
   // Use ref to always get current model in transport body function
   const selectedModelRef = useRef(selectedModel)
+  // eslint-disable-next-line react-hooks/refs -- latest-value ref: the chat transport body reads it at send time, and writing it in render means a send in the same commit as a model change sends the new model (an effect would lag one commit)
   selectedModelRef.current = selectedModel
 
   // Dedup for the post-turn pipeline — guards against a double-firing onFinish
@@ -141,6 +142,7 @@ export default function Home() {
   const [newChatCompose, setNewChatCompose] = useState(false)
   const [activeView, setActiveView] = useState<AppView>('home')
   const activeViewRef = useRef(activeView)
+  // eslint-disable-next-line react-hooks/refs -- latest-value ref read only inside callbacks (the nav-push suppressor), never to compute render output; written in render so a callback fired by a sibling effect in this commit sees the current view
   activeViewRef.current = activeView
   const [displayName, setDisplayName] = useState('')
 
@@ -158,14 +160,19 @@ export default function Home() {
 
   // Refs for values used in closures (must be after state declaration)
   const activeChatIdRef = useRef(activeChatId)
+  // eslint-disable-next-line react-hooks/refs -- latest-value ref read only inside callbacks and turn pipeline steps; written in render so they see the active chat of the latest commit, not the previous one
   activeChatIdRef.current = activeChatId
   const activeProjectIdRef = useRef(activeProjectId)
+  // eslint-disable-next-line react-hooks/refs -- latest-value ref read only inside callbacks; written in render so they see the active project of the latest commit
   activeProjectIdRef.current = activeProjectId
   const chatsRef = useRef(chats)
+  // eslint-disable-next-line react-hooks/refs -- latest-value ref read only inside callbacks, never during render; written in render so a handler fired by an effect in the same commit sees the latest chat list
   chatsRef.current = chats
   const standaloneChatsRef = useRef(standaloneChats)
+  // eslint-disable-next-line react-hooks/refs -- latest-value ref read only inside callbacks, never during render; written in render so a handler fired by an effect in the same commit sees the latest standalone chats
   standaloneChatsRef.current = standaloneChats
   const archivedChatsRef = useRef(archivedChats)
+  // eslint-disable-next-line react-hooks/refs -- latest-value ref read only inside callbacks, never during render; written in render so a handler fired by an effect in the same commit sees the latest archived chats
   archivedChatsRef.current = archivedChats
 
   // Get the current chat (and its project) from project, quick or archived chats
@@ -268,6 +275,7 @@ export default function Home() {
   const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorage('sidebar-collapsed', false)
   const [artifactPanelWidth, setArtifactPanelWidth] = useLocalStorage('artifact-panel-width', 448)
   const sidebarCollapsedRef = useRef(sidebarCollapsed)
+  // eslint-disable-next-line react-hooks/refs -- latest-value ref handed to useAutoCollapseSidebar and the sidebar, which read it only inside an effect (so it does not re-run on every toggle); written in render so the effect sees the current collapse state
   sidebarCollapsedRef.current = sidebarCollapsed
   // Mobile: the hamburger hides once the sidebar it opened covers it, so a
   // keyboard user is handed into the sidebar instead of dropping to <body>.
@@ -289,7 +297,9 @@ export default function Home() {
   // effort; selecting a persona sets it; the composer effort pill can override it.
   const [selectedEffort, setSelectedEffort] = useState<Effort | undefined>(defaultPersona.effort)
   const selectedEffortRef = useRef(selectedEffort)
+  // eslint-disable-next-line react-hooks/refs -- latest-value ref read only in the chat request body at send time; written in render so a send right after an effort change carries the new effort
   selectedEffortRef.current = selectedEffort
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization -- the compiler infers the useState setter setSelectedEffort as a dependency, but React guarantees a useState setter's identity is stable, so the empty dependency list is exact
   const handleEffortChange = useCallback((effort?: Effort) => setSelectedEffort(effort), [])
 
   // Grounded answers (restrict Claude to project documents + require citations).
@@ -298,6 +308,7 @@ export default function Home() {
   const { grounded, toggle: toggleGrounded, resetPick: resetGroundedPick, applyPersonaDefault: applyGroundedDefault } =
     useGroundedCompose(!!defaultPersona.grounded)
   const groundedRef = useRef(grounded)
+  // eslint-disable-next-line react-hooks/refs -- latest-value ref read only in the chat request body and turn callbacks; written in render so a send right after a grounded toggle carries the new flag
   groundedRef.current = grounded
   // Assistant message ids completed THIS SESSION with grounded on (review F3).
   // Gates the "Answered from project documents" floor caption in MessagesList —
@@ -318,6 +329,7 @@ export default function Home() {
   const scopeProjectId = scopeProjectIdFor(currentChat?.projectId, activeProjectId)
   const { excludedDocIds, setExcludedDocIds } = useDocScope(scopeProjectId)
   const excludedDocIdsRef = useRef(excludedDocIds)
+  // eslint-disable-next-line react-hooks/refs -- latest-value ref read only in the chat request body at send time; written in render so a send right after a scope change carries the new exclusions
   excludedDocIdsRef.current = excludedDocIds
 
   // Composer-level fields of the /api/chat body, read from refs at send time so
@@ -424,6 +436,7 @@ export default function Home() {
     maybeGenerateTitle,
   })
   // Keep the ref current every render so a turn always calls the latest handlers.
+  // eslint-disable-next-line react-hooks/refs -- stable forwarder pattern: onTurnStart/onTurnFinish above call through this ref, and writing it in render means a turn that finishes in the same commit as a handler change still calls the latest handlers
   turnHandlersRef.current = turnHandlers
 
   // Re-sign the open chat's attachment URLs before they expire, or when one
@@ -460,6 +473,7 @@ export default function Home() {
     if (chatError) {
       const text = chatErrorText(chatError.message)
       shownChatErrorRef.current = text
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- mirrors useChat's error object into the banner's own state (the banner also holds other messages, so it cannot be derived); setError does not feed chatError, so there is no loop
       setError(text)
     } else if (shownChatErrorRef.current != null) {
       const stale = shownChatErrorRef.current
@@ -683,6 +697,7 @@ export default function Home() {
 
   // Load Projects and all chats on mount
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- mount-time loaders: each awaits its fetch before it sets state (the rule cannot see through the async functions) and every dependency is a stable callback, so this runs once
     loadProjects()
     loadStandaloneChats()
     loadAllProjectChats()
@@ -700,6 +715,7 @@ export default function Home() {
     if (activeChatId !== null) {
       if (isStaleChatId(activeChatId, { chats, standaloneChats, archivedChats }, chatListsLoaded)) {
         navSync.suppressNextPush()
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- one-way cleanup of a stale persisted or deep-linked id once the lists have loaded; after setActiveChatId(null) the guard is false, so it cannot loop
         setActiveChatId(null)
       }
     }
@@ -714,6 +730,7 @@ export default function Home() {
   // Load chat previews when viewing a project (no active chat)
   useEffect(() => {
     if (activeProjectId && !activeChatId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- loading flag raised just before the async preview fetch and lowered in its finally; it reruns only when the project or chat changes
       setChatPreviewsLoading(true)
       getProjectChatPreviews(activeProjectId)
         .then(setChatPreviews)
@@ -771,6 +788,7 @@ export default function Home() {
       // No chat: the "home" session is never sent through, so its transcript is
       // always empty — there is nothing to clear (and a reply still streaming in
       // the chat just left stays in that chat's own session).
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- no chat is active: reset the system prompt for the new context; nothing derives it from props, and the effect runs only when activeChatId changes
       setCurrentSystemPrompt(null)
       setArtifacts([])
     }
@@ -873,6 +891,7 @@ export default function Home() {
   // project-scoped compose surface and pre-apply the project's defaults to the composer.
   // The actual chat is created on the first message send (handleSendMessage), so hitting
   // "New chat" and walking away never spawns an empty "New Chat" row.
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization -- the compiler infers the useState setters setSelectedEffort and setCurrentSystemPrompt as dependencies, but React guarantees a useState setter's identity is stable, so leaving them out of the list changes nothing
   const createChatForProject = useCallback(async (projectId: number) => {
     setActiveProjectId(projectId)
     setActiveChatId(null)
@@ -1370,6 +1389,7 @@ export default function Home() {
   }, [])
 
   // Selecting/opening any real chat exits new-chat compose mode.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- one-way reset when a real chat becomes active; guarded on activeChatId and idempotent, so it cannot loop
   useEffect(() => { if (activeChatId != null) setNewChatCompose(false) }, [activeChatId])
 
   const handleSelectStandaloneChat = useCallback((id: number) => {
@@ -1428,6 +1448,7 @@ export default function Home() {
     if (models.some(m => m.model === model)) setSelectedModel(model)
   }, [models])
 
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization -- the compiler infers the useState setter setCurrentSystemPrompt as a dependency, but React guarantees a useState setter's identity is stable, so leaving it out of the list changes nothing
   const handleSaveSystemPrompt = useCallback(async (prompt: string | null) => {
     // Persona selection resets the grounded pill to the new persona's default,
     // unless the user manually toggled it this compose (applyGroundedDefault guards).
@@ -1541,6 +1562,7 @@ export default function Home() {
     }
   }, [projects, dialogs.projectDocuments])
 
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization -- the compiler infers the useState setter setSelectedEffort as a dependency, but React guarantees a useState setter's identity is stable, so leaving it out of the list changes nothing
   const handleApplySuggestion = useCallback(async () => {
     if (!suggestedPersona) return
     await handleSaveSystemPrompt(suggestedPersona.prompt || null)

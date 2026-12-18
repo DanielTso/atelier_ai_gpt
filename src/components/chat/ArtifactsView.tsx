@@ -90,7 +90,11 @@ export function ArtifactsView({ onOpenChat, onChatCreated, sidebarCollapsedRef, 
         <div className="mb-6 flex items-center justify-between gap-4">
           <h2 className="text-2xl font-serif font-medium text-foreground">Artifacts</h2>
           <div className="flex items-center gap-2">
-            <div className="relative" onKeyDown={filterOpen ? closeOnEscape(() => setFilterOpen(false), filterTriggerRef) : undefined}>
+            <div
+              className="relative"
+              // eslint-disable-next-line react-hooks/refs -- closeOnEscape only stores the ref in the returned handler and reads .current inside it when Escape is pressed, never during render
+              onKeyDown={filterOpen ? closeOnEscape(() => setFilterOpen(false), filterTriggerRef) : undefined}
+            >
               <button ref={filterTriggerRef} aria-expanded={filterOpen} onClick={() => setFilterOpen(o => !o)} className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground hover:bg-accent">
                 Filter by {FILTERS.find(f => f.value === typeFilter)!.label} <ChevronDown className="h-3.5 w-3.5" />
               </button>
@@ -105,7 +109,11 @@ export function ArtifactsView({ onOpenChat, onChatCreated, sidebarCollapsedRef, 
                 </div>
               )}
             </div>
-            <div className="relative" onKeyDown={newOpen ? closeOnEscape(() => setNewOpen(false), newTriggerRef) : undefined}>
+            <div
+              className="relative"
+              // eslint-disable-next-line react-hooks/refs -- closeOnEscape only stores the ref in the returned handler and reads .current inside it when Escape is pressed, never during render
+              onKeyDown={newOpen ? closeOnEscape(() => setNewOpen(false), newTriggerRef) : undefined}
+            >
               <button ref={newTriggerRef} aria-expanded={newOpen} disabled={creating} onClick={() => setNewOpen(o => !o)} className="flex items-center gap-1.5 rounded-lg bg-foreground px-3 py-1.5 text-sm text-background hover:opacity-90 disabled:opacity-60">
                 {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} New artifact <ChevronDown className="h-3.5 w-3.5" />
               </button>

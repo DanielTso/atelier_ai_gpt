@@ -56,6 +56,7 @@ export function ImagesView({ projects }: ImagesViewProps) {
   const promptRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loading flag raised just before the async gallery fetch and lowered in its finally; the effect reruns only when the filter changes
     setLoading(true)
     const arg = filter === 'all' ? undefined : filter === 'standalone' ? null : filter
     getGeneratedImages(arg)

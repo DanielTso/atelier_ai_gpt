@@ -42,6 +42,7 @@ export function useLocalStorage<T>(
         if (!validate || validate(parsed)) {
           rawRef.current = item
           userSetRef.current = false
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- deliberate post-mount hydration: state starts at initialValue so it matches the server render and adopts the stored value here; userSetRef is lowered first so the adopted value is not written back
           setStoredValue(parsed as T)
           adopted = true
         }

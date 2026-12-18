@@ -38,7 +38,6 @@ export const ChatHeader = memo(function ChatHeader({
 
   // Sync local edit state when prop changes (valid draft-state pattern)
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setEditedTitle(chatTitle || "")
   }, [chatTitle])
 
