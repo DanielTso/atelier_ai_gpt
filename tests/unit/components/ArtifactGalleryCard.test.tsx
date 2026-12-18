@@ -37,6 +37,30 @@ describe('ArtifactGalleryCard', () => {
     expect(onOpen).toHaveBeenCalledWith(7)
   })
 
+  // F11: a native button is the card's keyboard entry point (Enter and Space
+  // click it); its click bubbles to the card's handler exactly once.
+  it('opens from the keyboard through the title button, once', () => {
+    const onOpen = vi.fn()
+    render(<ArtifactGalleryCard artifact={art} onOpen={onOpen} />)
+    const open = screen.getByRole('button', { name: 'Quarterly Report' })
+    open.focus()
+    expect(document.activeElement).toBe(open)
+    fireEvent.click(open)
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    expect(open.querySelector('button, a')).toBeNull()
+  })
+
+  // F7: the hover-only Download link is revealed by keyboard focus.
+  it('reveals the hover-only download link on keyboard focus', () => {
+    render(<ArtifactGalleryCard artifact={art} onOpen={() => {}} />)
+    const link = screen.getByRole('link', { name: /download/i })
+    link.focus()
+    expect(document.activeElement).toBe(link)
+    expect(link.className).toContain('opacity-0')
+    expect(link.className).toContain('focus-visible:opacity-100')
+    expect(link.className).toContain('group-has-focus-visible:opacity-100')
+  })
+
   it('source chip click opens the chat and does not open the artifact', () => {
     const onOpen = vi.fn(); const onOpenChat = vi.fn()
     render(<ArtifactGalleryCard artifact={art} onOpen={onOpen} onOpenChat={onOpenChat} />)

@@ -255,6 +255,15 @@ export default function Home() {
   const [artifactPanelWidth, setArtifactPanelWidth] = useLocalStorage('artifact-panel-width', 448)
   const sidebarCollapsedRef = useRef(sidebarCollapsed)
   sidebarCollapsedRef.current = sidebarCollapsed
+  // Mobile: the hamburger hides once the sidebar it opened covers it, so a
+  // keyboard user is handed into the sidebar instead of dropping to <body>.
+  const sidebarWrapperRef = useRef<HTMLDivElement>(null)
+  const focusSidebarOnOpenRef = useRef(false)
+  useEffect(() => {
+    if (sidebarCollapsed || !focusSidebarOnOpenRef.current) return
+    focusSidebarOnOpenRef.current = false
+    sidebarWrapperRef.current?.querySelector<HTMLElement>('button, a[href], input')?.focus()
+  }, [sidebarCollapsed])
 
   // Appearance settings
   const { fontSize, setFontSize, messageDensity, setMessageDensity } = useAppearanceSettings()
@@ -1576,10 +1585,14 @@ export default function Home() {
       fontSize === 'small' && 'text-sm',
       fontSize === 'large' && 'text-lg',
     )}>
-      <div className={cn(
-        "shrink-0 transition-transform duration-300",
+      {/* Below md the sidebar overlays the page (z-30) and covers the hamburger
+          (z-20); its own Collapse button closes it. Off-canvas it is also
+          invisible, so the keyboard cannot tab into it (the visibility
+          transition keeps the slide-out animation). */}
+      <div ref={sidebarWrapperRef} className={cn(
+        "shrink-0 transition-[transform,visibility] duration-300",
         "max-md:absolute max-md:z-30 max-md:h-[calc(100vh-2rem)]",
-        sidebarCollapsed && "max-md:-translate-x-[120%]",
+        sidebarCollapsed && "max-md:-translate-x-[120%] max-md:invisible",
       )}>
         <Sidebar
           projects={projects}
@@ -1594,10 +1607,16 @@ export default function Home() {
 
       {/* Main Chat Area */}
       <main className="flex-1 flex flex-col glass-panel rounded-2xl overflow-hidden relative">
+        {/* Hidden while the open sidebar covers it (the transition keeps it
+            visible until the slide-in ends), so focus never sits under it. */}
         <button
-          onClick={() => setSidebarCollapsed(prev => !prev)}
-          className="md:hidden absolute top-3 left-3 z-20 p-2 rounded-lg hover:bg-accent text-muted-foreground"
+          onClick={() => { focusSidebarOnOpenRef.current = true; setSidebarCollapsed(prev => !prev) }}
+          className={cn(
+            "md:hidden absolute top-3 left-3 z-20 p-2 rounded-lg hover:bg-accent text-muted-foreground transition-[visibility] duration-300",
+            !sidebarCollapsed && "invisible",
+          )}
           aria-label="Toggle sidebar"
+          aria-expanded={!sidebarCollapsed}
         >
           <Menu className="h-5 w-5" />
         </button>

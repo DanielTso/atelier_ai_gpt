@@ -6,6 +6,9 @@ import { MoreHorizontal, FolderInput, Pencil, Archive, Trash2, MessageCircle, Ar
 import { cn, formatUsd } from '@/lib/utils'
 import type { Project } from '@/components/chat/sidebar/types'
 
+// The keys Radix's menu trigger consumes to open the menu.
+const MENU_OPEN_KEYS = new Set(['Enter', ' ', 'ArrowDown'])
+
 interface ChatContextMenuProps {
   chatId: number
   currentProjectId: number | null
@@ -75,8 +78,10 @@ export const ChatContextMenu = memo(function ChatContextMenu({
       <DropdownMenu.Trigger asChild>
         <button
           onClick={(e) => e.stopPropagation()}
+          // The keys that open the menu must not also reach the row it sits in.
+          onKeyDown={(e) => { if (MENU_OPEN_KEYS.has(e.key)) e.stopPropagation() }}
           aria-label="Chat options"
-          className="opacity-0 group-hover:opacity-100 p-1 hover:bg-accent rounded transition-all"
+          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 group-has-focus-visible:opacity-100 p-1 hover:bg-accent rounded transition-all"
         >
           <MoreHorizontal className="h-3.5 w-3.5" />
         </button>
@@ -88,6 +93,9 @@ export const ChatContextMenu = memo(function ChatContextMenu({
           sideOffset={5}
           align="end"
           onClick={(e) => e.stopPropagation()}
+          // Keys pressed in the open menu belong to it: React bubbles them out
+          // of the portal to the row (which may open the chat) and the page.
+          onKeyDown={(e) => e.stopPropagation()}
         >
           {costLabel && (
             <>
@@ -101,7 +109,7 @@ export const ChatContextMenu = memo(function ChatContextMenu({
             // Archived chat menu
             <>
               <DropdownMenu.Item
-                className="flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none hover:bg-accent transition-colors"
+                className="flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none hover:bg-accent focus:bg-accent transition-colors"
                 onSelect={() => onRestore?.(chatId)}
               >
                 <ArchiveRestore className="h-3.5 w-3.5" />
@@ -120,7 +128,7 @@ export const ChatContextMenu = memo(function ChatContextMenu({
             // Active chat menu
             <>
               <DropdownMenu.Sub>
-                <DropdownMenu.SubTrigger className="flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none hover:bg-accent transition-colors data-[state=open]:bg-accent">
+                <DropdownMenu.SubTrigger className="flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none hover:bg-accent focus:bg-accent transition-colors data-[state=open]:bg-accent">
                   <FolderInput className="h-3.5 w-3.5" />
                   Move to...
                   <span className="ml-auto text-muted-foreground">▸</span>
@@ -132,7 +140,7 @@ export const ChatContextMenu = memo(function ChatContextMenu({
                   >
                     <DropdownMenu.Item
                       className={cn(
-                        "flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none hover:bg-accent transition-colors",
+                        "flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none hover:bg-accent focus:bg-accent transition-colors",
                         currentProjectId === null && "text-primary"
                       )}
                       onSelect={() => onMove(chatId, null)}
@@ -149,7 +157,7 @@ export const ChatContextMenu = memo(function ChatContextMenu({
                       <DropdownMenu.Item
                         key={project.id}
                         className={cn(
-                          "flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none hover:bg-accent transition-colors",
+                          "flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none hover:bg-accent focus:bg-accent transition-colors",
                           currentProjectId === project.id && "text-primary"
                         )}
                         onSelect={() => onMove(chatId, project.id)}
@@ -164,7 +172,7 @@ export const ChatContextMenu = memo(function ChatContextMenu({
               </DropdownMenu.Sub>
 
               <DropdownMenu.Item
-                className="flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none hover:bg-accent transition-colors"
+                className="flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none hover:bg-accent focus:bg-accent transition-colors"
                 onSelect={() => onRename(chatId)}
               >
                 <Pencil className="h-3.5 w-3.5" />
@@ -172,7 +180,7 @@ export const ChatContextMenu = memo(function ChatContextMenu({
               </DropdownMenu.Item>
 
               <DropdownMenu.Item
-                className="flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none hover:bg-accent transition-colors"
+                className="flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none hover:bg-accent focus:bg-accent transition-colors"
                 onSelect={() => onArchive(chatId)}
               >
                 <Archive className="h-3.5 w-3.5" />

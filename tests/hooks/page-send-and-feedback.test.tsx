@@ -232,7 +232,8 @@ describe('Home — which errors clear themselves', () => {
     await act(async () => { fireEvent.keyDown(textarea, { key: 'Enter' }) })
     expect(await screen.findByText('Upstream failed')).toBeTruthy()
 
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /new chat/i })) })
+    // Exact name: the sidebar nav button, not a Recents row titled "New Chat".
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'New chat' })) })
     await waitFor(() => expect(screen.queryByText('Upstream failed')).toBeNull())
   })
 })
@@ -254,6 +255,42 @@ describe('Home — command palette from a tab view (U7)', () => {
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Projects' })).toBeNull())
     await waitFor(() => expect(action('getChatWithContext')).toHaveBeenCalledWith(9))
     expect(await composer()).toBeTruthy()
+  })
+})
+
+// F15: below md the open sidebar (z-30) covers the hamburger (z-20). jsdom
+// cannot see z-order or media queries, so these assert the classes that keep
+// the covered hamburger and the off-canvas sidebar out of the tab order.
+describe('Home — mobile sidebar and its hamburger (F15)', () => {
+  const sidebarWrapper = () => document.querySelector('aside')!.parentElement as HTMLElement
+
+  it('the hamburger is hidden while the open sidebar covers it, and the off-canvas sidebar is hidden', async () => {
+    render(<Home />)
+    const toggle = await screen.findByRole('button', { name: 'Toggle sidebar' })
+
+    // Open (the default): the sidebar's own Collapse button is the way out;
+    // the covered hamburger is not focusable.
+    expect(toggle.classList.contains('invisible')).toBe(true)
+    expect(toggle.classList.contains('z-20')).toBe(true)
+    expect(sidebarWrapper().classList.contains('max-md:z-30')).toBe(true)
+    expect(sidebarWrapper().classList.contains('max-md:invisible')).toBe(false)
+
+    // Collapsed: off-canvas and hidden below md; the hamburger is back.
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' })) })
+    expect(sidebarWrapper().classList.contains('max-md:-translate-x-[120%]')).toBe(true)
+    expect(sidebarWrapper().classList.contains('max-md:invisible')).toBe(true)
+    expect(toggle.classList.contains('invisible')).toBe(false)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('opening the sidebar from the hamburger moves focus into the sidebar', async () => {
+    localStorage.setItem('sidebar-collapsed', 'true')
+    render(<Home />)
+    const toggle = await screen.findByRole('button', { name: 'Toggle sidebar' })
+    await waitFor(() => expect(toggle.classList.contains('invisible')).toBe(false))
+    toggle.focus()
+    await act(async () => { fireEvent.click(toggle) })
+    await waitFor(() => expect(sidebarWrapper().contains(document.activeElement)).toBe(true))
   })
 })
 

@@ -129,6 +129,18 @@ describe('ChatInputArea attachments', () => {
     expect(screen.getAllByRole('img')).toHaveLength(1)
   })
 
+  // F7: the thumbnail's hover-only remove button is revealed by keyboard focus.
+  it('the hover-only remove button on a thumbnail is focusable and revealed by keyboard focus', async () => {
+    const { container } = render(<Harness />)
+    attach(container, [new File([bytes(512)], 'site.png', { type: 'image/png' })])
+    await screen.findByAltText('site.png')
+    const remove = screen.getByTitle('Remove image')
+    remove.focus()
+    expect(document.activeElement).toBe(remove)
+    expect(remove.className).toContain('opacity-0')
+    expect(remove.className).toContain('focus-visible:opacity-100')
+  })
+
   it('hands every attachable image to the downscaler', async () => {
     const { container } = render(<Harness />)
     attach(container, [

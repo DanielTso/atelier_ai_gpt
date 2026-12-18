@@ -32,7 +32,14 @@ export const ArtifactGalleryCard = memo(function ArtifactGalleryCard({ artifact,
     >
       <ArtifactThumbnail artifact={artifact} />
       <div className="flex flex-1 flex-col gap-1.5 p-3">
-        <p className="line-clamp-2 text-sm font-medium text-foreground">{artifact.title}</p>
+        {/* Keyboard entry point: its click (Enter/Space) bubbles to the card's
+            onClick, so the card opens once however it is activated. */}
+        <button
+          type="button"
+          className="block w-full cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="line-clamp-2 text-sm font-medium text-foreground">{artifact.title}</span>
+        </button>
         <div className="mt-auto flex items-center gap-2 text-[11px] text-muted-foreground">
           <span className="uppercase tracking-wide">{label}</span>
           <span aria-hidden>·</span>
@@ -54,7 +61,7 @@ export const ArtifactGalleryCard = memo(function ArtifactGalleryCard({ artifact,
               rel="noreferrer"
               onClick={(e) => e.stopPropagation()}
               className={cn('inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] opacity-0 transition-opacity',
-                'bg-primary text-primary-foreground hover:bg-primary/90 group-hover:opacity-100')}
+                'bg-primary text-primary-foreground hover:bg-primary/90 group-hover:opacity-100 focus-visible:opacity-100 group-has-focus-visible:opacity-100')}
             >
               <Download className="h-3 w-3" /> Download
             </a>

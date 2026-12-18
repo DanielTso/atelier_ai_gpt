@@ -22,6 +22,16 @@ describe('ChatHeader breadcrumb', () => {
     expect(onProjectClick).toHaveBeenCalled()
   })
 
+  // F7: the hover-only edit-title button is revealed by keyboard focus.
+  it('the edit-title button is focusable and revealed by keyboard focus', () => {
+    render(<ChatHeader chatId={1} chatTitle="Plan Chat" onTitleChange={vi.fn()} />)
+    const edit = screen.getByRole('button', { name: 'Edit chat title' })
+    edit.focus()
+    expect(document.activeElement).toBe(edit)
+    expect(edit.className).toContain('opacity-0')
+    expect(edit.className).toContain('focus-visible:opacity-100')
+  })
+
   it('marks a chat with no project as a quick chat', () => {
     render(<ChatHeader chatId={2} chatTitle="Random thoughts" projectName={null} />)
     expect(screen.getByText('Quick chat')).toBeTruthy()

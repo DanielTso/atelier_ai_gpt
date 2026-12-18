@@ -59,14 +59,23 @@ export const ChatItem = memo(function ChatItem({
       onClick={handleClick}
       className={cn(
         "flex items-center gap-2 cursor-pointer text-sm transition-colors group px-2 py-1.5 rounded-lg",
-        isArchived && "opacity-60 hover:opacity-100",
+        isArchived && "opacity-60 hover:opacity-100 has-focus-visible:opacity-100",
         isActive
           ? "text-primary font-medium bg-primary/10"
           : "text-muted-foreground hover:text-foreground hover:bg-accent",
       )}
     >
       <MessageSquare className="h-3.5 w-3.5 shrink-0" />
-      {titleSpan('flex-1')}
+      {/* Keyboard entry point: Enter/Space click this button and the click
+          bubbles to the row's onClick, so the row opens once whether it is
+          clicked anywhere or activated from the keyboard. A sibling of the
+          menu trigger, never its parent. */}
+      <button
+        type="button"
+        className="flex min-w-0 flex-1 cursor-pointer rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {titleSpan('flex-1')}
+      </button>
       <ChatContextMenu
         chatId={chat.id}
         currentProjectId={currentProjectId ?? chat.projectId}

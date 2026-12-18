@@ -46,7 +46,7 @@ export const EffortPill = memo(function EffortPill({ value, levels, onChange, si
             <DropdownMenu.Item
               key={level}
               className={cn(
-                'flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none transition-colors hover:bg-accent',
+                'flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none transition-colors hover:bg-accent focus:bg-accent',
                 value === level && 'bg-primary/10 text-primary'
               )}
               onSelect={() => { onChange(level); setOpen(false) }}

@@ -54,7 +54,7 @@ export function MessageActions({
           <DropdownMenu.Item
             className={cn(
               "flex items-center gap-2 px-3 py-2 text-sm rounded-md cursor-pointer outline-none",
-              "text-foreground/80 hover:bg-accent hover:text-foreground",
+              "text-foreground/80 hover:bg-accent hover:text-foreground focus:bg-accent focus:text-foreground",
               "transition-colors"
             )}
             onSelect={handleCopy}
@@ -67,7 +67,7 @@ export function MessageActions({
             <DropdownMenu.Item
               className={cn(
                 "flex items-center gap-2 px-3 py-2 text-sm rounded-md cursor-pointer outline-none",
-                "text-foreground/80 hover:bg-accent hover:text-foreground",
+                "text-foreground/80 hover:bg-accent hover:text-foreground focus:bg-accent focus:text-foreground",
                 "transition-colors"
               )}
               onSelect={onRegenerate}
@@ -83,7 +83,7 @@ export function MessageActions({
               <DropdownMenu.Item
                 className={cn(
                   "flex items-center gap-2 px-3 py-2 text-sm rounded-md cursor-pointer outline-none",
-                  "text-destructive hover:bg-destructive/10",
+                  "text-destructive hover:bg-destructive/10 focus:bg-destructive/10",
                   "transition-colors"
                 )}
                 onSelect={onDelete}

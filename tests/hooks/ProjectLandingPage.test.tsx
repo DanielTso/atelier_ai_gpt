@@ -87,11 +87,35 @@ describe('ProjectLandingPage chat rows', () => {
     expect(chatActions.deleteChat).not.toHaveBeenCalled()
   })
 
-  it('opens a chat via keyboard (Enter) on the focused row', () => {
+  // F11: the row's keyboard entry point is a native button (Enter and Space
+  // click it; jsdom has no key-to-click synthesis, so the click is fired
+  // directly) that sits beside the menu trigger instead of containing it.
+  it('opens a chat from the keyboard through the row title button, once', () => {
     const { onSelectChat } = renderPage()
-    const row = screen.getByText('RFI log').closest('[role="button"][tabindex="0"]')!
-    fireEvent.keyDown(row, { key: 'Enter' })
+    const title = screen.getByRole('button', { name: 'RFI log' })
+    expect(title.tagName).toBe('BUTTON')
+    title.focus()
+    expect(document.activeElement).toBe(title)
+    fireEvent.click(title)
+    expect(onSelectChat).toHaveBeenCalledTimes(1)
     expect(onSelectChat).toHaveBeenCalledWith(13)
+  })
+
+  it('nests no interactive element inside another', () => {
+    renderPage()
+    expect(document.querySelector('[role="button"] button')).toBeNull()
+    expect(document.querySelector('button button')).toBeNull()
+  })
+
+  // U15: keys that open the row's chat menu used to bubble to the row's
+  // Enter/Space handler and open the chat as well.
+  it('Enter on the chat menu trigger opens the menu, not the chat', async () => {
+    const { onSelectChat } = renderPage()
+    const trigger = screen.getAllByRole('button', { name: 'Chat options' })[0]
+    fireEvent.keyDown(trigger, { key: 'Enter' })
+    expect(await screen.findByRole('menuitem', { name: 'Rename' })).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Rename' }), { key: 'ArrowDown' })
+    expect(onSelectChat).not.toHaveBeenCalled()
   })
 
   it('does not open the chat when the menu trigger is clicked', () => {

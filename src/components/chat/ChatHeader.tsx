@@ -119,7 +119,7 @@ export const ChatHeader = memo(function ChatHeader({
             {chatId && onTitleChange && (
               <button
                 onClick={() => setIsEditing(true)}
-                className="opacity-0 group-hover:opacity-100 p-1 hover:bg-accent rounded transition-all"
+                className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 hover:bg-accent rounded transition-all"
                 title="Edit chat title"
               >
                 <Edit2 className="h-3 w-3 text-muted-foreground" />
@@ -147,7 +147,7 @@ export const ChatHeader = memo(function ChatHeader({
             >
               <DropdownMenu.Item
                 onClick={() => onOpenProjectSettings(projectId)}
-                className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer hover:bg-accent outline-none transition-colors"
+                className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer hover:bg-accent focus:bg-accent outline-none transition-colors"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
                 Project settings

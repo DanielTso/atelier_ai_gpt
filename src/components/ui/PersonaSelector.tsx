@@ -82,7 +82,7 @@ export const PersonaSelector = memo(function PersonaSelector({
               key={persona.id}
               className={cn(
                 "flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none transition-colors",
-                "hover:bg-accent",
+                "hover:bg-accent focus:bg-accent",
                 currentPersona.id === persona.id && "bg-primary/10 text-primary"
               )}
               onSelect={() => handleSelect(persona)}
@@ -107,7 +107,7 @@ export const PersonaSelector = memo(function PersonaSelector({
             <>
               <DropdownMenu.Separator className="h-px bg-border my-1" />
               <DropdownMenu.Item
-                className="flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none hover:bg-accent text-muted-foreground"
+                className="flex items-center gap-2 px-2 py-1.5 text-sm rounded cursor-pointer outline-none hover:bg-accent focus:bg-accent text-muted-foreground"
                 onSelect={() => { onCustomize(); setOpen(false) }}
               >
                 <Settings2 className="h-4 w-4" />

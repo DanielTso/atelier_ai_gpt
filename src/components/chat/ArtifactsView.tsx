@@ -23,6 +23,18 @@ const FILTERS: { value: ArtifactTypeFilter; label: string }[] = [
 ]
 const NEW_TYPES: ArtifactType[] = ['html', 'docx', 'pdf', 'pptx', 'xlsx', 'code']
 
+// Keyboard close for the two hand-rolled dropdowns below (they otherwise close
+// on mouse-leave or a pick): Escape anywhere in the dropdown closes it and
+// hands focus back to its trigger.
+function closeOnEscape(close: () => void, triggerRef: RefObject<HTMLButtonElement | null>) {
+  return (e: React.KeyboardEvent) => {
+    if (e.key !== 'Escape') return
+    e.stopPropagation()
+    close()
+    triggerRef.current?.focus()
+  }
+}
+
 export function ArtifactsView({ onOpenChat, sidebarCollapsedRef, setSidebarCollapsed }: {
   onOpenChat?: (chatId: number) => void
   sidebarCollapsedRef?: RefObject<boolean>
@@ -37,6 +49,8 @@ export function ArtifactsView({ onOpenChat, sidebarCollapsedRef, setSidebarColla
   const [activeId, setActiveId] = useState<number | null>(null)
   const [openInEdit, setOpenInEdit] = useState(false)
   const [panelWidth, setPanelWidth] = useLocalStorage('artifact-panel-width', 448)
+  const filterTriggerRef = useRef<HTMLButtonElement>(null)
+  const newTriggerRef = useRef<HTMLButtonElement>(null)
 
   const reload = () => getAllArtifacts().then(setArtifacts).catch(() => setArtifacts([]))
   useEffect(() => { reload() }, [])
@@ -71,8 +85,8 @@ export function ArtifactsView({ onOpenChat, sidebarCollapsedRef, setSidebarColla
         <div className="mb-6 flex items-center justify-between gap-4">
           <h2 className="text-2xl font-serif font-medium text-foreground">Artifacts</h2>
           <div className="flex items-center gap-2">
-            <div className="relative">
-              <button onClick={() => setFilterOpen(o => !o)} className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground hover:bg-accent">
+            <div className="relative" onKeyDown={filterOpen ? closeOnEscape(() => setFilterOpen(false), filterTriggerRef) : undefined}>
+              <button ref={filterTriggerRef} aria-expanded={filterOpen} onClick={() => setFilterOpen(o => !o)} className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground hover:bg-accent">
                 Filter by {FILTERS.find(f => f.value === typeFilter)!.label} <ChevronDown className="h-3.5 w-3.5" />
               </button>
               {filterOpen && (
@@ -86,8 +100,8 @@ export function ArtifactsView({ onOpenChat, sidebarCollapsedRef, setSidebarColla
                 </div>
               )}
             </div>
-            <div className="relative">
-              <button disabled={creating} onClick={() => setNewOpen(o => !o)} className="flex items-center gap-1.5 rounded-lg bg-foreground px-3 py-1.5 text-sm text-background hover:opacity-90 disabled:opacity-60">
+            <div className="relative" onKeyDown={newOpen ? closeOnEscape(() => setNewOpen(false), newTriggerRef) : undefined}>
+              <button ref={newTriggerRef} aria-expanded={newOpen} disabled={creating} onClick={() => setNewOpen(o => !o)} className="flex items-center gap-1.5 rounded-lg bg-foreground px-3 py-1.5 text-sm text-background hover:opacity-90 disabled:opacity-60">
                 {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} New artifact <ChevronDown className="h-3.5 w-3.5" />
               </button>
               {newOpen && (

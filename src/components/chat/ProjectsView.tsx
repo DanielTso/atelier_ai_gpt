@@ -108,7 +108,7 @@ export function ProjectsView({
                   <DropdownMenu.Item
                     key={key}
                     onClick={() => setSort(key)}
-                    className="flex items-center px-3 py-2 text-sm rounded-lg cursor-pointer hover:bg-accent outline-none transition-colors"
+                    className="flex items-center px-3 py-2 text-sm rounded-lg cursor-pointer hover:bg-accent focus:bg-accent outline-none transition-colors"
                   >
                     {SORT_LABELS[key]}
                   </DropdownMenu.Item>
@@ -217,14 +217,14 @@ export function ProjectsView({
                       >
                         <DropdownMenu.Item
                           onClick={() => togglePin(p.id)}
-                          className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer hover:bg-accent outline-none transition-colors"
+                          className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer hover:bg-accent focus:bg-accent outline-none transition-colors"
                         >
                           <Pin className={`h-3.5 w-3.5 ${pinned ? 'text-primary fill-current' : 'text-muted-foreground'}`} />
                           {pinned ? 'Unpin' : 'Pin'}
                         </DropdownMenu.Item>
                         <DropdownMenu.Item
                           onClick={() => onRenameProject(p.id)}
-                          className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer hover:bg-accent outline-none transition-colors"
+                          className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer hover:bg-accent focus:bg-accent outline-none transition-colors"
                         >
                           <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
                           Rename
@@ -232,7 +232,7 @@ export function ProjectsView({
                         {onOpenProjectSettings && (
                           <DropdownMenu.Item
                             onClick={() => onOpenProjectSettings(p.id)}
-                            className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer hover:bg-accent outline-none transition-colors"
+                            className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer hover:bg-accent focus:bg-accent outline-none transition-colors"
                           >
                             <SlidersHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
                             Project settings
@@ -240,7 +240,7 @@ export function ProjectsView({
                         )}
                         <DropdownMenu.Item
                           onClick={() => onDeleteProject(p.id)}
-                          className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer text-destructive hover:bg-destructive/10 outline-none transition-colors"
+                          className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer text-destructive hover:bg-destructive/10 focus:bg-destructive/10 outline-none transition-colors"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           Delete

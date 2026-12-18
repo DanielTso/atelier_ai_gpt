@@ -70,4 +70,35 @@ describe('DocumentCard', () => {
     render(<DocumentCard doc={base} onOpen={() => {}} onDelete={() => {}} />)
     expect(screen.queryByText(/partial/i)).toBeNull()
   })
+
+  // F11: the card was a click-only div. Its keyboard entry point is a native
+  // button (Enter and Space click it; jsdom does not synthesise that, so the
+  // click is fired directly) that does not contain the action buttons.
+  it('opens from the keyboard through the filename button, once', () => {
+    const onOpen = vi.fn()
+    render(<DocumentCard doc={base} onOpen={onOpen} onDelete={() => {}} onReplace={() => {}} />)
+    const open = screen.getByRole('button', { name: 'GradingPlan.pdf' })
+    open.focus()
+    expect(document.activeElement).toBe(open)
+    fireEvent.click(open)
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    expect(open.querySelector('button')).toBeNull()
+  })
+
+  // F7: the hover-revealed actions are focusable and revealed by keyboard focus
+  // on them or anywhere in the card.
+  it('reveals the hover-only actions on keyboard focus', () => {
+    const onDelete = vi.fn()
+    const onOpen = vi.fn()
+    render(<DocumentCard doc={base} onOpen={onOpen} onDelete={onDelete} onReplace={() => {}} />)
+    const del = screen.getByRole('button', { name: 'Delete document' })
+    del.focus()
+    expect(document.activeElement).toBe(del)
+    const actions = del.parentElement!
+    expect(actions.className).toContain('opacity-0')
+    expect(actions.className).toContain('group-has-focus-visible:opacity-100')
+    fireEvent.click(del)
+    expect(onDelete).toHaveBeenCalledTimes(1)
+    expect(onOpen).not.toHaveBeenCalled()
+  })
 })

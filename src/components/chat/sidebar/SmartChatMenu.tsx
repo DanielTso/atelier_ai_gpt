@@ -17,7 +17,7 @@ export function SmartChatMenu({ sortedProjects, variant }: SmartChatMenuProps) {
     <>
       <DropdownMenu.Item
         onClick={actions.createStandaloneChat}
-        className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer hover:bg-accent outline-none transition-colors"
+        className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer hover:bg-accent focus:bg-accent outline-none transition-colors"
       >
         <Zap className="h-3.5 w-3.5 text-muted-foreground" />
         Quick Chat
@@ -27,7 +27,7 @@ export function SmartChatMenu({ sortedProjects, variant }: SmartChatMenuProps) {
         <DropdownMenu.Item
           key={p.id}
           onClick={() => actions.createChatInProject(p.id)}
-          className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer hover:bg-accent outline-none transition-colors"
+          className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer hover:bg-accent focus:bg-accent outline-none transition-colors"
         >
           <Folder className="h-3.5 w-3.5 text-muted-foreground" />
           <span className="truncate">{p.name}</span>

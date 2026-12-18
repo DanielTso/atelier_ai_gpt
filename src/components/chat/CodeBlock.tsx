@@ -74,7 +74,7 @@ export function CodeBlock({ children, className }: CodeBlockProps) {
     <div className="relative group">
       <button
         onClick={handleCopy}
-        className="absolute right-2 top-2 p-1.5 rounded-lg bg-muted hover:bg-accent opacity-0 group-hover:opacity-100 transition-all duration-200 z-10"
+        className="absolute right-2 top-2 p-1.5 rounded-lg bg-muted hover:bg-accent opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all duration-200 z-10"
         title={copied ? "Copied!" : "Copy code"}
       >
         {copied ? (

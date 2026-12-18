@@ -89,6 +89,33 @@ describe('ArchivedChatsSection', () => {
     expect(spy('selectChat')).not.toHaveBeenCalled()
   })
 
+  // F11 (follow-up from the B review): archived rows were click-only divs.
+  // A native button is what Enter and Space activate; jsdom has no key-to-click
+  // synthesis, so the click a key press dispatches is fired directly.
+  it('archived rows are keyboard-reachable buttons that open the chat once', () => {
+    const { actions, spy } = recordingActions()
+    renderSection(archived, actions)
+    fireEvent.click(screen.getByRole('button', { name: /archived/i }))
+    const row = screen.getByRole('button', { name: 'Project archive' })
+    expect(row.tagName).toBe('BUTTON')
+    expect(row.getAttribute('type')).toBe('button')
+    row.focus()
+    expect(document.activeElement).toBe(row)
+    fireEvent.click(row)
+    expect(spy('openChat')).toHaveBeenCalledTimes(1)
+    expect(spy('openChat')).toHaveBeenCalledWith(7, 5)
+    // The dimmed archived row comes to full opacity on keyboard focus, as on hover.
+    expect(row.parentElement!.className).toContain('has-focus-visible:opacity-100')
+  })
+
+  it('the row button does not contain the menu trigger (no nested interactive elements)', () => {
+    renderSection(archived)
+    fireEvent.click(screen.getByRole('button', { name: /archived/i }))
+    const row = screen.getByRole('button', { name: 'Quick archive' })
+    expect(row.querySelector('button')).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Chat options' })).toHaveLength(2)
+  })
+
   it('opens a standalone archived chat with no project', () => {
     const { actions, spy } = recordingActions()
     renderSection(archived, actions)

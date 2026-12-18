@@ -112,7 +112,7 @@ export const ProjectLandingPage = memo(function ProjectLandingPage({
               >
                 <DropdownMenu.Item
                   onClick={onRename}
-                  className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer hover:bg-accent outline-none transition-colors"
+                  className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer hover:bg-accent focus:bg-accent outline-none transition-colors"
                 >
                   <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
                   Rename
@@ -120,7 +120,7 @@ export const ProjectLandingPage = memo(function ProjectLandingPage({
                 {onOpenProjectSettings && (
                   <DropdownMenu.Item
                     onClick={() => onOpenProjectSettings(project.id)}
-                    className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer hover:bg-accent outline-none transition-colors"
+                    className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer hover:bg-accent focus:bg-accent outline-none transition-colors"
                   >
                     <SlidersHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
                     Project settings
@@ -128,7 +128,7 @@ export const ProjectLandingPage = memo(function ProjectLandingPage({
                 )}
                 <DropdownMenu.Item
                   onClick={() => onDeleteProject(project.id)}
-                  className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer text-destructive hover:bg-destructive/10 outline-none transition-colors"
+                  className="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer text-destructive hover:bg-destructive/10 focus:bg-destructive/10 outline-none transition-colors"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Delete
@@ -176,18 +176,15 @@ export const ProjectLandingPage = memo(function ProjectLandingPage({
             ) : (
               <div className="mt-1">
                 {chatPreviews.map((chat, idx) => (
-                  // div+role, not <button>: the row hosts a nested menu-trigger
-                  // button (ChatContextMenu) and buttons cannot nest. Mirrors the
-                  // sidebar's ChatItem pattern, including the hover-revealed menu
-                  // (the `group` class drives the trigger's opacity).
+                  // A plain div, not a button: the row hosts the menu-trigger
+                  // button (ChatContextMenu) and interactive elements must not
+                  // nest. Mirrors the sidebar's ChatItem: the click lives on the
+                  // row, the keyboard reaches it through the title button, whose
+                  // click bubbles here; the `group` class drives the trigger's
+                  // hover/focus reveal.
                   <motion.div
                     key={chat.id}
-                    role="button"
-                    tabIndex={0}
                     onClick={() => onSelectChat(chat.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectChat(chat.id) }
-                    }}
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.25, delay: Math.min(idx * 0.03, 0.3) }}
@@ -199,9 +196,14 @@ export const ProjectLandingPage = memo(function ProjectLandingPage({
                     <MessageSquare className="h-4 w-4 mt-0.5 shrink-0 text-muted-foreground/60" />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-baseline justify-between gap-3">
-                        <span className="font-medium text-sm text-foreground truncate">
-                          {chat.title}
-                        </span>
+                        <button
+                          type="button"
+                          className="flex min-w-0 cursor-pointer rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <span className="font-medium text-sm text-foreground truncate">
+                            {chat.title}
+                          </span>
+                        </button>
                         <span className="text-xs text-muted-foreground shrink-0">
                           {formatShortDate(chat.createdAt)}
                         </span>

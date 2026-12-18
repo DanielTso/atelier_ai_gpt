@@ -30,6 +30,26 @@ describe('ArtifactsView', () => {
     expect(screen.getByText('Spreadsheet')).toBeTruthy()
   })
 
+  // §2.5 low: the gallery dropdowns closed only on mouse-leave. Escape closes
+  // them and hands focus back to the trigger.
+  it.each([
+    ['Filter by', 'Spreadsheet'],
+    ['New artifact', 'Slides'],
+  ])('Escape closes the %s dropdown and returns focus to its trigger', async (triggerName, optionName) => {
+    render(<ArtifactsView />)
+    await waitFor(() => expect(screen.getByText('Schedule')).toBeTruthy())
+    const trigger = screen.getByRole('button', { name: new RegExp(triggerName) })
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(trigger)
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    const option = screen.getByRole('button', { name: optionName })
+    option.focus()
+    fireEvent.keyDown(option, { key: 'Escape' })
+    expect(screen.queryByRole('button', { name: optionName })).toBeNull()
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(trigger)
+  })
+
   it('filters the grid by the search query', async () => {
     render(<ArtifactsView />)
     await waitFor(() => expect(screen.getByText('Schedule')).toBeTruthy())

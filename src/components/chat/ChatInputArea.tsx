@@ -504,7 +504,7 @@ export const ChatInputArea = memo(function ChatInputArea({
                 </div>
                 <button
                   onClick={() => removeImage(index)}
-                  className="absolute top-0.5 right-0.5 p-0.5 rounded-full bg-black/60 text-foreground hover:text-foreground hover:bg-accent opacity-0 group-hover/thumb:opacity-100 transition-opacity"
+                  className="absolute top-0.5 right-0.5 p-0.5 rounded-full bg-black/60 text-foreground hover:text-foreground hover:bg-accent opacity-0 group-hover/thumb:opacity-100 focus-visible:opacity-100 transition-opacity"
                   title="Remove image"
                 >
                   <X className="h-3 w-3" />

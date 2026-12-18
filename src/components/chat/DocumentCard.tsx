@@ -43,7 +43,14 @@ export const DocumentCard = memo(function DocumentCard({ doc, onOpen, onDelete, 
       </div>
 
       <div className="p-2.5">
-        <p className="text-sm text-foreground truncate leading-tight">{doc.filename}</p>
+        {/* Keyboard entry point: its click (Enter/Space) bubbles to the card's
+            onClick, so the card opens once however it is activated. */}
+        <button
+          type="button"
+          className="block w-full cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="block text-sm text-foreground truncate leading-tight">{doc.filename}</span>
+        </button>
         <div className="flex items-center gap-2 mt-1 text-[11px] text-muted-foreground">
           {doc.status === 'uploading' && (
             <span className="flex items-center gap-1 text-amber-400"><Loader2 className="h-2.5 w-2.5 animate-spin" />Uploading</span>
@@ -85,7 +92,7 @@ export const DocumentCard = memo(function DocumentCard({ doc, onOpen, onDelete, 
         </div>
       </div>
 
-      <div className="absolute top-1.5 right-1.5 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="absolute top-1.5 right-1.5 flex items-center gap-1 opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 transition-opacity">
         {onReplace && (
           <button
             onClick={(e) => { e.stopPropagation(); replaceInputRef.current?.click() }}

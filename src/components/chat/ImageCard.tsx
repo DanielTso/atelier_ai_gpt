@@ -37,11 +37,19 @@ export const ImageCard = memo(function ImageCard({ image, onOpen, onDelete }: Im
         )}
       </div>
       <div className="p-2.5">
-        <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{image.prompt}</p>
+        {/* Keyboard entry point: its click (Enter/Space) bubbles to the card's
+            onClick, so the card opens once however it is activated. */}
+        <button
+          type="button"
+          disabled={!url}
+          className="block w-full cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{image.prompt}</span>
+        </button>
       </div>
 
-      {/* Hover actions */}
-      <div className="absolute top-1.5 right-1.5 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      {/* Hover actions (also shown while the card has keyboard focus) */}
+      <div className="absolute top-1.5 right-1.5 flex items-center gap-1 opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 transition-opacity">
         {url && (
           <button
             type="button"

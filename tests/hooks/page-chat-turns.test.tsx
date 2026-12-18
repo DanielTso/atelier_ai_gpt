@@ -143,8 +143,9 @@ describe('Home — a reply left streaming when the user moves on', () => {
       { messageId: 100, chatId: 1, projectId: null, content: 'Question A' },
     ]))
 
-    // Leave mid-stream: sidebar "New chat" → Home.
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /new chat/i })) })
+    // Leave mid-stream: sidebar "New chat" → Home. (Exact name: a Recents row
+    // titled "New Chat" is a button too.)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'New chat' })) })
     await waitFor(() => expect(screen.queryByText('Answer A so far')).toBeNull())
     expect(callA.signal?.aborted).toBe(false)
 
@@ -198,7 +199,7 @@ describe('Home — a reply left streaming when the user moves on', () => {
     ))
     expect(await screen.findByText('Answer A so far')).toBeTruthy()
 
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /new chat/i })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'New chat' })) })
     await waitFor(() => expect(screen.queryByText('Answer A so far')).toBeNull())
     act(() => callA.send(delta(', still going')))
 
@@ -239,7 +240,7 @@ describe('Home — a reply left streaming when the user moves on', () => {
       delta('Answer A so far'),
     ))
     expect(await screen.findByText('Answer A so far')).toBeTruthy()
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /new chat/i })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'New chat' })) })
     await waitFor(() => expect(screen.queryByText('Answer A so far')).toBeNull())
 
     // The DB already holds the reply's streaming checkpoint: a full exchange, but

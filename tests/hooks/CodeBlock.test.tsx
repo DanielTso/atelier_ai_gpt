@@ -33,6 +33,16 @@ describe('CodeBlock copy button', () => {
     expect(writeText).not.toHaveBeenCalledWith('FIRST block')
   })
 
+  // F7: the hover-only copy button is revealed by keyboard focus.
+  it('the copy button is focusable and revealed by keyboard focus', () => {
+    render(<CodeBlock><code>hello</code></CodeBlock>)
+    const copy = screen.getByTitle('Copy code')
+    copy.focus()
+    expect(document.activeElement).toBe(copy)
+    expect(copy.className).toContain('opacity-0')
+    expect(copy.className).toContain('focus-visible:opacity-100')
+  })
+
   it('shows the Copied! state after a successful copy', async () => {
     render(<CodeBlock><code>hello</code></CodeBlock>)
     fireEvent.click(screen.getByTitle('Copy code'))
