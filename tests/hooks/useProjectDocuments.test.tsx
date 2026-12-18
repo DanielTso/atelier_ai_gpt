@@ -62,6 +62,28 @@ describe('useProjectDocuments — the shared list (U13)', () => {
     expect(hook.result.current.documents.map(d => d.id)).toEqual([20])
   })
 
+  // Phase E review D4: a load in flight when a document is removed brought it back.
+  it('a load that started before a document was removed does not bring it back; a later one is trusted', async () => {
+    const hook = await loaded()
+    let release!: () => void
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => new Promise(resolve => {
+      listCalls.push({ url, signal: init?.signal ?? undefined })
+      release = () => resolve({ ok: true, json: async () => ({ documents: [doc(1), doc(2)], urlsExpireAt: Date.now() + HOUR }) })
+    })))
+    let inFlight!: Promise<void>
+    act(() => { inFlight = hook.result.current.reload() })
+    act(() => { hook.result.current.removeDocument(2) })
+    expect(hook.result.current.documents.map(d => d.id)).toEqual([1])
+    await act(async () => { release(); await inFlight })
+    expect(hook.result.current.documents.map(d => d.id)).toEqual([1])
+
+    // A load that starts after the removal reflects the server as it is.
+    let later!: Promise<void>
+    act(() => { later = hook.result.current.reload() })
+    await act(async () => { release(); await later })
+    expect(hook.result.current.documents.map(d => d.id)).toEqual([1, 2])
+  })
+
   // Statuses change on the server (indexing finishes) and nothing polls: a
   // surface that opens on an already-loaded list re-fetches it once.
   it('revalidate re-fetches a loaded list once, unless it has just landed', async () => {

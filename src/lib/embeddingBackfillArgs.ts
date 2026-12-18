@@ -28,7 +28,9 @@ export const CHUNK_BACKFILL_USAGE = `Usage: npx -y tsx --env-file=.env.local scr
 
 Embeds document chunks stored without an embedding (keyword-only), of documents
 that are ready, oldest first, and clears a document's "Embedding stopped early"
-note once none of its chunks is keyword-only.
+note once none of its chunks is keyword-only. Clearing notes is global: every
+run except --dry-run clears the note of every such document, whatever --since
+and --limit select.
 
 Options:
   --since <ISO date>  only chunks created at or after this time

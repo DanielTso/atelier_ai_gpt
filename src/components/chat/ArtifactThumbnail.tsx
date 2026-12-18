@@ -29,7 +29,7 @@ function SheetsMini({ content }: { content: string | null | undefined }) {
           {rows.slice(0, 8).map((row, i) => (
             <tr key={i}>
               {row.slice(0, 6).map((cell, j) => (
-                <td key={j} className="truncate border border-border/50 px-1 py-0.5">{String(cell)}</td>
+                <td key={j} className="truncate border border-border/50 px-1 py-0.5">{cell == null ? '' : String(cell)}</td>
               ))}
             </tr>
           ))}

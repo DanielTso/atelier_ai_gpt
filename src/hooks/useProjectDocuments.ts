@@ -45,6 +45,8 @@ const EMPTY: ListState = { projectId: null, documents: [], loaded: false, capaci
 
 interface LoadResult {
   pid: number
+  /** The load's sequence number (loadRef), to tell loads started before a removal. */
+  seq: number
   documents: DocumentSummary[] | null
   capacityBytes: number | null
   urlsExpireAt: number
@@ -76,6 +78,10 @@ export function useProjectDocuments(
   // The load in flight: a newer one (or a project change) aborts it and makes
   // its result stale, so two loads can never race to set the list.
   const loadRef = useRef<{ seq: number; abort: AbortController | null }>({ seq: 0, abort: null })
+  // Documents removed here, each with the last load sequence number started before
+  // its removal: a load that started by then may still list it (Phase E review D4),
+  // so its result leaves it out; a load started after the removal is trusted.
+  const removedRef = useRef(new Map<number, number>())
 
   // Fetch the list; resolves to null when a newer load (or a project change)
   // has superseded this one, which must then not touch the state.
@@ -98,6 +104,7 @@ export function useProjectDocuments(
     loadRef.current.abort = null
     return {
       pid,
+      seq: mine,
       documents: Array.isArray(data?.documents) ? data.documents : null,
       capacityBytes: typeof data?.capacityBytes === 'number' ? data.capacityBytes : null,
       urlsExpireAt: typeof data?.urlsExpireAt === 'number' ? data.urlsExpireAt : fallbackExpiry,
@@ -108,7 +115,13 @@ export function useProjectDocuments(
   // project (and marks it loaded, so nothing spins forever).
   const applyList = useCallback((result: LoadResult | null) => {
     if (!result) return
-    const { pid, documents, capacityBytes, urlsExpireAt } = result
+    const { pid, seq, capacityBytes, urlsExpireAt } = result
+    const removed = removedRef.current
+    const documents = result.documents?.filter(d => !(removed.has(d.id) && seq <= removed.get(d.id)!)) ?? null
+    if (result.documents) {
+      // Removals older than this load are in the server's answer from now on.
+      for (const [id, startedBefore] of removed) if (startedBefore < seq) removed.delete(id)
+    }
     if (documents) {
       if (stateRef.current.projectId !== pid) expiresAtRef.current.clear()
       for (const d of documents) expiresAtRef.current.set(d.id, urlsExpireAt)
@@ -160,6 +173,7 @@ export function useProjectDocuments(
   const removeDocument = useCallback((id: number) => {
     const { projectId: pid, documents } = stateRef.current
     if (pid == null || !documents.some(d => d.id === id)) return
+    removedRef.current.set(id, loadRef.current.seq)
     setState(prev => ({ ...prev, documents: prev.documents.filter(d => d.id !== id) }))
     onListChangeRef.current?.(pid, documents.filter(d => d.id !== id))
   }, [])

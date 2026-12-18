@@ -23,6 +23,9 @@ export function useFollowUps({ messages, status, activeChatId }: {
 }) {
   const [chips, setChips] = useState<{ chatId: number | null; messageId: string; suggestions: string[] } | null>(null)
   const prevRef = useRef({ status, chatId: activeChatId })
+  // The newest request: an older reply's answer that arrives after it is ignored
+  // rather than overwrite its chips (Phase E review D2).
+  const latestRequestRef = useRef<object | null>(null)
   const clearFollowUps = useCallback(() => setChips(null), [])
 
   useEffect(() => {
@@ -40,6 +43,8 @@ export function useFollowUps({ messages, status, activeChatId }: {
 
     const chatId = activeChatId
     const messageId = last.id
+    const request = {}
+    latestRequestRef.current = request
     fetch('/api/suggest-followups', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -52,7 +57,7 @@ export function useFollowUps({ messages, status, activeChatId }: {
     })
       .then(r => (r.ok ? r.json() : null))
       .then(data => {
-        if (!Array.isArray(data?.suggestions)) return
+        if (latestRequestRef.current !== request || !Array.isArray(data?.suggestions)) return
         const suggestions = data.suggestions.filter((s: unknown): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 3)
         setChips({ chatId, messageId, suggestions })
       })

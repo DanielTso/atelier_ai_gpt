@@ -26,7 +26,7 @@ const chunkRows = (projectId: number, n: number) => Array.from({ length: n }, (_
 // only route handlers and server modules import.
 describe('the document-ingest writes are not server actions', () => {
   it.each([
-    'claimDocumentForProcessing', 'commitDocumentIngest', 'commitDocumentReplacement', 'updateDocumentStatus', 'createDocumentRevision',
+    'claimDocumentForProcessing', 'commitDocumentIngest', 'commitDocumentReplacement', 'updateDocumentStatus',
     'createUploadingDocument', 'updateDocumentStoragePath', 'deleteDocument', 'reapStaleProcessing',
   ])(
     '%s is not exported from @/app/actions',

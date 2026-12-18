@@ -7,7 +7,7 @@
 --   0. lock artifact_versions against writes,
 --   1. per duplicated (artifact_id, version), keep the number on one row (the row
 --      whose file the artifact currently serves, else the lowest id) and renumber
---      the others after the artifact's newest version, in id order,
+--      the others after the artifact's newest version, ordered by version, then id,
 --   2. create the unique index.
 -- Artifacts without duplicates are not touched, and artifacts.current_version
 -- keeps pointing at the row whose file it serves. Prior audit D4: the CHECKs on
@@ -34,7 +34,7 @@ FROM (
   WHERE d."rn" > 1
 ) renumbered
 WHERE v."id" = renumbered."id";--> statement-breakpoint
-DROP INDEX "idx_chunks_document_id";--> statement-breakpoint
+DROP INDEX IF EXISTS "idx_chunks_document_id";--> statement-breakpoint
 CREATE UNIQUE INDEX "uq_artifact_versions_artifact_version" ON "artifact_versions" USING btree ("artifact_id","version");--> statement-breakpoint
 ALTER TABLE "documents" ADD CONSTRAINT "documents_status_chk" CHECK ("documents"."status" in ('uploading', 'processing', 'ready', 'error'));--> statement-breakpoint
 ALTER TABLE "messages" ADD CONSTRAINT "messages_role_chk" CHECK ("messages"."role" in ('user', 'assistant', 'system'));

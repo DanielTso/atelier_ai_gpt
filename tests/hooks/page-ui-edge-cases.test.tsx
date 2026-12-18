@@ -237,6 +237,19 @@ describe('Home — Escape in the composer (also noted)', () => {
     fireEvent.keyDown(textarea, { key: 'Escape' })
     expect(confirm).not.toHaveBeenCalled()
   })
+
+  // Phase E review D3: Escape cancels an IME composition; it must not also offer
+  // to throw the draft away.
+  it('ignores an Escape that ends an IME composition', async () => {
+    const confirm = vi.fn(() => true)
+    vi.stubGlobal('confirm', confirm)
+    render(<Home />)
+    const textarea = await composer()
+    fireEvent.change(textarea, { target: { value: 'にほんご' } })
+    fireEvent.keyDown(textarea, { key: 'Escape', isComposing: true })
+    expect(confirm).not.toHaveBeenCalled()
+    expect(textarea.value).toBe('にほんご')
+  })
 })
 
 describe('Home — opening chats from the artifact gallery', () => {

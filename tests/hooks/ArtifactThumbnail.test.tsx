@@ -42,6 +42,13 @@ describe('ArtifactThumbnail', () => {
     expect(container.querySelector('table')?.textContent).toContain('A')
   })
 
+  // Phase E review D5: a null cell read "null"; the preview shows it empty.
+  it('shows an empty cell for a null cell, like the preview', () => {
+    const content = JSON.stringify([{ name: 'S', rows: [['A', null, 0, false]] }])
+    const { container } = render(<ArtifactThumbnail artifact={artifact({ type: 'xlsx', format: 'sheets', content })} />)
+    expect([...container.querySelectorAll('td')].map(td => td.textContent)).toEqual(['A', '', '0', 'false'])
+  })
+
   it.each([
     ['html', { type: 'html', content: '<p>Hi</p>', format: 'html' }, 'iframe[srcdoc]'],
     ['xlsx', { type: 'xlsx', content: '[{"name":"S","rows":[["A","B"]]}]', format: 'sheets' }, 'table'],

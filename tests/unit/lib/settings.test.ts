@@ -124,4 +124,25 @@ describe('a save clears the settings cache after its write', () => {
     await saveWithARacingRead('display-name', () => setSettings([{ key: 'display-name', value: 'new' }]))
     expect(await getServerSetting('display-name')).toBe('new')
   })
+
+  // Phase E review C1: a read whose SELECT started before the write committed (so
+  // it sees the old value) but whose cache write lands AFTER the clear used to
+  // re-cache the old value for the full TTL.
+  it('a read that started before the save does not cache what it read once the save has cleared', async () => {
+    await testDb.insert(settings).values({ key: 'display-name', value: 'old' })
+    let release!: (rows: { key: string; value: string; updatedAt: Date }[]) => void
+    const pending = new Promise<{ key: string; value: string; updatedAt: Date }[]>(r => { release = r })
+    const selectSpy = vi.spyOn(testDb, 'select').mockImplementationOnce((() => ({
+      from: () => ({ where: () => pending }),
+    })) as never)
+    try {
+      const staleRead = getServerSetting('display-name')
+      await setSetting('display-name', 'new')
+      release([{ key: 'display-name', value: 'old', updatedAt: new Date() }])
+      expect(await staleRead).toBe('old')
+    } finally {
+      selectSpy.mockRestore()
+    }
+    expect(await getServerSetting('display-name')).toBe('new')
+  })
 })

@@ -61,6 +61,22 @@ describe('useFollowUps (U20)', () => {
     expect(hook.result.current.followUps).toEqual([])
   })
 
+  // Phase E review D2: an older reply's request that resolves after a newer one's
+  // overwrote the newer chips.
+  it('keeps the newest reply\'s chips when an older request resolves after it', async () => {
+    const first = [user('u1', 'Q'), reply('a1', 'First answer')]
+    const hook = finishTurn(first)
+    await waitFor(() => expect(pending).toHaveLength(1))
+    const second = [...first, user('u2', 'Q2'), reply('a2', 'Second answer')]
+    hook.rerender({ messages: second.slice(0, -1), status: 'streaming', activeChatId: 1 })
+    hook.rerender({ messages: second, status: 'streaming', activeChatId: 1 })
+    hook.rerender({ messages: second, status: 'ready', activeChatId: 1 })
+    await waitFor(() => expect(pending).toHaveLength(2))
+    await act(async () => { pending[1](['About the second answer']) })
+    await act(async () => { pending[0](['About the first answer']) })
+    expect(hook.result.current.followUps).toEqual(['About the second answer'])
+  })
+
   it('never shows one chat\'s chips in another chat', async () => {
     const messages = [user('u1', 'Q'), reply('a1', 'Answer')]
     const hook = finishTurn(messages)

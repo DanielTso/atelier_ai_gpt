@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const m = {
   getDocumentById: vi.fn(), updateDocumentStatus: vi.fn(), claimDocumentForProcessing: vi.fn(), commitDocumentIngest: vi.fn(),
-  createDocumentRevision: vi.fn(), commitDocumentReplacement: vi.fn(),
+  commitDocumentReplacement: vi.fn(),
   ensureEmbeddingModel: vi.fn(), generateEmbedding: vi.fn(), chunkText: vi.fn(),
   embedContents: vi.fn(),
   downloadToBuffer: vi.fn(), uploadBuffer: vi.fn(), removeObjects: vi.fn(),
@@ -17,7 +17,7 @@ async function importRoute() {
   vi.doMock('@/lib/documentIngestDb', () => ({
     updateDocumentStatus: m.updateDocumentStatus,
     claimDocumentForProcessing: m.claimDocumentForProcessing, commitDocumentIngest: m.commitDocumentIngest,
-    createDocumentRevision: m.createDocumentRevision, commitDocumentReplacement: m.commitDocumentReplacement,
+    commitDocumentReplacement: m.commitDocumentReplacement,
   }))
   vi.doMock('@/lib/embeddings', () => ({ ensureEmbeddingModel: m.ensureEmbeddingModel, generateEmbedding: m.generateEmbedding }))
   vi.doMock('@/lib/embedChunks', () => ({ embedContents: m.embedContents }))
@@ -185,8 +185,7 @@ describe('POST /api/documents/process', () => {
     expect(data.status).toBe('ready')
     expect(data.revision).toBe(2)
     // The swap is the transactional commit, which also snapshots the old revision
-    // (C4 review): the route no longer writes the snapshot outside it.
-    expect(m.createDocumentRevision).not.toHaveBeenCalled()
+    // (C4 review): the route writes no snapshot outside it.
     expect(m.commitDocumentReplacement).toHaveBeenCalledWith(20, 1, expect.any(Array), expect.objectContaining({
       revision: 2, status: 'ready', storagePath: 'documents/1/20/rev2/new.pdf',
     }))
@@ -204,9 +203,9 @@ describe('POST /api/documents/process', () => {
       body: JSON.stringify({ documentId: 21, filename: 'new.pdf', mimeType: 'application/pdf', fileSize: 9 }),
     }) as never)
     expect(res.status).toBe(502)
-    // No destructive write happened: no old-revision snapshot, no swap — the prior
-    // chunk index is untouched (a total embed failure must not replace a good index).
-    expect(m.createDocumentRevision).not.toHaveBeenCalled()
+    // No destructive write happened: no swap (which is also what snapshots the old
+    // revision) — the prior chunk index is untouched (a total embed failure must
+    // not replace a good index).
     expect(m.commitDocumentReplacement).not.toHaveBeenCalled()
     // The processing flag is rolled back so the doc doesn't sit stuck until the reaper.
     expect(m.updateDocumentStatus).toHaveBeenCalledWith(21, 'ready', undefined, { status: 'processing' })
@@ -225,7 +224,6 @@ describe('POST /api/documents/process', () => {
       body: JSON.stringify({ documentId: 23, filename: 'new.pdf', mimeType: 'application/pdf', fileSize: 9 }),
     }) as never)
     expect(res.status).toBe(502)
-    expect(m.createDocumentRevision).not.toHaveBeenCalled()
     expect(m.commitDocumentReplacement).not.toHaveBeenCalled()
     expect(m.updateDocumentStatus).toHaveBeenCalledWith(23, 'ready', undefined, { status: 'processing' })
   })

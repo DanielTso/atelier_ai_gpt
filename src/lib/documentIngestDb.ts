@@ -162,27 +162,6 @@ export async function claimDocumentForProcessing(
   return rows.length > 0
 }
 
-/**
- * Snapshot a superseded revision (file retained in Storage; no chunks copied).
- * The replace flow no longer calls this: commitDocumentReplacement takes the
- * snapshot inside its own transaction.
- */
-export async function createDocumentRevision(data: {
-  documentId: number
-  projectId: number
-  revision: number
-  filename: string
-  mimeType: string
-  fileSize: number
-  storagePath: string | null
-  thumbnailPath: string | null
-  charCount: number | null
-  chunkCount: number | null
-  extractionMethod: string | null
-}) {
-  return await db.insert(documentRevisions).values(data).returning()
-}
-
 type ChunkInsert = typeof documentChunks.$inferInsert
 // A 2M-character document is ~1,000+ chunks, each carrying a 768-float vector;
 // insert in slices so no single statement gets near Postgres' bind-parameter cap.

@@ -32,6 +32,14 @@ describe('DocumentPreviewDialog', () => {
     expect(await screen.findByText(note)).toBeTruthy()
   })
 
+  // Phase E review C5: the note used to replace the pages note when both applied.
+  it('shows both a ready document\'s note and its page count in the partial banner', async () => {
+    const note = 'Embedding stopped early: 12 of 40 chunks are searchable by keyword only until they are re-embedded.'
+    render(<DocumentPreviewDialog open document={{ ...pdf, extractionPartial: true, errorMessage: note, pagesExtracted: 60, pageCount: 80 }} onOpenChange={() => {}} />)
+    expect(await screen.findByText(note)).toBeTruthy()
+    expect(screen.getByText('Partial extraction — extracted 60 of 80 pages. Some content may be missing.')).toBeTruthy()
+  })
+
   it('shows a Preview tab with the original for a PDF', async () => {
     render(<DocumentPreviewDialog open document={pdf} onOpenChange={() => {}} />)
     expect(await screen.findByRole('tab', { name: /preview/i })).toBeTruthy()

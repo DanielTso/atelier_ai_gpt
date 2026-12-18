@@ -1085,7 +1085,7 @@ export default function Home() {
       e.preventDefault()
       handleSendMessage()
     }
-    if (e.key === 'Escape') handleComposerEscape(e.target as HTMLTextAreaElement)
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing) handleComposerEscape(e.target as HTMLTextAreaElement)
   }
 
   // Escape clears the composer and leaves it — but a draft is only thrown away
@@ -1188,7 +1188,7 @@ export default function Home() {
       e.preventDefault()
       handleProjectLandingCompose()
     }
-    if (e.key === 'Escape') handleComposerEscape(e.target as HTMLTextAreaElement)
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing) handleComposerEscape(e.target as HTMLTextAreaElement)
   }
 
   const handleProjectLandingFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {

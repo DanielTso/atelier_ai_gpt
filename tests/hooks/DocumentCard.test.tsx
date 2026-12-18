@@ -68,6 +68,13 @@ describe('DocumentCard', () => {
     expect(badge.closest('[title]')?.getAttribute('title')).toBe('No vision text for pages 12–14, 30')
   })
 
+  // Phase E review C5: the embedding note used to replace the pages note.
+  it('shows both a ready document\'s note and its failed pages in the tooltip', () => {
+    const note = 'Embedding stopped early: 12 of 40 chunks are searchable by keyword only until they are re-embedded.'
+    render(<DocumentCard doc={{ ...base, extractionPartial: true, errorMessage: note, failedPages: [3, 4] }} onOpen={() => {}} onDelete={() => {}} />)
+    expect(screen.getByText(/partial/i).closest('[title]')?.getAttribute('title')).toBe(`${note}\nNo vision text for pages 3–4`)
+  })
+
   it('shows no Partial badge when extractionPartial is falsy', () => {
     render(<DocumentCard doc={base} onOpen={() => {}} onDelete={() => {}} />)
     expect(screen.queryByText(/partial/i)).toBeNull()

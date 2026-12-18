@@ -473,6 +473,29 @@ describe('deleteProject sweeps the project\'s Storage', () => {
     expect((await getProjects()).map(p => p.id).sort()).toEqual([a, b].sort())
   })
 
+  // Phase E review C3: when the lookup that plans the sweep fails, the delete still
+  // runs and nothing is swept.
+  it('deletes the project, sweeping nothing, when the sweep lookup fails', async () => {
+    await saveMessageAttachments(msgA, chatA, [
+      { filename: 'p.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
+    ])
+    await createArtifact({ chatId: chatA, type: 'pdf', title: 'Own', storagePath: `artifacts/${a}/uuid-own/own.pdf` })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const spy = vi.spyOn(testDb, 'select').mockImplementationOnce((() => { throw new Error('db down') }) as never)
+    try {
+      await expect(deleteProject(a)).resolves.toBeUndefined()
+      expect(String(warn.mock.calls[0]?.[0])).toMatch(/storage cleanup lookup failed/)
+    } finally {
+      spy.mockRestore()
+      warn.mockRestore()
+    }
+
+    expect(mockListFolder).not.toHaveBeenCalled()
+    expect(mockListObjects).not.toHaveBeenCalled()
+    expect(mockRemoveObjects).not.toHaveBeenCalled()
+    expect((await getProjects()).map(p => p.id)).toEqual([b])
+  })
+
   it('makes no Storage call when Storage is not configured', async () => {
     mockIsStorageConfigured.mockReturnValue(false)
 

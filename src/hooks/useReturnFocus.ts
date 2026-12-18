@@ -17,9 +17,12 @@ export function useReturnFocus() {
     openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null
   }, [])
 
+  // The opener is not cleared here (the next open overwrites it): under React
+  // StrictMode in development Radix's focus scope runs a close-autofocus for its
+  // first effect cycle with no second open-autofocus, and clearing then would
+  // send the real close's focus to <body>.
   const onCloseAutoFocus = useCallback((event: Event) => {
     const opener = openerRef.current
-    openerRef.current = null
     if (opener?.isConnected) {
       event.preventDefault()
       opener.focus()

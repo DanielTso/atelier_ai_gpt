@@ -115,6 +115,8 @@ export const DocumentPreviewDialog = memo(function DocumentPreviewDialog({
     ? `#page=${doc.pageCount != null ? Math.min(target.page, doc.pageCount) : target.page}`
     : ''
   const previewUrl = doc.url ? `${doc.url}${pageFragment}` : null
+  const readyNote = doc.status === 'ready' && doc.errorMessage ? doc.errorMessage : null
+  const pagesShort = doc.pagesExtracted != null && doc.pageCount != null && doc.pagesExtracted < doc.pageCount
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -147,13 +149,13 @@ export const DocumentPreviewDialog = memo(function DocumentPreviewDialog({
           </div>
 
           {doc.extractionPartial && (
-            <div className="mb-3 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
-              {doc.status === 'ready' && doc.errorMessage
-                // A ready document's note (e.g. embedding stopped early)
-                ? doc.errorMessage
-                : doc.pagesExtracted != null && doc.pageCount != null && doc.pagesExtracted < doc.pageCount
-                ? `Partial extraction — extracted ${doc.pagesExtracted} of ${doc.pageCount} pages. Some content may be missing.`
-                : 'Partial extraction — some content may be missing.'}
+            // A ready document's note (e.g. embedding stopped early) and the pages
+            // note each show when they apply.
+            <div className="mb-3 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning space-y-1">
+              {readyNote && <p>{readyNote}</p>}
+              {pagesShort
+                ? <p>{`Partial extraction — extracted ${doc.pagesExtracted} of ${doc.pageCount} pages. Some content may be missing.`}</p>
+                : !readyNote && <p>Partial extraction — some content may be missing.</p>}
             </div>
           )}
 

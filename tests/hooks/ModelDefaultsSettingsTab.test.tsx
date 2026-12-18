@@ -74,7 +74,9 @@ describe('ModelDefaultsSettingsTab — the saved default model', () => {
     fireEvent.change(screen.getByPlaceholderText(/You are a helpful assistant/), { target: { value: 'Be terse.' } })
     fireEvent.click(screen.getByRole('button', { name: /save defaults/i }))
     await waitFor(() => expect(mockSetSettings).toHaveBeenCalled())
-    expect(modelWrites().every(e => e.value === 'claude-opus-4-8')).toBe(true)
+    // Left as saved: no default-model write at all (Phase E review D6 — every() on
+    // an empty list passed whatever was written).
+    expect(modelWrites()).toEqual([])
     expect(mockSetSettings.mock.calls[0][0]).toContainEqual({ key: 'default-system-prompt', value: 'Be terse.' })
   })
 
@@ -82,7 +84,9 @@ describe('ModelDefaultsSettingsTab — the saved default model', () => {
     render(<ModelDefaultsSettingsTab models={[IMAGE]} />)
     fireEvent.click(await screen.findByRole('button', { name: /save defaults/i }))
     await waitFor(() => expect(mockSetSettings).toHaveBeenCalled())
-    expect(modelWrites().every(e => e.value === 'claude-opus-4-8')).toBe(true)
+    // Left as saved: no default-model write at all (Phase E review D6 — every() on
+    // an empty list passed whatever was written).
+    expect(modelWrites()).toEqual([])
   })
 
   it('clears a stale default that the loaded list of its provider no longer has', async () => {
@@ -111,7 +115,9 @@ describe('ModelDefaultsSettingsTab — the saved default model', () => {
     expect(select().selectedOptions[0].textContent).toBe('Claude Opus 4.8')
     fireEvent.click(screen.getByRole('button', { name: /save defaults/i }))
     await waitFor(() => expect(mockSetSettings).toHaveBeenCalled())
-    expect(modelWrites().every(e => e.value === 'claude-opus-4-8')).toBe(true)
+    // Left as saved: no default-model write at all (Phase E review D6 — every() on
+    // an empty list passed whatever was written).
+    expect(modelWrites()).toEqual([])
   })
 
   it('still renders the form when loading the saved defaults fails', async () => {

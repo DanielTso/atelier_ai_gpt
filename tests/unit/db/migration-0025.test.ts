@@ -101,6 +101,51 @@ describe('migration 0025 — artifact version uniqueness and status checks', () 
     }
   }, 60_000)
 
+  // Phase E review C2: several duplicated numbers on one artifact. Duplicates are
+  // renumbered after the newest version, ordered by version, then id.
+  it('renumbers two duplicated versions of one artifact to distinct numbers past its newest', async () => {
+    const { client, db, cleanup } = await databaseAt0024()
+    try {
+      await seedBase(db)
+      // Three rows numbered 2 (the artifact serves the third, a/2c) and two numbered
+      // 3, below an existing version 5.
+      await db.execute(sql`INSERT INTO artifacts (id, chat_id, project_id, type, title, storage_path, current_version) OVERRIDING SYSTEM VALUE VALUES
+        (1, 1, 1, 'docx', 'Doc', 'a/2c.docx', 2)`)
+      await db.execute(sql`INSERT INTO artifact_versions (id, artifact_id, version, type, title, storage_path) OVERRIDING SYSTEM VALUE VALUES
+        (10, 1, 1, 'docx', 'Doc', 'a/1.docx'),
+        (11, 1, 2, 'docx', 'Doc', 'a/2a.docx'),
+        (12, 1, 2, 'docx', 'Doc', 'a/2b.docx'),
+        (13, 1, 2, 'docx', 'Doc', 'a/2c.docx'),
+        (14, 1, 3, 'docx', 'Doc', 'a/3a.docx'),
+        (15, 1, 3, 'docx', 'Doc', 'a/3b.docx'),
+        (16, 1, 5, 'docx', 'Doc', 'a/5.docx')`)
+
+      await migrate(db, { migrationsFolder: './drizzle' })
+
+      const versions = rowsOf<{ id: number; version: number }>(await db.execute(
+        sql`SELECT id, version FROM artifact_versions ORDER BY id`))
+      expect(versions).toEqual([
+        { id: 10, version: 1 },
+        { id: 11, version: 6 },
+        { id: 12, version: 7 },
+        { id: 13, version: 2 },
+        { id: 14, version: 3 },
+        { id: 15, version: 8 },
+        { id: 16, version: 5 },
+      ])
+      // Every row has its own number, and none took the existing higher version.
+      expect(new Set(versions.map(v => v.version)).size).toBe(versions.length)
+      expect(versions.filter(v => v.version === 5).map(v => v.id)).toEqual([16])
+      // The served row kept its number, so current_version still points at it.
+      const current = rowsOf<{ current_version: number; storage_path: string }>(await db.execute(
+        sql`SELECT a.current_version, v.storage_path FROM artifacts a JOIN artifact_versions v ON v.artifact_id = a.id AND v.version = a.current_version WHERE a.id = 1`))
+      expect(current).toEqual([{ current_version: 2, storage_path: 'a/2c.docx' }])
+      await client.close()
+    } finally {
+      cleanup()
+    }
+  }, 60_000)
+
   it('fails as a whole, changing nothing, when a stored row violates a CHECK', async () => {
     const { client, db, cleanup } = await databaseAt0024()
     try {

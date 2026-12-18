@@ -12,6 +12,20 @@ interface DocumentCardProps {
   onReplace?: (doc: DocumentSummary, file: File) => void
 }
 
+// The Partial badge's tooltip: a ready document's note (e.g. embedding stopped
+// early) and the pages note each show when they apply, one per line.
+function partialTooltip(doc: DocumentSummary): string {
+  const note = doc.status === 'ready' && doc.errorMessage ? doc.errorMessage : null
+  // failedPages holds pages vision did not read: failed AND skipped by the cap.
+  const pages = doc.failedPages && doc.failedPages.length > 0
+    ? `No vision text for pages ${formatPageList(doc.failedPages)}`
+    : doc.pagesExtracted != null && doc.pageCount != null && doc.pagesExtracted < doc.pageCount
+      ? `Extracted ${doc.pagesExtracted} of ${doc.pageCount} pages`
+      : null
+  const lines = [note, pages].filter((l): l is string => l !== null)
+  return lines.length > 0 ? lines.join('\n') : 'Partial extraction — some content may be missing'
+}
+
 function shortDate(iso: string | null): string {
   if (!iso) return ''
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
@@ -76,15 +90,7 @@ export const DocumentCard = memo(function DocumentCard({ doc, onOpen, onDelete, 
           {doc.extractionPartial && (
             <span
               className="flex items-center gap-0.5 text-[10px] text-warning"
-              title={doc.status === 'ready' && doc.errorMessage
-                // A ready document's note (e.g. embedding stopped early)
-                ? doc.errorMessage
-                // failedPages holds pages vision did not read: failed AND skipped by the cap.
-                : doc.failedPages && doc.failedPages.length > 0
-                ? `No vision text for pages ${formatPageList(doc.failedPages)}`
-                : doc.pagesExtracted != null && doc.pageCount != null && doc.pagesExtracted < doc.pageCount
-                  ? `Extracted ${doc.pagesExtracted} of ${doc.pageCount} pages`
-                  : 'Partial extraction — some content may be missing'}
+              title={partialTooltip(doc)}
             >
               <AlertTriangle className="h-2.5 w-2.5" />Partial
             </span>
