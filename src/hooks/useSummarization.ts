@@ -8,7 +8,7 @@ export const MESSAGES_TO_KEEP = 10
 // Delta gate: past the threshold, fold at most once per this many NEW messages
 // (the server window is now incremental, so each fold is cheap). The chat route
 // sends `summary` + every message after the summary boundary (at least 20, at
-// most 60 — `recentTail` in src/lib/contextBudget.ts), so a failed fold opens no
+// most 60 plus a step back of at most 4 — `recentTail` in src/lib/contextBudget.ts), so a failed fold opens no
 // gap unless the summary falls more than 60 messages behind; keeping this at
 // 20-10 = 10 keeps that tail near its minimum. Imported by useChatPersistence's onFinish
 // trigger, which advances its gate before the fold and rolls it back when the fold

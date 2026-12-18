@@ -12,6 +12,8 @@ import { neutralizeFileBlocks } from '@/lib/fileAttachments'
 
 export const RECENT_MIN = 20
 export const RECENT_MAX = 60
+/** How far before the cut `recentTail` may step back to reach a user message. */
+export const RECENT_SLACK = 4
 
 /** What an old `read_document` result is replaced with: enough to re-read it. */
 export type ReadDocumentStub = {
@@ -137,21 +139,33 @@ function knownDbId(message: UIMessage): number | null {
  * `min`, capped at `max`. With no summary it is the history itself, capped at
  * `max`. When the boundary cannot be placed in the history it errs toward
  * sending more (up to `max`) — an overlap with the summary is harmless, a gap is
- * not. A cut that would open the window on a reply steps back to the nearest
- * user message before it (two replies can be adjacent once a user message was
- * deleted); that step is not bounded by `max`, so the window can exceed it by as
- * many consecutive replies as precede the cut. A window can still open on a
- * reply: a history no longer than the keep size is sent whole, as it is, and when
- * no user message comes before the cut the step back stops at the first message.
- * The other end is left as posted: a send ends on the user's new
- * message, and the route refuses a regenerate that does not. Returns the input
- * array when nothing is trimmed.
+ * not.
+ *
+ * The cut (`messages.length - keep`) is placed so the window opens on a user
+ * message (two replies can be adjacent once a user message was deleted, and a
+ * request with no summary or retrieved context in front of it must not open on a
+ * reply). The window starts at the first of these that exists:
+ *   1. the cut itself, when it is a user message;
+ *   2. the nearest user message at most `slack` before the cut — the window is
+ *      then `keep` plus that distance, never more than `keep + slack`;
+ *   3. the first user message after the cut — the window is shorter than `keep`
+ *      and the replies in between are not sent in full (retrieval can still
+ *      surface them: only rows actually sent are excluded from it);
+ *   4. otherwise the cut itself: exactly `keep` long, opening on a reply.
+ * So the window is at most `max + slack` long. A history no longer than `keep` is
+ * sent whole, except that when it opens on a reply (its first user message was
+ * deleted) and a user message exists, it starts at the first user message; the
+ * dropped replies stay retrievable. With no user message at all it is returned as
+ * it is. The other end is left as posted: a send ends on the user's new message,
+ * and the route refuses a regenerate that does not. Returns the input array when
+ * nothing is trimmed.
  */
 export function recentTail<M extends UIMessage>(
   messages: M[],
   summaryUpToMessageId: number | null,
   min = RECENT_MIN,
   max = RECENT_MAX,
+  slack = RECENT_SLACK,
 ): M[] {
   let newer = messages.length
   if (summaryUpToMessageId != null) {
@@ -161,10 +175,20 @@ export function recentTail<M extends UIMessage>(
     }
   }
   const keep = Math.min(max, Math.max(min, newer))
-  if (messages.length <= keep) return messages
-  let start = messages.length - keep
-  while (start > 0 && messages[start].role !== 'user') start -= 1
-  return messages.slice(start)
+  if (messages.length <= keep) {
+    if (messages[0]?.role === 'user') return messages
+    const first = messages.findIndex(m => m.role === 'user')
+    return first > 0 ? messages.slice(first) : messages
+  }
+  const cut = messages.length - keep
+  if (messages[cut].role === 'user') return messages.slice(cut)
+  for (let i = cut - 1; i >= 0 && i >= cut - slack; i--) {
+    if (messages[i].role === 'user') return messages.slice(i)
+  }
+  for (let i = cut + 1; i < messages.length; i++) {
+    if (messages[i].role === 'user') return messages.slice(i)
+  }
+  return messages.slice(cut)
 }
 
 /**
