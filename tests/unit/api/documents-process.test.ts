@@ -481,6 +481,37 @@ describe('POST /api/documents/process', () => {
     expect(statusesWritten()).not.toContain('ready')
   })
 
+  // A ready document can carry a note (the "Embedding stopped early" one); the
+  // status write clears error_message on any write to 'ready' that sets none, so a
+  // failed replace passes the note it read back, returning the row to exactly the
+  // state it had.
+  it('replace: a failure on a ready document with a note keeps the note', async () => {
+    const note = 'Embedding stopped early: some chunks are keyword-only.'
+    m.getDocumentById.mockResolvedValue(readyDoc({ errorMessage: note }))
+    m.extractTextFromBuffer.mockResolvedValue(extRes('A'.repeat(300)))
+    m.embedContents.mockResolvedValue({ embeddings: [null], embedded: 0, failed: 1, skipped: 0, aborted: false })
+    const POST = await importRoute()
+    const res = await POST(replaceReq(50) as never)
+    expect(res.status).toBe(502)
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready', { errorMessage: note }, { status: 'processing' })
+  })
+
+  it('replace: a failure on a ready document without a note stays without one', async () => {
+    m.getDocumentById.mockResolvedValue(readyDoc({ errorMessage: null }))
+    m.downloadToBuffer.mockRejectedValue(new Error('404'))
+    const POST = await importRoute()
+    await POST(replaceReq(50) as never)
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready', undefined, { status: 'processing' })
+  })
+
+  it('replace: a failure on a legacy uploading row with chunks does not carry the failure note back', async () => {
+    m.getDocumentById.mockResolvedValue(readyDoc({ status: 'uploading', errorMessage: 'Upload never completed' }))
+    m.downloadToBuffer.mockRejectedValue(new Error('404'))
+    const POST = await importRoute()
+    await POST(replaceReq(50) as never)
+    expect(m.updateDocumentStatus).toHaveBeenCalledWith(50, 'ready', undefined, { status: 'processing' })
+  })
+
   // A row an older deploy left 'uploading' carries no prior status: fall back to
   // "had chunks before the request".
   it('replace: a legacy uploading row with no chunks falls back to error', async () => {

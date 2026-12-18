@@ -179,7 +179,12 @@ describe('Home — a reply left streaming when the user moves on', () => {
         { messageId: 101, chatId: 1, content: 'Answer A so far, still going' },
       ])
     })
-    expect(action('saveMessage')).not.toHaveBeenCalled()
+    // None of the writes the server owns (chat-turn rows, the summary, embedding
+    // rows, memory suggestions) is reached through a server action any more. Read
+    // from actionMocks so a name nothing asked for is not created by the check.
+    for (const routeOnly of ['saveMessage', 'updateChatSummary', 'saveMessageEmbedding', 'createMemorySuggestions']) {
+      expect(actionMocks[routeOnly]?.mock.calls ?? [], routeOnly).toEqual([])
+    }
     expect(callA.signal?.aborted).toBe(false)
 
     // …and chat B's screen still shows only chat B.

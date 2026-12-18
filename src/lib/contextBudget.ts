@@ -138,9 +138,12 @@ function knownDbId(message: UIMessage): number | null {
  * `max`. When the boundary cannot be placed in the history it errs toward
  * sending more (up to `max`) — an overlap with the summary is harmless, a gap is
  * not. A cut that would open the window on a reply steps back to the nearest
- * user message before it, so the window always opens on a user message (two
- * replies can be adjacent once a user message was deleted); this can send a few
- * more than `max`. The other end is left as posted: a send ends on the user's new
+ * user message before it (two replies can be adjacent once a user message was
+ * deleted); that step is not bounded by `max`, so the window can exceed it by as
+ * many consecutive replies as precede the cut. A window can still open on a
+ * reply: a history no longer than the keep size is sent whole, as it is, and when
+ * no user message comes before the cut the step back stops at the first message.
+ * The other end is left as posted: a send ends on the user's new
  * message, and the route refuses a regenerate that does not. Returns the input
  * array when nothing is trimmed.
  */

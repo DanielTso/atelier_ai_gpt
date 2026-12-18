@@ -5,16 +5,17 @@ import type { UIMessage } from 'ai'
 
 // --- Mocks (must be hoisted before module imports that use them) ---
 
-const mockSaveMessage = vi.fn()
 const mockSaveMessageAttachments = vi.fn()
 const mockIncrementUsageMessageCount = vi.fn()
 const mockGetMessageCount = vi.fn()
 const mockGetChatMessages = vi.fn()
 const mockGetAssistantReplyId = vi.fn()
 
+// The factory lists only the actions the client may call. A message-text write
+// (`saveMessage` and the like) is deliberately absent: vitest throws on access to
+// an export the factory does not define, so a client that reached for one fails
+// the test that exercises it.
 vi.mock('@/app/actions', () => ({
-  // Present only so the tests can prove the client never writes message text.
-  saveMessage: (...args: unknown[]) => mockSaveMessage(...args),
   saveMessageAttachments: (...args: unknown[]) => mockSaveMessageAttachments(...args),
   incrementUsageMessageCount: (...args: unknown[]) => mockIncrementUsageMessageCount(...args),
   getMessageCount: (...args: unknown[]) => mockGetMessageCount(...args),
@@ -281,7 +282,10 @@ describe('useChatPersistence', () => {
     const { result } = renderHook(() => useChatPersistence(opts))
     await act(async () => { await result.current.onTurnFinish(makeTurn(makeMessage({ text: 'World' }))) })
     await settle()
-    expect(mockSaveMessage).not.toHaveBeenCalled()
+    // The turn's only server-action write is the usage counter; a text write would
+    // throw on the factory above, which defines no such export.
+    expect(mockIncrementUsageMessageCount).toHaveBeenCalledExactlyOnceWith(1)
+    expect(mockSaveMessageAttachments).not.toHaveBeenCalled()
   })
 
   it('saves the pending image attachments onto the server-saved user row', async () => {

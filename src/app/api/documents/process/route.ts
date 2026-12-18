@@ -97,8 +97,15 @@ export async function POST(request: NextRequest) {
       // the real outcome, and the reaper may have settled a stale row; neither
       // is overwritten (C4 review).
       const onlyIf = { status: 'processing' } as const
-      if (fallbackStatus === 'ready') await updateDocumentStatus(doc.id, 'ready', undefined, onlyIf)
-      else await updateDocumentStatus(doc.id, 'error', { errorMessage }, onlyIf)
+      // A write to 'ready' that sets no message clears the row's error_message, so a
+      // ready document's own note ("Embedding stopped early", its chunks still
+      // keyword-only) is passed back: the row returns to exactly the state it had.
+      // `doc` is the row as read before the claim. A legacy 'uploading' row's message
+      // is a stale failure note, not one to restore.
+      if (fallbackStatus === 'ready') {
+        const priorNote = doc.status === 'ready' ? doc.errorMessage : null
+        await updateDocumentStatus(doc.id, 'ready', priorNote ? { errorMessage: priorNote } : undefined, onlyIf)
+      } else await updateDocumentStatus(doc.id, 'error', { errorMessage }, onlyIf)
       // Once the commit was sent its outcome is unknown, and the rev objects may
       // now be the live revision: never delete them then.
       if (isReplace && !commitStarted) {

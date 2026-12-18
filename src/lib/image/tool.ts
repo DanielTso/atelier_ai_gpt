@@ -11,9 +11,10 @@ import type { TurnImages } from '@/lib/image/turnImages'
  * storage, and return a small descriptor ({ storagePath, url, embedUrl, mediaType, filename,
  * fileSize }; embedUrl is the stable form HTML artifacts must use) — never base64, so the
  * tool result stays tiny in the conversation. Every uploaded image is handed to the turn
- * (`turnImages`), which links it to the reply row the server wrote once the turn ends, or
- * removes it (src/lib/image/turnImages.ts). An image that cannot be handed over — the turn
- * already ended, or a step after the upload failed — is removed here.
+ * (`turnImages`), which links it to the reply row the server wrote (as the reply streams
+ * once the row exists, and again at turn end), or removes it (src/lib/image/turnImages.ts).
+ * An image that cannot be handed over — the turn already ended, or a step after the upload
+ * failed — is removed here.
  */
 export function createGenerateImageTool(ctx: { chatId: number; projectId: number | null; turnImages: Pick<TurnImages, 'add'> }) {
   return tool({
