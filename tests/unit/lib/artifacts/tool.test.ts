@@ -30,7 +30,9 @@ describe('generate_artifact tool', () => {
     const out = await tool.execute!({ type: 'xlsx', title: 'Schedule', format: 'sheets', content: [{ name: 'T', rows: [['a']] }] }, {} as never)
     expect(mockRender).toHaveBeenCalledWith('xlsx', 'Schedule', [{ name: 'T', rows: [['a']] }], undefined)
     expect(mockUpload).toHaveBeenCalled()
-    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ chatId: 3, projectId: 1, type: 'xlsx', title: 'Schedule' }))
+    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ chatId: 3, type: 'xlsx', title: 'Schedule' }))
+    // The row's project is read from the chat by the insert, never passed in.
+    expect(mockCreate.mock.calls[0][0]).not.toHaveProperty('projectId')
     expect(out).toEqual({ artifactId: 9, title: 'Schedule', type: 'xlsx', downloadUrl: 'signed:url' })
   })
 

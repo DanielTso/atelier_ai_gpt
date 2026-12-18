@@ -69,21 +69,21 @@ describe('POST /api/embed project scope', () => {
     const res = await POST(postRequest({ messageId: 900, chatId: 3, projectId: 42, content: 'hello' }))
     expect(res.status).toBe(200)
     expect(mockGetChat).toHaveBeenCalledWith(3)
-    expect(mockEmbedAndStore).toHaveBeenCalledExactlyOnceWith(900, 3, 5, 'hello')
+    expect(mockEmbedAndStore).toHaveBeenCalledExactlyOnceWith(900, 3, 'hello')
   })
 
   it('stores a standalone chat\'s embedding with no project, even when a body projectId is sent', async () => {
     mockGetChat.mockResolvedValue({ id: 3, projectId: null })
     const { POST } = await importRoute()
     await POST(postRequest({ messageId: 900, chatId: 3, projectId: 42, content: 'hello' }))
-    expect(mockEmbedAndStore).toHaveBeenCalledExactlyOnceWith(900, 3, null, 'hello')
+    expect(mockEmbedAndStore).toHaveBeenCalledExactlyOnceWith(900, 3, 'hello')
   })
 
   it('accepts a body without projectId', async () => {
     mockGetChat.mockResolvedValue({ id: 3, projectId: 5 })
     const { POST } = await importRoute()
     await POST(postRequest({ messageId: 900, chatId: 3, content: 'hello' }))
-    expect(mockEmbedAndStore).toHaveBeenCalledExactlyOnceWith(900, 3, 5, 'hello')
+    expect(mockEmbedAndStore).toHaveBeenCalledExactlyOnceWith(900, 3, 'hello')
   })
 
   it('returns 404 and embeds nothing for an unknown chat', async () => {
@@ -126,7 +126,7 @@ describe('POST /api/embed failures and length cap', () => {
     const long = 'a'.repeat(8000) + 'b'.repeat(4000)
     const res = await POST(postRequest({ messageId: 900, chatId: 3, content: long }))
     expect(res.status).toBe(200)
-    expect(mockEmbedAndStore).toHaveBeenCalledExactlyOnceWith(900, 3, 5, 'a'.repeat(8000))
+    expect(mockEmbedAndStore).toHaveBeenCalledExactlyOnceWith(900, 3, 'a'.repeat(8000))
   })
 
   it('returns 400, not 502, for a body that is not JSON', async () => {

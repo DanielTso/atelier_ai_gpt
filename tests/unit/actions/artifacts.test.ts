@@ -45,7 +45,7 @@ describe('artifact persistence actions', () => {
   it('creates an artifact and reads it back with a signed downloadUrl', async () => {
     const [p] = await createProject('P')
     const [c] = await createChat(p.id, 'C')
-    await createArtifact({ chatId: c.id, projectId: p.id, type: 'xlsx', title: 'Schedule', storagePath: `artifacts/${p.id}/1/schedule.xlsx` })
+    await createArtifact({ chatId: c.id, type: 'xlsx', title: 'Schedule', storagePath: `artifacts/${p.id}/1/schedule.xlsx` })
     const rows = await getChatArtifacts(c.id)
     expect(rows[0].title).toBe('Schedule')
     expect(rows[0].type).toBe('xlsx')
@@ -55,7 +55,7 @@ describe('artifact persistence actions', () => {
   it('deleteArtifact returns the row (for storage cleanup)', async () => {
     const [p] = await createProject('P')
     const [c] = await createChat(p.id, 'C')
-    const [a] = await createArtifact({ chatId: c.id, projectId: p.id, type: 'pdf', title: 'R', storagePath: 'artifacts/x.pdf' })
+    const [a] = await createArtifact({ chatId: c.id, type: 'pdf', title: 'R', storagePath: 'artifacts/x.pdf' })
     const [d] = await deleteArtifact(a.id)
     expect(d.id).toBe(a.id)
   })

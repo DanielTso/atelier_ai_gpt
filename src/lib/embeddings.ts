@@ -165,15 +165,15 @@ export async function findSimilarDocumentChunks(
 }
 
 /**
- * Generate an embedding for a message and store it in the database.
+ * Generate an embedding for a message and store it in the database, under the
+ * project the chat is in when the row is written (saveMessageEmbedding).
  * Silently fails if no embedding provider is available.
  */
 export async function embedAndStore(
   messageId: number,
   chatId: number,
-  projectId: number | null,
   content: string
 ): Promise<void> {
   const embedding = await generateEmbedding(content)
-  await saveMessageEmbedding(messageId, chatId, projectId, content, embedding)
+  await saveMessageEmbedding(messageId, chatId, content, embedding)
 }

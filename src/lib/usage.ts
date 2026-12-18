@@ -5,6 +5,7 @@ import { getModelRegistry } from '@/lib/models/registry'
 import { applyLongContextPricing, loadPricingOverrides, resolvePricing } from '@/lib/models/pricing'
 import { parseFamily } from '@/lib/models/curate'
 import type { ModelPricing } from '@/lib/models/types'
+import { chatProjectIdAtWrite } from '@/lib/chatProject'
 
 // Usage capture (spec C6): one usage_events row per LLM generation, with the
 // cost computed and FROZEN at write time. Everything here is best-effort — a
@@ -163,6 +164,8 @@ async function resolveUsagePricing(modelId: string): Promise<ModelPricing> {
 
 interface RecordUsageArgs {
   chatId?: number | null
+  // Used only for a row with no chat: a chat's row takes the project the chat
+  // is in when the row is written (see chatProjectIdAtWrite).
   projectId?: number | null
   purpose: UsagePurpose
   model: string
@@ -189,7 +192,7 @@ export async function recordUsage(args: RecordUsageArgs): Promise<void> {
     const costUsd = estimateCost(args.model, args.usage, pricing)
     await db.insert(usageEvents).values({
       chatId: args.chatId ?? null,
-      projectId: args.projectId ?? null,
+      projectId: args.chatId != null ? chatProjectIdAtWrite(args.chatId) : (args.projectId ?? null),
       purpose: args.purpose,
       model: args.model,
       ...tokens,

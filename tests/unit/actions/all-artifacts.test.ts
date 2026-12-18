@@ -18,8 +18,8 @@ describe('getAllArtifacts', () => {
     const { createProject, createChat, createArtifact, getAllArtifacts } = await import('@/app/actions')
     const [p] = await createProject('P')
     const [c] = await createChat(p.id, 'C')
-    await createArtifact({ chatId: c.id, projectId: p.id, type: 'xlsx', title: 'First', storagePath: 'artifacts/a1.xlsx' })
-    await createArtifact({ chatId: c.id, projectId: p.id, type: 'pdf', title: 'Second', storagePath: 'artifacts/a2.pdf' })
+    await createArtifact({ chatId: c.id, type: 'xlsx', title: 'First', storagePath: 'artifacts/a1.xlsx' })
+    await createArtifact({ chatId: c.id, type: 'pdf', title: 'Second', storagePath: 'artifacts/a2.pdf' })
 
     const all = await getAllArtifacts()
     expect(all.map(a => a.title)).toContain('First')
@@ -41,7 +41,7 @@ describe('getAllArtifacts', () => {
     const [p] = await createProject('P')
     const [c] = await createChat(p.id, 'C')
     const [row] = await createArtifact({
-      chatId: c.id, projectId: p.id, type: 'pptx', title: 'Deck',
+      chatId: c.id, type: 'pptx', title: 'Deck',
       storagePath: 'artifacts/deck.pptx', format: 'markdown', content: '# Slide One',
     })
     expect(row.currentVersion).toBe(1)
@@ -61,7 +61,7 @@ describe('getAllArtifacts', () => {
     const { createProject, createChat, createArtifact, addArtifactVersion, getChatArtifacts, getArtifactVersions } = await import('@/app/actions')
     const [p] = await createProject('P')
     const [c] = await createChat(p.id, 'C')
-    const [row] = await createArtifact({ chatId: c.id, projectId: p.id, type: 'docx', title: 'Doc', storagePath: 'a/1.docx', format: 'markdown', content: '# v1' })
+    const [row] = await createArtifact({ chatId: c.id, type: 'docx', title: 'Doc', storagePath: 'a/1.docx', format: 'markdown', content: '# v1' })
     const res = await addArtifactVersion(row.id, { type: 'docx', title: 'Doc', format: 'markdown', content: '# v2', storagePath: 'a/2.docx' })
     expect(res.version).toBe(2)
 
@@ -76,7 +76,7 @@ describe('getAllArtifacts', () => {
     const { createProject, createChat, createArtifact, addArtifactVersion, restoreArtifactVersion, getChatArtifacts } = await import('@/app/actions')
     const [p] = await createProject('P')
     const [c] = await createChat(p.id, 'C')
-    const [row] = await createArtifact({ chatId: c.id, projectId: p.id, type: 'docx', title: 'Doc', storagePath: 'a/1.docx', format: 'markdown', content: '# v1' })
+    const [row] = await createArtifact({ chatId: c.id, type: 'docx', title: 'Doc', storagePath: 'a/1.docx', format: 'markdown', content: '# v1' })
     await addArtifactVersion(row.id, { type: 'docx', title: 'Doc', format: 'markdown', content: '# v2', storagePath: 'a/2.docx' })
     const res = await restoreArtifactVersion(row.id, 1)
     expect(res?.version).toBe(1)
@@ -120,7 +120,7 @@ describe('addArtifactVersion under a concurrent save', () => {
     const { eq } = await import('drizzle-orm')
     const [p] = await createProject('P')
     const [c] = await createChat(p.id, 'C')
-    const [row] = await createArtifact({ chatId: c.id, projectId: p.id, type: 'docx', title: 'Doc', storagePath: 'a/1.docx', format: 'markdown', content: '# v1' })
+    const [row] = await createArtifact({ chatId: c.id, type: 'docx', title: 'Doc', storagePath: 'a/1.docx', format: 'markdown', content: '# v1' })
     // The competing save, already committed.
     await testDb.insert(artifactVersions).values({ artifactId: row.id, version: 2, type: 'docx', title: 'Doc', format: 'markdown', content: '# theirs', storagePath: 'a/theirs.docx' })
     await testDb.update(artifacts).set({ currentVersion: 2, content: '# theirs', storagePath: 'a/theirs.docx' }).where(eq(artifacts.id, row.id))

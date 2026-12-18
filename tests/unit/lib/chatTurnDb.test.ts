@@ -53,7 +53,7 @@ describe('replaceAssistantReply (regenerate, audit D2)', () => {
     await saveMessage(chatId, 'user', 'Question')
     const [reply] = await saveMessage(chatId, 'assistant', 'Old answer')
     await attach(reply.id, chatId, [{ storagePath: 'images/old.png', mediaType: 'image/png', filename: 'old.png' }])
-    await saveMessageEmbedding(reply.id, chatId, null, 'Old answer', Array(768).fill(0.01))
+    await saveMessageEmbedding(reply.id, chatId, 'Old answer', Array(768).fill(0.01))
 
     await replaceAssistantReply(chatId, reply.id, 'New answer')
 
@@ -96,9 +96,9 @@ describe('replaceAssistantReply (regenerate, audit D2)', () => {
     const [foreign] = await saveMessage(other.id, 'assistant', 'Foreign answer')
     // Both rows carry attachments and an embedding that must survive.
     await attach(user.id, chatId, [{ storagePath: 'images/user.png', mediaType: 'image/png', filename: 'user.png' }])
-    await saveMessageEmbedding(user.id, chatId, null, 'Question', Array(768).fill(0.01))
+    await saveMessageEmbedding(user.id, chatId, 'Question', Array(768).fill(0.01))
     await attach(foreign.id, other.id, [{ storagePath: 'images/foreign.png', mediaType: 'image/png', filename: 'foreign.png' }])
-    await saveMessageEmbedding(foreign.id, other.id, null, 'Foreign answer', Array(768).fill(0.02))
+    await saveMessageEmbedding(foreign.id, other.id, 'Foreign answer', Array(768).fill(0.02))
 
     await replaceAssistantReply(chatId, user.id, 'X')
     await replaceAssistantReply(chatId, foreign.id, 'Y')

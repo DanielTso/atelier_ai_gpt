@@ -52,8 +52,10 @@ export async function POST(req: Request) {
       return apiError(body.error, 'Invalid request body', 400);
     }
     // A body `projectId` is accepted but ignored: the embedding is filed under the
-    // chat's DB project. The client's nav project can be stale, and project-scoped
-    // retrieval would then surface this message in the wrong project (audit U3).
+    // chat's DB project, read by the insert itself (the chat can be moved while
+    // the text is embedded). The client's nav project can be stale, and
+    // project-scoped retrieval would then surface this message in the wrong
+    // project (audit U3).
     const { messageId, chatId, content } = body.data;
 
     const chat = await getChatWithContext(chatId);
@@ -75,7 +77,7 @@ export async function POST(req: Request) {
     }
 
     // Only the first EMBED_MAX_CHARS are embedded (and stored): the model ignores the rest.
-    await embedAndStore(messageId, chatId, chat.projectId ?? null, capEmbedText(content));
+    await embedAndStore(messageId, chatId, capEmbedText(content));
 
     return new Response(JSON.stringify({ success: true }), {
       status: 200,

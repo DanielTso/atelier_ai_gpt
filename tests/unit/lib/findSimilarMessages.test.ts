@@ -22,7 +22,7 @@ describe('findSimilarMessages exclusions', () => {
     const ids: Record<string, number> = {}
     for (const [key, chatId] of [['c1', current.id], ['c2', current.id], ['o1', other.id]] as const) {
       const [msg] = await saveMessage(chatId, 'user', key)
-      await saveMessageEmbedding(msg.id, chatId, project.id, key, vec)
+      await saveMessageEmbedding(msg.id, chatId, key, vec)
       ids[key] = msg.id
     }
     return { projectId: project.id, currentId: current.id, ids }

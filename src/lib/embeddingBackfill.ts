@@ -10,6 +10,7 @@ import { and, asc, count, eq, gte, inArray, isNull, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import { chats, messageEmbeddings, messages } from '@/db/schema'
 import { capEmbedText, embedContents, EMBED_MAX_CHARS } from '@/lib/embedChunks'
+import { chatProjectIdAtWrite } from '@/lib/chatProject'
 
 export const BACKFILL_MAX_LIMIT = 1000
 
@@ -62,7 +63,6 @@ export async function backfillMissingEmbeddings(
   const rows = await db.select({
     id: messages.id,
     chatId: messages.chatId,
-    projectId: chats.projectId,
     // Only the prefix that can be embedded: a message can be 500k characters, and
     // a batch of them should not be pulled into memory whole. `left` counts code
     // points, which is never fewer UTF-16 units, so capEmbedText still sees enough.
@@ -91,7 +91,9 @@ export async function backfillMissingEmbeddings(
         await db.insert(messageEmbeddings).values({
           messageId: row.id,
           chatId: row.chatId,
-          projectId: row.projectId ?? null,
+          // The chat's project when the row is written: a chat can be moved
+          // while the batch is being embedded.
+          projectId: chatProjectIdAtWrite(row.chatId),
           content: texts[i],
           embedding,
         }).onConflictDoUpdate({

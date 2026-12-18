@@ -52,7 +52,7 @@ export function createGenerateArtifactTool(ctx: { chatId: number; projectId: num
         try {
           // Code artifacts persist their LANGUAGE in the format column (type='code',
           // format='python') so edit/regenerate can re-derive the file extension.
-          ;[row] = await createArtifact({ chatId: ctx.chatId, projectId: ctx.projectId, type, title, storagePath: path, format: type === 'code' ? language! : format, content: contentStr })
+          ;[row] = await createArtifact({ chatId: ctx.chatId, type, title, storagePath: path, format: type === 'code' ? language! : format, content: contentStr })
           // An empty insert result would otherwise throw on row.id AFTER upload,
           // leaving an orphan object — treat it as a failure and clean up.
           if (!row) throw new Error('artifact insert returned no row')

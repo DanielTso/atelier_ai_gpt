@@ -115,8 +115,8 @@ describe('chat actions', () => {
         ? await createStandaloneChat('Movable')
         : await createChat(projectId, 'Movable')
       const [msg] = await saveMessage(chat.id, 'user', 'hello')
-      await saveMessageEmbedding(msg.id, chat.id, projectId, 'hello', new Array(768).fill(0.01))
-      await createArtifact({ chatId: chat.id, projectId, type: 'pdf', title: 'Report', storagePath: 'artifacts/r.pdf' })
+      await saveMessageEmbedding(msg.id, chat.id, 'hello', new Array(768).fill(0.01))
+      await createArtifact({ chatId: chat.id, type: 'pdf', title: 'Report', storagePath: 'artifacts/r.pdf' })
       await recordPersonaUsage({ chatId: chat.id, personaId: 'default', modelUsed: null })
       await testDb.insert(usageEvents).values({
         chatId: chat.id, projectId, purpose: 'chat', model: 'claude-opus-4-8', costUsd: 0.01,

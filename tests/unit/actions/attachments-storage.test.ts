@@ -326,17 +326,17 @@ describe('deleteProject sweeps the project\'s Storage', () => {
     mockUploadBuffer.mockClear()
 
     // An artifact created in A whose file is under A's prefix, with a second version.
-    const [own] = await createArtifact({ chatId: chatA, projectId: a, type: 'pdf', title: 'Own', storagePath: `artifacts/${a}/uuid-own/own-v1.pdf` })
+    const [own] = await createArtifact({ chatId: chatA, type: 'pdf', title: 'Own', storagePath: `artifacts/${a}/uuid-own/own-v1.pdf` })
     await addArtifactVersion(own.id, { type: 'pdf', title: 'Own', format: null, content: null, storagePath: `artifacts/${a}/uuid-own2/own-v2.pdf` })
     // An artifact created in B, then moved into A: its file stays under B's prefix
     // but the project delete cascades its row, so its file goes too.
     const [chatFromB] = await createChat(b, 'Moved into A')
-    await createArtifact({ chatId: chatFromB.id, projectId: b, type: 'pdf', title: 'In', storagePath: `artifacts/${b}/uuid-in/in.pdf` })
+    await createArtifact({ chatId: chatFromB.id, type: 'pdf', title: 'In', storagePath: `artifacts/${b}/uuid-in/in.pdf` })
     await moveChatToProject(chatFromB.id, a)
     // An artifact created in A, then moved out to B: its file stays under A's
     // prefix but it is B's now, so it must survive the sweep of A's prefix.
     const [chatToB] = await createChat(a, 'Moved out to B')
-    const [out] = await createArtifact({ chatId: chatToB.id, projectId: a, type: 'html', title: 'Out', storagePath: `artifacts/${a}/uuid-out/out.html` })
+    const [out] = await createArtifact({ chatId: chatToB.id, type: 'html', title: 'Out', storagePath: `artifacts/${a}/uuid-out/out.html` })
     await moveChatToProject(chatToB.id, b)
 
     const tree: Record<string, { files: string[]; folders: string[] }> = {
@@ -390,7 +390,7 @@ describe('deleteProject sweeps the project\'s Storage', () => {
       await saveMessageAttachments(msgA, chatA, [
         { filename: 'p.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
       ])
-      await createArtifact({ chatId: chatA, projectId: a, type: 'pdf', title: 'Own', storagePath: `artifacts/${a}/uuid-own/own.pdf` })
+      await createArtifact({ chatId: chatA, type: 'pdf', title: 'Own', storagePath: `artifacts/${a}/uuid-own/own.pdf` })
       mockListFolder.mockRejectedValue(new Error('storage down'))
       mockListObjects.mockRejectedValue(new Error('storage down'))
       mockRemoveObjects.mockRejectedValue(new Error('storage down'))
@@ -409,7 +409,7 @@ describe('deleteProject sweeps the project\'s Storage', () => {
     await saveMessageAttachments(msgA, chatA, [
       { filename: 'p.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
     ])
-    await createArtifact({ chatId: chatA, projectId: a, type: 'pdf', title: 'Own', storagePath: `artifacts/${a}/uuid-own/own.pdf` })
+    await createArtifact({ chatId: chatA, type: 'pdf', title: 'Own', storagePath: `artifacts/${a}/uuid-own/own.pdf` })
     const hang = () => new Promise<never>(() => {})
     mockListFolder.mockImplementation(hang)
     mockListObjects.mockImplementation(hang)
@@ -424,7 +424,7 @@ describe('deleteProject sweeps the project\'s Storage', () => {
     await saveMessageAttachments(msgA, chatA, [
       { filename: 'p.png', mediaType: 'image/png', dataUrl: 'data:image/png;base64,QUJD', fileSize: 3 },
     ])
-    await createArtifact({ chatId: chatA, projectId: a, type: 'pdf', title: 'Own', storagePath: `artifacts/${b}/uuid-in/in.pdf` })
+    await createArtifact({ chatId: chatA, type: 'pdf', title: 'Own', storagePath: `artifacts/${b}/uuid-in/in.pdf` })
     const spy = vi.spyOn(testDb, 'delete').mockImplementationOnce((() => { throw new Error('db down') }) as never)
     try {
       await expect(deleteProject(a)).rejects.toThrow('db down')

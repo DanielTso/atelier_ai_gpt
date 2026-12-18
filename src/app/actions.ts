@@ -15,6 +15,7 @@ import { pathsSafeToRemove } from '@/lib/chatTurnDb'
 import { sweepPrefix, sweepTree } from '@/lib/attachmentSweep'
 import { mapWithConcurrency } from '@/lib/concurrency'
 import { pendingAttachmentPrefix } from '@/lib/attachmentPaths'
+import { chatProjectIdAtWrite } from '@/lib/chatProject'
 
 function sanitizeAttachmentName(name: string): string {
   return name.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^\.+$/, '_')
@@ -527,17 +528,18 @@ export async function setSettings(entries: { key: string; value: string }[]) {
 
 // ── Embedding Actions ──
 
+// The embedding's project is the chat's at the moment the row is written (the
+// chat can move while the text is being embedded), never a caller's value.
 export async function saveMessageEmbedding(
   messageId: number,
   chatId: number,
-  projectId: number | null,
   content: string,
   embedding: number[]
 ) {
   return await db.insert(messageEmbeddings).values({
     messageId,
     chatId,
-    projectId,
+    projectId: chatProjectIdAtWrite(chatId),
     content,
     embedding,
   }).onConflictDoUpdate({
@@ -1083,14 +1085,16 @@ export async function getApiKeyStatus(): Promise<{ gemini: boolean; anthropic: b
 // ── Artifact Actions ──
 
 export async function createArtifact(data: {
-  chatId: number; projectId: number | null; type: string; title: string; storagePath: string
+  chatId: number; type: string; title: string; storagePath: string
   status?: string; errorMessage?: string; format?: string | null; content?: string | null
 }) {
   // Insert the artifact + seed version 1 atomically (source content kept for
   // preview/edit/regenerate). Returns [row] so existing `[row] = await …` holds.
+  // The project is the chat's when the row is written: the chat can be moved
+  // while the turn that builds the artifact is still running.
   return await db.transaction(async (tx) => {
     const [row] = await tx.insert(artifacts).values({
-      chatId: data.chatId, projectId: data.projectId ?? null, type: data.type, title: data.title,
+      chatId: data.chatId, projectId: chatProjectIdAtWrite(data.chatId), type: data.type, title: data.title,
       storagePath: data.storagePath, status: data.status ?? 'ready', errorMessage: data.errorMessage ?? null,
       format: data.format ?? null, content: data.content ?? null, currentVersion: 1,
     }).returning()
@@ -1264,7 +1268,7 @@ export async function createBlankArtifact(type: ArtifactType): Promise<{ artifac
     path = artifactStoragePath(null, tpl.title, ext)
     await uploadBuffer(path, buffer, contentType)
     const [art] = await createArtifact({
-      chatId: chat.id, projectId: null, type, title: tpl.title,
+      chatId: chat.id, type, title: tpl.title,
       storagePath: path, status: 'ready', format: tpl.format, content: tpl.content,
     })
     if (!art) throw new Error('Failed to persist artifact')

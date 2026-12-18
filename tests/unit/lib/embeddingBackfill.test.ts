@@ -20,6 +20,7 @@ import {
   createProject,
   createChat,
   createStandaloneChat,
+  moveChatToProject,
   saveMessage,
   saveMessageEmbedding,
 } from '@/app/actions'
@@ -51,7 +52,7 @@ describe('backfillMissingEmbeddings', () => {
     const [m1] = await saveMessage(chatId, 'user', 'first question')
     const [m2] = await saveMessage(chatId, 'assistant', 'first answer')
     const [m3] = await saveMessage(chatId, 'user', 'second question')
-    await saveMessageEmbedding(m2.id, chatId, projectId, 'first answer', vec())
+    await saveMessageEmbedding(m2.id, chatId, 'first answer', vec())
 
     const first = await backfillMissingEmbeddings({})
     expect(first).toEqual({ embedded: 2, failed: 0, skipped: 0, remaining: 0 })
@@ -146,6 +147,20 @@ describe('backfillMissingEmbeddings', () => {
     expect(rows[0].projectId).toBeNull()
   })
 
+  it('files an embedding under the project the chat is in when the row is written', async () => {
+    await saveMessage(chatId, 'user', 'moved mid-run')
+    const [other] = await createProject('Other')
+    // The chat is moved to another project while the provider embeds the batch.
+    mockGenerateEmbedding.mockImplementation(async () => {
+      await moveChatToProject(chatId, other.id)
+      return vec()
+    })
+
+    await backfillMissingEmbeddings({})
+    const [row] = await embeddingRows()
+    expect(row.projectId).toBe(other.id)
+  })
+
   it('caps the embedded and stored text at 8000 characters', async () => {
     await saveMessage(chatId, 'assistant', 'y'.repeat(12_000))
     await backfillMissingEmbeddings({})
@@ -182,7 +197,7 @@ describe('countMissingEmbeddings', () => {
     const [m1] = await saveMessage(chat.id, 'user', 'a')
     await saveMessage(chat.id, 'assistant', 'b')
     await saveMessage(chat.id, 'assistant', '  ')
-    await saveMessageEmbedding(m1.id, chat.id, project.id, 'a', vec())
+    await saveMessageEmbedding(m1.id, chat.id, 'a', vec())
 
     expect(await countMissingEmbeddings()).toBe(1)
     expect(await countMissingEmbeddings(new Date(Date.now() + 60_000))).toBe(0)
